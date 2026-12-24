@@ -255,7 +255,7 @@ impl Invented {
     }
 
     fn streams(&self, channel: usize) -> impl Iterator<Item = usize> {
-        let over = |n: &usize| channel % 4 == 0 && published(channel, *n) <= self.clock.now();
+        let over = |n: &usize| channel.is_multiple_of(4) && published(channel, *n) <= self.clock.now();
         let count = (STREAMS_FROM..STREAMS_FROM + 100).take_while(over).count();
         (STREAMS_FROM..STREAMS_FROM + count).rev()
     }
