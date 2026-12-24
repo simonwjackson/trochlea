@@ -1,21 +1,21 @@
-//! What each video needs in the light: its slot, its words, and the extra height of its row.
+//! The light on a wide window: what each video needs for it, which is its slot, its words, and the extra height of its row.
 //!
 //! The extra height follows from the words, and the width of the words from where the row stands. So it is worked out until
-//! it holds. The crops of the waiting pictures follow from where the cut ever goes, so they are found here too.
+//! it holds. `tall` has the light for windows where the first video stands alone.
 
 use std::collections::HashMap;
 
 use crate::{
-    crop::{Crop, Lit, Was, Wish, crop, lawful},
+    arrange::Block,
+    crop::{Lit, Was, lawful},
     draft::{Draft, Give, Half, Panel, Panels},
-    scale::{SLOPE, room},
-    search::{Place, Shift},
-    titles::{Title, set},
+    hold::{Held, WIDE},
+    scale::room,
+    search::Place,
+    titles::Title,
     video::MOST,
-    words::Block,
 };
 
-const WIDE: f64 = 16.0 / 9.0;
 /// What a picture beside the lit one keeps of itself at least. More than half, so that its middle stays where he aimed.
 const KEEPS: f64 = 0.6;
 /// Wider than any side: the picture takes all of it.
@@ -51,14 +51,6 @@ impl Give {
     }
 }
 
-/// The crop that a waiting picture keeps. `x` is where the picture lies on the page; it never changes.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Held {
-    pub place: Place,
-    pub people: u32,
-    pub x: f64,
-}
-
 /// The place of a lit picture, and the block of its words.
 #[derive(Clone, Debug)]
 pub(crate) struct Slot {
@@ -69,7 +61,6 @@ pub(crate) struct Slot {
     pub block: Block,
     pub x: f64,
     pub y: f64,
-    pub end: Option<f64>,
     /// What its row must get on top of its own height.
     need: f64,
 }
@@ -114,29 +105,16 @@ impl<'a> Lights<'a> {
         lights
     }
 
-    /// The videos in rows that the cut parts.
-    fn parted(&self) -> std::ops::Range<usize> {
-        usize::from(self.draft.alone)..self.draft.videos.len()
-    }
-
     /// Works out the extra height, the crops and the slots until they agree.
     pub fn settle(&mut self) {
         self.give = [Give::default(); MOST];
-        let (scale, count) = (self.draft.scale, self.draft.rows.len());
-        if self.draft.alone {
-            let words =
-                self.draft.videos[0]
-                    .said
-                    .arrange(scale, scale.width - 2.0 * scale.pad, 0.0);
-            let need = scale.words.top + words.height + scale.words.low - self.draft.captions()[0];
-            self.draft.first = Some(need.max(20.0));
-        }
+        let (videos, count) = (self.draft.videos.len(), self.draft.rows.len());
         let mut open = [None; MOST];
         for _ in 0..TURNS {
-            self.set_titles();
-            self.hold();
-            for i in self.parted() {
-                open[i] = Some(self.settled(i, open[i]));
+            self.titles = self.draft.set_titles();
+            self.held = self.draft.hold(|r| self.reach(r));
+            for (i, open) in open.iter_mut().enumerate().take(videos) {
+                *open = Some(self.settled(i, *open));
             }
             if self.draft.long {
                 self.even(&mut open);
@@ -160,11 +138,8 @@ impl<'a> Lights<'a> {
         // A page that is seen at once gives every row the same, so it never changes its length.
         let extra = self.draft.extra;
         self.open = open.map(|open| open.filter(|_| self.draft.long).unwrap_or(extra));
-        if let Some(first) = self.draft.first {
-            self.open[0] = first;
-        }
         self.slots.clear();
-        for i in 0..self.draft.videos.len() {
+        for i in 0..videos {
             let both = Side::BOTH.map(|side| self.slot(i, side, self.open[i]));
             self.slots.push(both);
         }
@@ -178,46 +153,10 @@ impl<'a> Lights<'a> {
         }
     }
 
-    fn set_titles(&mut self) {
-        let draft = &mut self.draft;
-        if draft.long {
-            draft.caps = draft.line_counts(&draft.least_room());
-        }
-        draft.title_room = draft.room_at_rest();
-        let title = |i: usize| {
-            let lines = draft.caps[draft.row_of(i)];
-            set(
-                &draft.videos[i].short,
-                draft.scale.title.size,
-                draft.title_room[i],
-                lines,
-            )
-        };
-        self.titles = (0..draft.videos.len()).map(title).collect();
-    }
-
-    /// The crop of every waiting picture. The cut will pass over it, so the picture reaches as far as the cut ever goes, and
-    /// faces and words stand inside the part that always stays in sight.
-    fn hold(&mut self) {
-        let draft = &self.draft;
-        let mut held = Vec::with_capacity(draft.videos.len());
-        for r in 0..draft.rows.len() {
-            let (rest, height) = (draft.tops(0, draft.extra_of(0))[r], draft.lines.heights[r]);
-            let reach = self.reach(r, rest);
-            draft.row_panels(r, rest, height, 0.0, |panel| {
-                held.push(if draft.half_of(panel.video) == Half::Alone {
-                    self.first(&panel)
-                } else {
-                    self.waits(&panel, reach)
-                });
-            });
-        }
-        self.held = held;
-    }
-
     /// How far the cut ever goes left and right of where it is when he comes, at the middle of a row.
-    fn reach(&self, r: usize, rest: f64) -> (f64, f64) {
+    fn reach(&self, r: usize) -> (f64, f64) {
         let draft = &self.draft;
+        let rest = draft.tops(0, draft.extra)[r];
         let (extra, last) = (draft.extra_of(r), draft.last());
         let here = draft.tops(r, extra)[r];
         let tops = [
@@ -237,102 +176,6 @@ impl<'a> Lights<'a> {
         (
             lines().fold(f64::INFINITY, f64::min) - at,
             lines().fold(f64::NEG_INFINITY, f64::max) - at,
-        )
-    }
-
-    fn waits(&self, panel: &Panel, (low, high): (f64, f64)) -> Held {
-        let draft = &self.draft;
-        let (scale, sides) = (draft.scale, panel.sides);
-        let still = |weight: f64| Shift {
-            left: 0.0,
-            right: 0.0,
-            weight,
-        };
-        let mut moves = Vec::with_capacity(4);
-        // Beside the first video, which is in the light when he comes.
-        if panel.row == 0 && panel.video > 0 && draft.half_of(panel.video) == draft.half_of(0) {
-            let height = panel.height + draft.captions()[0] + scale.grow;
-            let aim = Aim {
-                video: 0,
-                y: 0.0,
-                width: height * WIDE,
-                height,
-            };
-            let all = draft.beside(aim, 0.0, 0.0);
-            let near = all
-                .iter()
-                .find(|near| near.video == panel.video)
-                .unwrap_or(panel);
-            moves.push(Shift {
-                left: near.x - panel.x,
-                right: near.x + near.width - panel.x - panel.width,
-                weight: 1.0,
-            });
-            moves.push(still(0.5));
-        } else {
-            moves.push(still(1.0));
-        }
-        if panel.is_cut() {
-            moves.extend([low, high].map(|by| Shift {
-                left: if sides.left { by } else { 0.0 },
-                right: if sides.right { by } else { 0.0 },
-                weight: 0.3,
-            }));
-        }
-        let lean = SLOPE * panel.height / 2.0;
-        // The cut is half its width away from a panel, so the panel's own side moves as far as the cut does.
-        let reach = (
-            if sides.left { low - lean } else { 0.0 },
-            if sides.right {
-                panel.width + high + lean
-            } else {
-                panel.width
-            },
-        );
-        let wish = Wish {
-            near: None,
-            light: false,
-            reach: Some(reach),
-            moves: Some(&moves),
-        };
-        Held::on(
-            panel,
-            &crop(
-                draft.videos[panel.video].look,
-                panel.width,
-                panel.height,
-                sides,
-                wish,
-            ),
-        )
-    }
-
-    /// The first video that stands alone is whole, waiting and lit: exactly the picture as it was published, without the
-    /// margin that small panels need.
-    fn first(&self, panel: &Panel) -> Held {
-        let look = self.draft.videos[0].look;
-        if (panel.width / panel.height - look.whole).abs() < 0.02 {
-            let width = panel.width / look.own.width();
-            let left = -look.own.left * width;
-            return Held {
-                place: Place {
-                    width,
-                    left,
-                    top: -look.own.top * width / look.ratio,
-                },
-                people: u32::try_from(look.faces.len()).unwrap_or(0),
-                x: left,
-            };
-        }
-        let wish = Wish {
-            near: None,
-            light: true,
-            reach: None,
-            moves: None,
-        };
-        Held::on(
-            panel,
-            &crop(look, panel.width, panel.height, panel.sides, wish),
         )
     }
 
@@ -384,7 +227,7 @@ impl<'a> Lights<'a> {
 
     /// All videos of a row open it equally far. So when the light goes to a neighbour, nothing moves but the light.
     fn even(&mut self, open: &mut [Option<f64>; MOST]) {
-        for r in usize::from(self.draft.alone)..self.draft.rows.len() {
+        for r in 0..self.draft.rows.len() {
             let row = self.draft.rows[r];
             let all = row.from..row.from + row.n;
             let most = open[all.clone()]
@@ -404,9 +247,6 @@ impl<'a> Lights<'a> {
     fn slot(&mut self, i: usize, side: Side, open: f64) -> Slot {
         let draft = &self.draft;
         let (scale, r, half) = (draft.scale, draft.row_of(i), draft.half_of(i));
-        if half == Half::Alone {
-            return self.slot_alone();
-        }
         let (video, give) = (&draft.videos[i], self.give[i].on(side));
         let (top, height, caption) = (
             draft.tops(r, open)[r],
@@ -506,42 +346,8 @@ impl<'a> Lights<'a> {
             inside: found.inside,
             x: wish.max(start).min(start.max(end - block.width)),
             y,
-            end: None,
             need,
             block,
-        }
-    }
-
-    /// The first video that stands alone takes no more room in the light than it has.
-    fn slot_alone(&self) -> Slot {
-        let (draft, held) = (&self.draft, &self.held[0]);
-        let (scale, height) = (draft.scale, draft.lines.heights[0]);
-        let mut panel = Panel::NONE;
-        draft.row_panels(0, 0.0, height, 0.0, |first| panel = first);
-        Slot {
-            panel,
-            place: Place {
-                left: held.x,
-                ..held.place
-            },
-            inside: false,
-            block: draft.videos[0]
-                .said
-                .arrange(scale, scale.width - 2.0 * scale.pad, 0.0),
-            x: scale.pad,
-            y: height + scale.words.top,
-            end: Some(scale.width - scale.pad),
-            need: 0.0,
-        }
-    }
-}
-
-impl Held {
-    fn on(panel: &Panel, crop: &Crop) -> Self {
-        Self {
-            place: crop.place,
-            people: crop.faults.people,
-            x: panel.x + crop.place.left,
         }
     }
 }

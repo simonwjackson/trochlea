@@ -259,8 +259,8 @@ impl Draft<'_> {
     /// All panels while the light is on the row `lit`, which is `open` px higher.
     pub fn waiting(&self, lit: usize, open: f64) -> Panels {
         let (tops, mut panels) = (self.tops(lit, open), Panels::none());
-        for r in 0..self.rows.len() {
-            self.row_panels(r, tops[r], self.lines.heights[r], 0.0, |panel| {
+        for (r, top) in tops.iter().enumerate().take(self.rows.len()) {
+            self.row_panels(r, *top, self.lines.heights[r], 0.0, |panel| {
                 panels.push(panel)
             });
         }

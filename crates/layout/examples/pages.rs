@@ -1,6 +1,6 @@
 //! Our pages against those of the design guide's JavaScript, and how long they take.
 //!
-//!     pages DAYS PICTURES EXPECTED-FOLDER [NEAR]
+//!     pages DAYS PICTURES EXPECTED-FOLDER [days|few|marked]
 //!     pages DAY.JSON [ROUNDS]
 
 #[path = "../tests/guide/mod.rs"]
@@ -21,20 +21,41 @@ fn read(path: &Path) -> Result<Value, Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     let given: Vec<String> = std::env::args().skip(1).collect();
     match given.as_slice() {
-        [days, pictures, expected, rest @ ..] => {
-            let near = rest.first().map_or(Ok(0.5), |near| near.parse())?;
-            compare(
-                &read(Path::new(days))?,
-                &read(Path::new(pictures))?,
-                Path::new(expected),
-                near,
-            )
-        }
+        [days, pictures, expected, rest @ ..] => compare(
+            &read(Path::new(days))?,
+            &read(Path::new(pictures))?,
+            Path::new(expected),
+            rest.first().map_or("days", String::as_str),
+        ),
         [day, rest @ ..] => time(
             &read(Path::new(day))?,
             rest.first().map_or(Ok(5), |rounds| rounds.parse())?,
         ),
-        [] => Err("pages DAYS PICTURES EXPECTED-FOLDER [NEAR], or pages DAY.JSON [ROUNDS]".into()),
+        [] => Err("pages DAYS PICTURES EXPECTED-FOLDER [KIND], or pages DAY.JSON [ROUNDS]".into()),
+    }
+}
+
+/// The days as the guide laid them out: all of them, the first with one to eleven videos, or the first with some videos that he
+/// refused and some that open in the browser.
+fn variants(days: &[Value], kind: &str) -> Result<Vec<Value>, Box<dyn Error>> {
+    let first = days.first().and_then(Value::as_array).ok_or("no day")?;
+    let marked = |refused: [usize; 2], browser: [usize; 2]| {
+        let mut day = first.clone();
+        for i in refused {
+            day[i]["state"] = "refused".into();
+        }
+        for i in browser {
+            day[i]["state"] = "browser".into();
+        }
+        Value::Array(day)
+    };
+    match kind {
+        "days" => Ok(days.to_vec()),
+        "few" => Ok((1..=11)
+            .map(|n| Value::Array(first[..n].to_vec()))
+            .collect()),
+        "marked" => Ok(vec![marked([0, 4], [2, 7]), marked([1, 11], [0, 5])]),
+        _ => Err("days, few or marked".into()),
     }
 }
 
@@ -43,9 +64,11 @@ fn compare(
     days: &Value,
     pictures: &Value,
     expected: &Path,
-    near: f64,
+    kind: &str,
 ) -> Result<(), Box<dyn Error>> {
+    let near = 0.5;
     let days = days.as_array().ok_or("the days are a list")?;
+    let days = &variants(days, kind)?;
     let mut files: Vec<_> = std::fs::read_dir(expected)?.collect::<Result<_, _>>()?;
     files.sort_by_key(std::fs::DirEntry::path);
     let mut pages = 0;
@@ -100,33 +123,40 @@ fn compare(
     Ok(())
 }
 
-/// The first page of a day, and then the same for a window of another size, in ms: the median of some rounds.
+/// How long this thread was on a core so far, in ms. Other work on the machine does not count.
+fn on_core() -> Result<f64, Box<dyn Error>> {
+    let all = std::fs::read_to_string("/proc/thread-self/schedstat")?;
+    let first = all.split(' ').next().ok_or("no time")?;
+    Ok(first.parse::<f64>()? / 1e6)
+}
+
+/// The first page of a day with every light, and then the same for a window that is 7 px wider: the median of some rounds,
+/// on one core.
 fn time(known: &Value, rounds: usize) -> Result<(), Box<dyn Error>> {
-    let sizes = known["sizes"].as_object().ok_or("the sizes have names")?;
-    for (size, guides) in sizes {
+    let pages = known["pages"].as_array().ok_or("the pages are a list")?;
+    for guides in pages.iter().take(9) {
         let window = window(&guides["view"]);
+        let wider = trochlea_layout::Window {
+            width: window.width + 7.0,
+            ..window
+        };
         let (mut first, mut next) = (Vec::new(), Vec::new());
         for _ in 0..rounds.max(1) {
             let day = Day::new(shapes(&known["day"], &known["pictures"]));
-            let start = Instant::now();
+            let start = on_core()?;
             day.page(&window).ok_or("no page")?;
-            first.push(start.elapsed().as_secs_f64() * 1000.0);
-            let wider = trochlea_layout::Window {
-                width: window.width + 7.0,
-                ..window
-            };
-            let start = Instant::now();
+            let middle = on_core()?;
             day.page(&wider).ok_or("no page")?;
-            next.push(start.elapsed().as_secs_f64() * 1000.0);
+            first.push(middle - start);
+            next.push(on_core()? - middle);
         }
-        let middle = |all: &mut Vec<f64>| {
-            all.sort_by(f64::total_cmp);
-            all[all.len() / 2]
-        };
+        for times in [&mut first, &mut next] {
+            times.sort_by(f64::total_cmp);
+        }
+        let half = first.len() / 2;
         println!(
-            "{size}: first {:.1} ms, 7 px wider {:.1} ms",
-            middle(&mut first),
-            middle(&mut next)
+            "{}: first {:.1} ms, 7 px wider {:.1} ms",
+            guides["size"], first[half], next[half]
         );
     }
     Ok(())

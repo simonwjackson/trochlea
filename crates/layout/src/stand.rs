@@ -3,10 +3,11 @@
 use serde::Serialize;
 
 use crate::{
-    draft::{Half, Panel},
-    light::{Aim, Lights, Side, Slot},
+    draft::Half,
+    hold::Waiting,
+    light::{Aim, Lights, Side},
     search::Place,
-    titles::{Title, set},
+    titles::Title,
     words::Focus,
 };
 
@@ -18,15 +19,21 @@ pub struct Stand {
     pub side: Side,
     pub half: Half,
     pub row: usize,
-    /// Where the pictures beside the lit one begin.
-    pub waits: f64,
+    /// Where the waiting pictures of each row begin.
+    pub rows: Vec<f64>,
     pub length: f64,
     /// In the order of the videos.
     pub panels: Vec<Shown>,
+    /// In the tall form, where the lit picture waited. Its words stand there now.
+    pub place: Option<Shown>,
     pub words: Focus,
     /// The dark that holds the words, from its top to its end.
     pub zone: (f64, f64),
-    pub cut: Cut,
+    /// The one line that parts the page. In the tall form every row has its own piece of it, and it pauses where the lit
+    /// picture lies. A page with one video in the tall form has none.
+    pub cut: Vec<Cut>,
+    /// From where to where the cut is the edge of the lit picture.
+    pub light: Option<(f64, f64)>,
 }
 
 /// A picture and its title.
@@ -56,7 +63,19 @@ pub struct Pictured {
     pub inside: bool,
 }
 
-/// A title under a picture. `y` is the lower edge of the picture.
+impl Pictured {
+    pub(crate) const fn of(place: Place, inside: bool) -> Self {
+        let Place { width, left, top } = place;
+        Self {
+            width,
+            left,
+            top,
+            inside,
+        }
+    }
+}
+
+/// A title under a picture. `y` is the lower edge of the waiting picture.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Caption {
     pub x: f64,
@@ -65,39 +84,31 @@ pub struct Caption {
     pub title: Title,
 }
 
-/// The one line that parts the page.
+/// A piece of the line that parts the page.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Cut {
     pub top: f64,
     pub end: f64,
     pub x_top: f64,
     pub x_end: f64,
-    /// From where to where it is the edge of the lit picture.
-    pub light: Option<(f64, f64)>,
 }
 
 impl Lights<'_> {
     pub fn stand(&self, i: usize, side: Side) -> Stand {
         let draft = &self.draft;
         let (scale, r, half) = (draft.scale, draft.row_of(i), draft.half_of(i));
-        let alone = half == Half::Alone;
-        let side = if alone { Side::Below } else { side };
         let (open, give) = (self.open[i], self.give[i].on(side));
-        let (tops, slot) = (
-            draft.tops(r, open),
-            &self.slots[i][usize::from(side == Side::Above)],
-        );
-        let waits = if side == Side::Above {
-            tops[r] + open
-        } else {
-            tops[r]
-        };
+        let slot = &self.slots[i][usize::from(side == Side::Above)];
+        let tops = draft.tops(r, open);
+        let mut rows = tops[..draft.rows.len()].to_vec();
+        if side == Side::Above {
+            rows[r] += open;
+        }
         let mut panels = Vec::with_capacity(draft.videos.len());
-        for (q, top) in tops.iter().enumerate().take(draft.rows.len()) {
-            let y = if q == r { waits } else { *top };
-            draft.row_panels(q, y, draft.lines.heights[q], give, |panel| {
+        for (q, y) in rows.iter().enumerate() {
+            draft.row_panels(q, *y, draft.lines.heights[q], give, |panel| {
                 if q != r || draft.half_of(panel.video) != half {
-                    panels.push(self.shown(&panel, (i, slot), give));
+                    panels.push(panel);
                 }
             });
         }
@@ -107,25 +118,41 @@ impl Lights<'_> {
             width: slot.panel.width,
             height: slot.panel.height,
         };
-        for panel in draft.beside(aim, give, waits).iter() {
-            let panel = if panel.video == i { &slot.panel } else { panel };
-            panels.push(self.shown(panel, (i, slot), give));
-        }
-        panels.sort_by_key(|(video, _)| *video);
+        panels.extend(
+            draft
+                .beside(aim, give, rows[r])
+                .iter()
+                .filter(|panel| panel.video != i),
+        );
+        panels.push(slot.panel);
+        panels.sort_by_key(|panel| panel.video);
+        let waiting = Waiting {
+            draft,
+            titles: &self.titles,
+            held: &self.held,
+        };
+        let shown = |panel: &crate::draft::Panel| {
+            let lit = panel.video == i;
+            let mut shown = waiting.shown(panel, give, !lit);
+            if lit {
+                shown.lit = true;
+                shown.picture = Pictured::of(slot.place, slot.inside);
+            }
+            shown
+        };
         let (top, bottom) = (slot.panel.y, slot.panel.y + slot.panel.height);
         let length = draft.length(open);
-        let start = if draft.alone { tops[1] } else { 0.0 };
         Stand {
             lit: i,
             side,
             half,
             row: r,
-            waits,
             length,
-            panels: panels.into_iter().map(|(_, shown)| shown).collect(),
+            panels: panels.iter().map(shown).collect(),
+            place: None,
             words: draft.videos[i]
                 .said
-                .place(&slot.block, scale, slot.x, slot.y, slot.end),
+                .place(&slot.block, scale, (slot.x, slot.y), None),
             zone: if side == Side::Above {
                 (tops[r], top)
             } else {
@@ -134,59 +161,15 @@ impl Lights<'_> {
                     tops[r] + draft.lines.heights[r] + draft.captions()[r] + open,
                 )
             },
-            cut: Cut {
-                top: start,
+            cut: vec![Cut {
+                top: 0.0,
                 end: length,
-                x_top: draft.cut_at(start, give),
+                x_top: draft.cut_at(0.0, give),
                 x_end: draft.cut_at(length, give),
-                light: slot.panel.is_cut().then_some((top, bottom)),
-            },
+            }],
+            light: slot.panel.is_cut().then_some((top, bottom)),
+            rows,
         }
-    }
-
-    fn shown(&self, panel: &Panel, (lit, slot): (usize, &Slot), give: f64) -> (usize, Shown) {
-        let (draft, i) = (&self.draft, panel.video);
-        let (place, inside) = if i == lit {
-            (slot.place, slot.inside)
-        } else {
-            let held = &self.held[i];
-            let left = held.x - panel.x;
-            (Place { left, ..held.place }, false)
-        };
-        let (start, end) = draft.caption(panel, give);
-        let wide = end - start;
-        let title = if wide >= draft.title_room[i] - 1.0 {
-            self.titles[i].clone()
-        } else {
-            set(
-                &draft.videos[i].short,
-                draft.scale.title.size,
-                wide.max(20.0),
-                draft.caps[panel.row],
-            )
-        };
-        let shown = Shown {
-            row: panel.row,
-            x: panel.x,
-            y: panel.y,
-            width: panel.width,
-            height: panel.height,
-            cut_left: panel.sides.left,
-            cut_right: panel.sides.right,
-            lit: i == lit,
-            picture: Pictured {
-                width: place.width,
-                left: place.left,
-                top: place.top,
-                inside,
-            },
-            title: Caption {
-                x: start,
-                y: panel.y + panel.height,
-                title,
-            },
-        };
-        (i, shown)
     }
 }
 
@@ -218,7 +201,8 @@ pub(crate) fn opens(before: &Stand, next: [&Stand; 2], scroll: f64, window: f64)
     };
     let [one, other] = order.map(|stand| {
         let panel = &stand.panels[stand.lit];
-        let to = (scroll + stand.waits - from.y).max(0.0);
+        let waits = stand.rows[stand.row];
+        let to = (scroll + waits - from.y).max(0.0);
         let (top, low) = (
             panel.y.min(stand.zone.0),
             (panel.y + panel.height).max(stand.zone.1 - 14.0),
@@ -227,9 +211,9 @@ pub(crate) fn opens(before: &Stand, next: [&Stand; 2], scroll: f64, window: f64)
         let along = if same {
             0.0
         } else {
-            (stand.waits - from.y).abs() * 0.14
+            (waits - from.y).abs() * 0.14
         };
-        let slip = (from.y - scroll - stand.waits).max(0.0) + along;
+        let slip = (from.y - scroll - waits).max(0.0) + along;
         let beyond = (to + window - window.max(stand.length)).max(0.0);
         let hidden = (to - top).max(0.0) + (low - to - window).max(0.0);
         let opening = Opening {

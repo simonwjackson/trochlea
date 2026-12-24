@@ -52,7 +52,7 @@ fn least_width(scale: &Scale) -> f64 {
 /// The best page of these videos while nobody has touched it. Nothing for a window that holds none.
 pub(crate) fn at_rest<'a>(videos: &'a [Video<'a>], scale: &'a Scale) -> Option<Draft<'a>> {
     let window = scale.height - scale.top - scale.bottom - scale.foot;
-    let alone = videos.len() > 1 && scale.width / WIDE <= ALONE * window;
+    let alone = scale.width / WIDE <= ALONE * window;
     let try_all = |all: Vec<Vec<Row>>, long: bool| {
         best(
             all.into_iter()
@@ -104,7 +104,7 @@ fn start<'a>(
         .iter()
         .skip(usize::from(alone))
         .map(|video| video.said.arrange(scale, side, 0.0).height);
-    let extra = scale.words.top + scale.words.low + words.fold(f64::NEG_INFINITY, f64::max);
+    let extra = scale.words.top + scale.words.low + words.fold(0.0, f64::max);
     let mut draft = Draft {
         scale,
         videos,
@@ -135,13 +135,19 @@ fn start<'a>(
     }
     draft.want = draft.wanted();
     let wishes = draft.wishes();
-    draft.lines.cut = wishes.iter().sum::<f64>() / wishes.len() as f64;
+    if wishes.is_empty() {
+        // One video alone: nothing to part.
+        draft.lines.cut = scale.width / 2.0;
+        return Some((0.0, draft));
+    }
+    let count = wishes.len() as f64;
+    draft.lines.cut = wishes.iter().sum::<f64>() / count;
     draft.even_walls();
     let away = wishes
         .iter()
         .map(|wish| (wish - draft.lines.cut).powi(2))
         .sum::<f64>()
-        / wishes.len() as f64;
+        / count;
     let away = away.sqrt() / scale.width;
     (away < 0.16).then_some((away, draft))
 }
@@ -180,13 +186,16 @@ impl Draft<'_> {
         let captions = self.captions();
         let free = self.window - captions.iter().take(count).sum::<f64>() - self.extra;
         let now: f64 = self.heights().iter().sum();
-        let all = |ratio: f64| {
-            self.rows
-                .iter()
-                .map(|row| self.scale.width / row.n as f64 / ratio)
-                .sum::<f64>()
-        };
-        let (lowest, highest) = (all(2.75), all(1.5));
+        let width = self.scale.width;
+        let lowest: f64 = self
+            .rows
+            .iter()
+            .map(|row| width / row.n as f64 / 2.75)
+            .sum();
+        // With few videos the pictures are as wide as they are published, and one that has a row for itself takes most of it.
+        let ratio = if self.videos.len() < MOST { WIDE } else { 1.5 };
+        let part = |row: &Row| if row.n == 1 { 0.6 } else { 1.0 / row.n as f64 };
+        let highest: f64 = self.rows.iter().map(|row| width * part(row) / ratio).sum();
         if free < lowest || self.videos.len() == MOST && free > highest * 1.05 {
             return false;
         }
@@ -383,6 +392,9 @@ impl Draft<'_> {
     fn polish(&mut self, steps: &[f64]) {
         let mut now = self.cost();
         let rows = self.cut_rows();
+        if rows.is_empty() {
+            return;
+        }
         let (first, last) = (rows.start, rows.end - 1);
         for &step in steps {
             for _ in 0..6 {

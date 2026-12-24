@@ -2,16 +2,19 @@
 //!
 //! Where a window is narrow, the first video stands alone: full width, and whole. The one cut begins under it. Elsewhere the
 //! first video shares its row, and the cut begins at the top. The cut parts every row below its beginning and runs on
-//! through the titles. Every row waits at its own height. The row in the light gets the same extra height, wherever it is.
+//! through the titles. Every row waits at its own height.
 //!
-//! Nothing in the page moves sideways: the cut stands still, the upright edges between pictures too, and so do the pictures
-//! inside their panels. Rows only move up and down, and slide past the cut as they do.
+//! The light has two forms. On a wide window the lit picture grows in its row, and its words stand under or over it. On a
+//! narrow one it opens above its row, over the full width, and its words stand where it waited. In both the row in the
+//! light gets some extra height, and rows only move up and down.
 //!
 //! This is a port of `docs/design/layout` from the design guide, and gives the same pages.
 
-mod alone;
+mod arrange;
 mod crop;
 mod draft;
+mod hold;
+mod in_place;
 mod letters;
 mod light;
 mod look;
@@ -19,7 +22,9 @@ mod rest;
 mod rows;
 mod scale;
 mod search;
+mod slide;
 mod stand;
+mod tall;
 mod titles;
 mod video;
 mod words;
@@ -39,6 +44,7 @@ pub use crate::{
 };
 use crate::{
     light::Lights,
+    tall::Tall,
     video::{Known, Video},
 };
 
@@ -71,21 +77,19 @@ impl Day {
             .iter()
             .map(|known| Video::of(known, &scale))
             .collect();
-        let mut lights = Lights::of(rest::at_rest(&videos, &scale)?);
+        let draft = rest::at_rest(&videos, &scale)?;
+        if draft.alone {
+            let tall = Tall::of(draft);
+            let lights = Form::Tall((0..videos.len()).map(|i| tall.stand(i)).collect());
+            return Some(Page { scale, lights });
+        }
+        let mut lights = Lights::of(draft);
         loop {
             let both = |i: usize| Side::BOTH.map(|side| lights.stand(i, side));
             let stands: Vec<[Stand; 2]> = (0..videos.len()).map(both).collect();
             if !lights.gives_lines(&stands) {
-                let rest = stands[0][0].clone();
-                return Some(Page {
-                    scale,
-                    lights: if lights.draft.alone {
-                        alone::lights()
-                    } else {
-                        stands
-                    },
-                    rest,
-                });
+                let lights = Form::Wide(stands);
+                return Some(Page { scale, lights });
             }
         }
     }
@@ -116,29 +120,62 @@ impl Lights<'_> {
     }
 }
 
+/// Every state of the light, in the order of the videos.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Form {
+    /// The first video stands alone, and the words always stand below.
+    Tall(Vec<Stand>),
+    /// With the words below and above.
+    Wide(Vec<[Stand; 2]>),
+}
+
 /// A finished page: plain data, with every state of the light in it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Page {
     #[serde(skip)]
     pub scale: Scale,
-    /// The page as he sees it first: the light is on the best video.
-    pub rest: Stand,
-    lights: Vec<[Stand; 2]>,
+    lights: Form,
 }
 
 impl Page {
-    /// The page with the light on a video. Nothing where the first video stands alone: those states are not drawn yet.
+    /// The first video stands alone, and every lit picture opens above its row.
     #[must_use]
-    pub fn lit(&self, video: usize, side: Side) -> Option<&Stand> {
-        let [below, above] = self.lights.get(video)?;
-        Some(if side == Side::Below { below } else { above })
+    pub const fn is_tall(&self) -> bool {
+        matches!(self.lights, Form::Tall(_))
     }
 
-    /// Where the light goes when he taps a video, so that its picture stays under the finger. `scroll` is how far the page is
-    /// rolled, and `height` how much of it is in sight.
+    /// The page as he sees it first: the light is on the best video.
+    #[must_use]
+    pub fn rest(&self) -> &Stand {
+        match &self.lights {
+            Form::Tall(all) => &all[0],
+            Form::Wide(all) => &all[0][0],
+        }
+    }
+
+    /// The page with the light on a video, and its words on this side. In the tall form they always stand below. Nothing
+    /// when the page does not have so many videos.
+    #[must_use]
+    pub fn lit(&self, video: usize, side: Side) -> Option<&Stand> {
+        match &self.lights {
+            Form::Tall(all) => all.get(video),
+            Form::Wide(all) => all
+                .get(video)
+                .map(|[below, above]| if side == Side::Below { below } else { above }),
+        }
+    }
+
+    /// Where the light goes when he taps a video, so that its picture or its row stays under the finger. `before` is what
+    /// he sees now, `scroll` how far the page is rolled, and `height` how much of it is in sight.
     #[must_use]
     pub fn opens(&self, before: &Stand, video: usize, scroll: f64, height: f64) -> Option<Opening> {
-        let [below, above] = self.lights.get(video)?;
-        Some(stand::opens(before, [below, above], scroll, height))
+        match &self.lights {
+            Form::Tall(all) => Some(tall::rolls(before, all.get(video)?, scroll, height)),
+            Form::Wide(all) => {
+                let [below, above] = all.get(video)?;
+                Some(stand::opens(before, [below, above], scroll, height))
+            }
+        }
     }
 }

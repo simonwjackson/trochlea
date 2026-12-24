@@ -1,7 +1,9 @@
 //! What the JavaScript of the design guide says about a page, and how far our page is from it.
 
 use serde_json::{Value, json};
-use trochlea_layout::{Area, Face, Half, Page, Picture, Shape, Side, Stand, State, Window};
+use trochlea_layout::{
+    Area, Cut, Face, Half, Page, Picture, Shape, Shown, Side, Stand, State, Window,
+};
 
 /// One number or text that is not the same.
 #[derive(Debug)]
@@ -28,18 +30,36 @@ fn text(value: &Value) -> String {
 /// The videos of a day, with the words that the guide gives them.
 pub fn shapes(day: &Value, pictures: &Value) -> Vec<Shape> {
     let shape = |video: &Value| {
-        let fresh = video["fresh"].as_bool() == Some(true);
+        let state = match video["state"].as_str() {
+            Some("refused") => State::Refused,
+            Some("browser") => State::Browser,
+            _ => State::Plain,
+        };
+        let refused = state == State::Refused;
+        let who = text(&video["channel"]);
+        let why = match state {
+            State::Refused => String::new(),
+            State::Browser => "Opens in the browser".to_owned(),
+            State::Plain if video["fresh"].as_bool() == Some(true) => {
+                "Because you follow it".to_owned()
+            }
+            State::Plain => text(&video["why"]),
+        };
         Shape {
             title: text(&video["title"]),
-            who: text(&video["channel"]),
-            why: if fresh {
-                "Because you follow it".to_owned()
+            who: if refused {
+                format!("Nothing more from {who}")
             } else {
-                text(&video["why"])
+                who
             },
-            act: text(&video["length"]),
-            refuse: Some("Not for me".to_owned()),
-            state: State::Plain,
+            why,
+            act: if refused {
+                "Undo".to_owned()
+            } else {
+                text(&video["length"])
+            },
+            refuse: (!refused).then(|| "Not for me".to_owned()),
+            state,
             picture: picture(&pictures[text(&video["id"])]),
         }
     };
@@ -90,31 +110,35 @@ pub fn window(view: &Value) -> Window {
     }
 }
 
+/// A picture in the words of the guide.
+fn panel_of_the_guide(panel: &Shown) -> Value {
+    let mut shown = json!({
+        "row": panel.row, "x": panel.x, "y": panel.y, "w": panel.width, "h": panel.height,
+        "sl": u8::from(panel.cut_left), "sr": u8::from(panel.cut_right), "on": panel.lit,
+        "crop": { "W": panel.picture.width, "left": panel.picture.left, "top": panel.picture.top },
+        "title": {
+            "x": panel.title.x, "y": panel.title.y, "lines": panel.title.title.lines,
+            "font": panel.title.title.font, "step": panel.title.title.step,
+        },
+    });
+    if panel.picture.inside {
+        shown["inside"] = Value::Bool(true);
+    }
+    shown
+}
+
 /// A state in the words of the guide.
-fn as_the_guide(stand: &Stand) -> Value {
-    let panel = |(i, panel): (usize, &trochlea_layout::Shown)| {
-        let mut shown = json!({
-            "i": i, "row": panel.row, "x": panel.x, "y": panel.y, "w": panel.width, "h": panel.height,
-            "sl": u8::from(panel.cut_left), "sr": u8::from(panel.cut_right), "on": panel.lit,
-            "crop": { "W": panel.picture.width, "left": panel.picture.left, "top": panel.picture.top },
-            "title": {
-                "x": panel.title.x, "y": panel.title.y, "lines": panel.title.title.lines,
-                "font": panel.title.title.font, "step": panel.title.title.step,
-            },
-        });
-        if panel.picture.inside {
-            shown["inside"] = Value::Bool(true);
-        }
-        shown
-    };
+fn as_the_guide(stand: &Stand, tall: bool) -> Value {
     let (words, plate) = (&stand.words, &stand.words.plate);
     let refuse = words.refuse.as_ref().map(|refuse| {
         json!({ "x": refuse.x, "y": refuse.middle, "w": refuse.width, "size": refuse.size, "eye": refuse.eye })
     });
-    json!({
-        "lit": stand.lit, "side": stand.side, "row": stand.row, "wait": stand.waits, "length": stand.length,
+    let piece =
+        |cut: &Cut| json!({ "top": cut.top, "end": cut.end, "x0": cut.x_top, "x1": cut.x_end });
+    let mut state = json!({
+        "lit": stand.lit, "side": stand.side, "row": stand.row, "length": stand.length,
         "dir": match stand.half { Half::Left => 1, Half::Right => -1, Half::Alone => 0 },
-        "panels": stand.panels.iter().enumerate().map(panel).collect::<Vec<_>>(),
+        "panels": stand.panels.iter().map(panel_of_the_guide).collect::<Vec<_>>(),
         "words": {
             "refused": words.refused,
             "title": {
@@ -122,7 +146,7 @@ fn as_the_guide(stand: &Stand) -> Value {
                 "x": words.title_at.0, "y": words.title_at.1,
             },
             "facts": {
-                "x": words.facts_at.0, "y": words.facts_at.1, "size": words.facts_size,
+                "x": words.facts_at.0, "y": words.facts_at.1, "size": words.facts_size, "font": words.facts_font,
                 "who": words.who, "why": words.why, "beside": words.why_beside,
             },
             "plate": {
@@ -132,11 +156,17 @@ fn as_the_guide(stand: &Stand) -> Value {
             "no": refuse,
         },
         "zone": { "y": stand.zone.0, "h": stand.zone.1 - stand.zone.0 },
-        "cut": {
-            "top": stand.cut.top, "end": stand.cut.end, "x0": stand.cut.x_top, "x1": stand.cut.x_end,
-            "light": stand.cut.light,
-        },
-    })
+    });
+    if tall {
+        state["rows"] = json!(stand.rows);
+        state["place"] = stand.place.as_ref().map_or(Value::Null, panel_of_the_guide);
+        state["cut"] = json!({ "parts": stand.cut.iter().map(piece).collect::<Vec<_>>(), "light": stand.light });
+    } else {
+        state["wait"] = json!(stand.rows[stand.row]);
+        state["cut"] = piece(&stand.cut[0]);
+        state["cut"]["light"] = json!(stand.light);
+    }
+    state
 }
 
 /// Everything in `ours` that the guide has otherwise by `near` or more.
@@ -172,19 +202,25 @@ fn compare(place: &str, ours: &Value, guides: &Value, near: f64, found: &mut Vec
     }
 }
 
-/// Where a page is not the guide's: at rest, and in every light that both have.
+/// Where a page is not the guide's: at rest, and in every light.
 pub fn differences(page: &Page, guides: &Value, near: f64) -> Vec<Difference> {
     let mut found = Vec::new();
+    let tall = page.is_tall();
     compare(
         "rest",
-        &as_the_guide(&page.rest),
+        &as_the_guide(page.rest(), tall),
         &guides["rest"],
         near,
         &mut found,
     );
     for (i, both) in list(&guides["states"]).iter().enumerate() {
         for (side, name) in [(Side::Below, "below"), (Side::Above, "above")] {
-            let ours = page.lit(i, side).map_or(Value::Null, as_the_guide);
+            if tall && side == Side::Above {
+                continue;
+            }
+            let ours = page
+                .lit(i, side)
+                .map_or(Value::Null, |stand| as_the_guide(stand, tall));
             compare(&format!("{i}.{name}"), &ours, &both[name], near, &mut found);
         }
     }

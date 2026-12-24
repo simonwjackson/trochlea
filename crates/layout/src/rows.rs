@@ -49,8 +49,17 @@ const LEAST: f64 = 170.0;
 
 /// The same under a first video that stands alone.
 pub(crate) fn under(others: usize, width: f64) -> Vec<Vec<Row>> {
+    let first = Row {
+        from: 0,
+        n: 1,
+        k: 1,
+    };
+    if others == 0 {
+        // Nothing to part, so no cut.
+        return vec![vec![first]];
+    }
     let widest = ((width / LEAST) as usize).max(2);
-    let counts = if widest > 2 {
+    let counts = if widest > 2 && others > 1 {
         let mut all = Vec::new();
         counts(others, 2, widest, &mut Vec::new(), &mut all);
         all
@@ -64,11 +73,7 @@ pub(crate) fn under(others: usize, width: f64) -> Vec<Vec<Row>> {
     };
     let mut found = Vec::new();
     for list in counts {
-        let mut all = vec![vec![Row {
-            from: 0,
-            n: 1,
-            k: 1,
-        }]];
+        let mut all = vec![vec![first]];
         let mut from = 1;
         for n in list {
             let longer = |rows: Vec<Row>| {

@@ -1,8 +1,7 @@
 //! The words of the video in the light: what it is, whose it is, why he sees it, Play, and "Not for me".
 //!
-//! They stand together, right under or over their own picture, on its side of the cut. Nothing of them ever stands across
-//! the cut. There are three ways to stand. The lowest one that keeps the title large is taken; where there is height to
-//! spare, the one with the largest title.
+//! Here is everything that both forms of the light share. `arrange` sets the words under or over a wide picture, and
+//! `in_place` in the place where the picture waited.
 
 use serde::Serialize;
 
@@ -14,55 +13,131 @@ use crate::{
 };
 
 /// The title steps down in size before a word of it is lost.
-const SIZES: [f64; 4] = [1.0, 0.93, 0.86, 0.78];
+pub(crate) const SIZES: [f64; 5] = [1.0, 0.93, 0.86, 0.78, 0.72];
 const MOST: usize = 5;
-/// What a smaller title and each line after the second are worth, in px of height.
-const SMALLER: f64 = 75.0;
+/// What each line of a title after the second is worth, in px of height.
 const THIRD: f64 = 10.0;
-/// What stands between Play and the quieter words beside it.
-const APART: f64 = 24.0;
-const APART_IN_A_STACK: f64 = 16.0;
 
-/// How the words stand.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    /// Title, Play and "Not for me" beside each other, in a wide window.
-    Row,
-    /// The title, and beside it Play over "Not for me".
-    Beside,
-    /// The title over Play. `true`: "Not for me" fits beside Play.
-    Stack(bool),
+/// How the title and the facts may be set.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct How {
+    /// Narrower than this, nothing is set.
+    pub least: f64,
+    /// How many of `SIZES` may be used.
+    pub sizes: usize,
+    /// The letters of the facts.
+    pub font: Font,
+    /// What a smaller title is worth, in px of height.
+    pub smaller: f64,
+    /// From the title to the facts.
+    pub between: f64,
 }
 
-/// The words in some width, from their own corner.
+/// The title over the facts, in some width.
 #[derive(Clone, Debug)]
-pub(crate) struct Block {
-    kind: Kind,
-    title: BigTitle,
+pub(crate) struct Text {
+    /// Which of `SIZES`, and in how many lines.
+    title: (usize, usize),
+    /// The title when it lost words.
+    short: Option<Vec<String>>,
+    lead: f64,
     facts: Facts,
     facts_at: f64,
     pub width: f64,
     pub height: f64,
-    column: f64,
-    price: f64,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-struct BigTitle {
-    lines: Vec<String>,
-    size: f64,
-    lead: f64,
+    pub price: f64,
 }
 
 /// Whose it is and why he sees it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 struct Facts {
-    who: Vec<String>,
-    why: Vec<String>,
+    font: Font,
+    who: Way,
+    why: Way,
     /// Where the reason begins when both share one line.
     beside: Option<f64>,
     width: f64,
     height: f64,
+}
+
+/// One way to break a fact.
+#[derive(Clone, Copy, Debug)]
+struct Way {
+    /// The number of lines is one more.
+    at: usize,
+    /// Lines that are wider than this lose their end.
+    most: Option<f64>,
+}
+
+/// A fact in one line, in two, and so on until each word has its own, with the width of the widest line.
+#[derive(Clone, Debug)]
+struct Fact {
+    ways: Vec<(Vec<String>, f64)>,
+    size: f64,
+    font: Font,
+}
+
+impl Fact {
+    fn of(text: &str, size: f64, font: Font) -> Self {
+        let wide = |text: &str| measure(text, size, font);
+        let widest = |lines: Vec<String>| {
+            let width = lines
+                .iter()
+                .map(|line| wide(line))
+                .fold(f64::NEG_INFINITY, f64::max);
+            (lines, width)
+        };
+        let first = widest(vec![text.to_owned()]);
+        let more =
+            (2..=text.split(' ').count()).filter_map(|n| Some(widest(lines(text, n, wide)?.lines)));
+        Self {
+            ways: std::iter::once(first).chain(more).collect(),
+            size,
+            font,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.ways[0].0[0].is_empty()
+    }
+
+    /// In as few lines as hold it, and how wide those are. Only a single word that is wider than the whole side loses its
+    /// end.
+    fn within(&self, width: f64) -> (Way, f64) {
+        if let Some(at) = self.ways.iter().position(|way| way.1 <= width) {
+            return (Way { at, most: None }, self.ways[at].1);
+        }
+        let way = Way {
+            at: self.ways.len() - 1,
+            most: Some(width),
+        };
+        let widths = self.lines(way);
+        let widths = widths
+            .iter()
+            .map(|line| measure(line, self.size, self.font));
+        (way, widths.fold(f64::NEG_INFINITY, f64::max))
+    }
+
+    fn lines(&self, way: Way) -> Vec<String> {
+        if self.is_empty() {
+            return Vec::new();
+        }
+        let lines = self.ways[way.at].0.clone();
+        let Some(most) = way.most else {
+            return lines;
+        };
+        let wide = |text: &str| measure(text, self.size, self.font);
+        let short = |mut line: String| {
+            if wide(&line) <= most {
+                return line;
+            }
+            while !line.is_empty() && wide(&format!("{line}…")) > most {
+                line.pop();
+            }
+            line + "…"
+        };
+        lines.into_iter().map(short).collect()
+    }
 }
 
 /// Play, and "Not for me", which is the quietest thing here.
@@ -71,21 +146,22 @@ pub(crate) struct Actions {
     size: f64,
     triangle: f64,
     pub width: f64,
-    high: f64,
-    refuse: Option<Refuse>,
+    pub high: f64,
+    pub refuse: Option<Refuse>,
     /// Both over each other.
-    tall: f64,
+    pub tall: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Refuse {
-    width: f64,
+pub(crate) struct Refuse {
+    pub width: f64,
     size: f64,
     eye: f64,
 }
 
 impl Actions {
-    fn of(video: &Shape, scale: &Scale) -> Self {
+    /// `small`: in the place of a picture there is less room.
+    fn of(video: &Shape, scale: &Scale, small: bool) -> Self {
         let larger = if scale.step > 1.0 {
             1.0 + (scale.step - 1.0) * 0.16
         } else {
@@ -100,10 +176,10 @@ impl Actions {
         } else {
             triangle + 8.0
         };
-        let (least, side): (f64, f64) = if scale.beside {
-            (112.0, 22.0)
-        } else {
-            (96.0, 17.0)
+        let (least, side): (f64, f64) = match (small, scale.beside) {
+            (true, _) => (84.0, 15.0),
+            (false, true) => (112.0, 22.0),
+            (false, false) => (96.0, 17.0),
         };
         let wide = measure(&video.act, size, Font::Strong) + sign + 2.0 * side;
         let refuse = video.refuse.as_deref().map(|text| Refuse {
@@ -122,32 +198,53 @@ impl Actions {
         }
     }
 
+    pub fn refuse_width(&self) -> f64 {
+        self.refuse.map_or(0.0, |refuse| refuse.width)
+    }
+
     /// The width of both beside each other.
-    fn row(&self, apart: f64) -> f64 {
+    pub fn row(&self, apart: f64) -> f64 {
         self.width + self.refuse.map_or(0.0, |refuse| apart + refuse.width)
     }
 
     /// The width of both over each other.
     pub fn column(&self) -> f64 {
-        self.width
-            .max(self.refuse.map_or(0.0, |refuse| refuse.width))
+        self.width.max(self.refuse_width())
     }
+
+    /// The middle of "Not for me" when it stands under Play, whose lower edge is `low`.
+    pub fn under(&self, low: f64) -> f64 {
+        self.refuse.map_or(low, |refuse| {
+            low + 1.25 * room(refuse.size) + CAP * refuse.size / 2.0
+        })
+    }
+}
+
+/// Where the actions stand on the page.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Acts {
+    /// The upper left corner of Play.
+    pub plate: (f64, f64),
+    /// Which side of Play is a piece of the cut: the side away from the words beside it.
+    pub leans_left: bool,
+    /// The left end of "Not for me", and half the height of its capitals.
+    pub refuse: (f64, f64),
 }
 
 /// The words of one video in one window. What does not depend on the width is worked out once.
 #[derive(Clone, Debug)]
 pub(crate) struct Said {
     title: String,
-    who: String,
-    why: String,
-    refused: bool,
+    pub refused: bool,
     act: String,
     refuse: Option<String>,
-    /// Each size of the title in one line, in two, and so on.
-    titles: [Vec<Option<Lines>>; 4],
-    who_width: f64,
-    why_width: f64,
+    /// For each of `SIZES` the title in one line, in two, and so on.
+    titles: [Vec<Option<Lines>>; SIZES.len()],
+    /// In the usual letters and in narrow ones.
+    who: [Fact; 2],
+    why: [Fact; 2],
     pub actions: Actions,
+    pub small: Actions,
 }
 
 impl Said {
@@ -158,176 +255,115 @@ impl Said {
             let set = |n: usize| lines(short, n, |word| measure(word, size, Font::Strong));
             (1..=MOST).map(set).collect()
         });
-        let fact = |text: &str| measure(text, scale.fact.size, Font::Text);
+        let fact = |text: &str| {
+            [Font::Text, Font::Tight].map(|font| Fact::of(text, scale.fact.size, font))
+        };
         Self {
             title: short.to_owned(),
-            who_width: fact(&video.who),
-            why_width: fact(&video.why),
-            who: video.who.clone(),
-            why: video.why.clone(),
+            who: fact(&video.who),
+            why: fact(&video.why),
             refused: video.state == State::Refused,
             act: video.act.clone(),
             refuse: video.refuse.clone(),
             titles,
-            actions: Actions::of(video, scale),
+            actions: Actions::of(video, scale, false),
+            small: Actions::of(video, scale, true),
         }
-    }
-
-    /// How the words stand in a width. `spare` is the height that is there anyway.
-    pub fn arrange(&self, scale: &Scale, width: f64, spare: f64) -> Block {
-        let act = self.actions;
-        let gap = 1.9 * room(scale.fact.size) + 4.0;
-        let (row, column) = (act.row(APART), act.column());
-        let mut best: Option<Block> = None;
-        let mut offer = |block: Block| {
-            let price = |block: &Block| block.height.max(spare) + block.price;
-            if best
-                .as_ref()
-                .is_none_or(|best| price(&block) < price(best) - 0.5)
-            {
-                best = Some(block);
-            }
-        };
-        if scale.beside {
-            for text in self.texts(scale, width - gap - row) {
-                let (height, width) = (text.height.max(act.high), text.width + gap + row);
-                offer(Block {
-                    kind: Kind::Row,
-                    height,
-                    width,
-                    ..text
-                });
-            }
-        }
-        if act.refuse.is_some() {
-            for text in self.texts(scale, width - gap - column) {
-                let (height, width) = (text.height.max(act.tall), text.width + gap + column);
-                offer(Block {
-                    kind: Kind::Beside,
-                    height,
-                    width,
-                    ..text
-                });
-            }
-        }
-        for text in self.texts(scale, width) {
-            let both = act.row(APART_IN_A_STACK);
-            let fits = act.refuse.is_none() || both <= width;
-            let (high, wide) = if fits {
-                (act.high, both)
-            } else {
-                (act.tall, column)
-            };
-            let (height, width) = (text.height + scale.words.act + high, text.width.max(wide));
-            offer(Block {
-                kind: Kind::Stack(fits),
-                height,
-                width,
-                ..text
-            });
-        }
-        best.unwrap_or_else(|| self.cut_short(scale, width))
     }
 
     /// Every way to set title and facts in a width: the title in fewer or more lines, larger or smaller.
-    fn texts(&self, scale: &Scale, width: f64) -> Vec<Block> {
-        if width < 90.0 {
-            return Vec::new();
-        }
-        let facts = self.facts(scale, width);
-        let set = |(part, titles): (&f64, &Vec<Option<Lines>>)| {
-            let (n, lines) = (1..).zip(titles).find_map(|(n, lines)| {
-                let lines = lines.as_ref().filter(|lines| lines.width <= width)?;
-                Some((n, lines))
-            })?;
-            let price = SMALLER * (1.0 - part) + THIRD * f64::from((n - 2).max(0));
-            let size = scale.focus.size * part;
-            Some(self.block(
-                lines.lines.clone(),
-                lines.width,
-                size,
-                scale,
-                facts.clone(),
-                price,
-            ))
-        };
-        SIZES.iter().zip(&self.titles).filter_map(set).collect()
+    pub fn texts<'a>(
+        &'a self,
+        scale: &'a Scale,
+        how: How,
+        width: f64,
+    ) -> impl Iterator<Item = Text> + 'a {
+        let facts = (width >= how.least).then(|| self.facts(scale, width, how.font));
+        facts.into_iter().flat_map(move |facts| {
+            (0..how.sizes).filter_map(move |at| {
+                let fits = |lines: &Option<Lines>| {
+                    lines.as_ref().is_some_and(|lines| lines.width <= width)
+                };
+                let n = self.titles[at].iter().position(fits)?;
+                let wide = self.titles[at][n].as_ref()?.width;
+                let price = how.smaller * (1.0 - SIZES[at]) + THIRD * n.saturating_sub(1) as f64;
+                Some(Self::text(scale, how, (at, n), n + 1, wide, facts, price))
+            })
+        })
     }
 
-    fn block(
-        &self,
-        lines: Vec<String>,
-        wide: f64,
-        size: f64,
+    fn text(
         scale: &Scale,
+        how: How,
+        title: (usize, usize),
+        lines: usize,
+        wide: f64,
         facts: Facts,
         price: f64,
-    ) -> Block {
-        let lead = size * if lines.len() > 1 { 1.13 } else { 1.18 };
-        let title = CAP * size + (lines.len() as f64 - 1.0) * lead;
-        let facts_at = title + scale.words.between;
-        Block {
-            kind: Kind::Stack(false),
+    ) -> Text {
+        let size = scale.focus.size * SIZES[title.0];
+        let lead = size * if lines > 1 { 1.13 } else { 1.18 };
+        let facts_at = CAP * size + (lines as f64 - 1.0) * lead + how.between;
+        Text {
+            title,
+            short: None,
+            lead,
             width: wide.max(facts.width),
             height: facts_at + facts.height,
-            title: BigTitle { lines, size, lead },
             facts,
             facts_at,
-            column: self.actions.column(),
             price,
         }
     }
 
     /// Whose it is and why he sees it share one line. When they do not fit, the reason takes its own line, and as many as
     /// it needs before it loses a word.
-    fn facts(&self, scale: &Scale, width: f64) -> Facts {
+    fn facts(&self, scale: &Scale, width: f64, font: Font) -> Facts {
         let size = scale.fact.size;
+        let (who, why) = (
+            &self.who[usize::from(font == Font::Tight)],
+            &self.why[usize::from(font == Font::Tight)],
+        );
         let eye = if self.refused {
             (1.3 * size + 0.5).floor() + 8.0
         } else {
             0.0
         };
         let gap = 0.85 * size;
-        let who = eye + self.who_width;
-        let one_line = who
-            + if self.why.is_empty() {
-                0.0
-            } else {
-                gap + self.why_width
-            };
-        let (reason, there) = (self.why.clone(), !self.why.is_empty());
+        let (start, there) = (eye + who.ways[0].1, !why.is_empty());
+        let one_line = start + if there { gap + why.ways[0].1 } else { 0.0 };
         if one_line <= width {
+            let whole = Way { at: 0, most: None };
             return Facts {
-                who: vec![self.who.clone()],
-                why: if there { vec![reason] } else { Vec::new() },
-                beside: there.then_some(who + gap),
+                font,
+                who: whole,
+                why: whole,
+                beside: there.then_some(start + gap),
                 width: one_line,
                 height: CAP * size,
             };
         }
-        let wide = |text: &str| measure(text, size, Font::Text);
-        let who = broken(&self.who, width - eye, wide);
-        let why = if there {
-            broken(&self.why, width, wide)
+        let (who, who_wide) = who.within(width - eye);
+        let (why, why_wide) = if there {
+            why.within(width)
         } else {
-            Vec::new()
+            (Way { at: 0, most: None }, 0.0)
         };
-        let widest = who
-            .iter()
-            .map(|line| eye + wide(line))
-            .chain(why.iter().map(|line| wide(line)));
+        let count = who.at + 1 + if there { why.at + 1 } else { 0 };
         Facts {
-            width: width.min(widest.fold(f64::NEG_INFINITY, f64::max)),
-            height: CAP * size + ((who.len() + why.len()) as f64 - 1.0) * scale.fact.lead,
+            font,
             who,
             why,
             beside: None,
+            width: width.min((eye + who_wide).max(why_wide)),
+            height: CAP * size + (count as f64 - 1.0) * scale.fact.lead,
         }
     }
 
-    /// When nothing fits, the smallest title loses words.
-    fn cut_short(&self, scale: &Scale, width: f64) -> Block {
-        let size = scale.focus.size * SIZES[SIZES.len() - 1];
+    /// When nothing fits, the smallest of the usual sizes loses words.
+    pub fn cut_short(&self, scale: &Scale, how: How, width: f64) -> Text {
+        let at = how.sizes - 1;
+        let size = scale.focus.size * SIZES[at];
         let mut words: Vec<&str> = self.title.split(' ').collect();
         let mut found = None;
         while words.len() > 1 && found.is_none() {
@@ -343,143 +379,74 @@ impl Said {
             Some(found) => (found.lines, found.width),
             None => (words.iter().map(|word| (*word).to_owned()).collect(), width),
         };
-        let block = self.block(lines, wide, size, scale, self.facts(scale, width), 99.0);
-        Block {
-            height: block.height + scale.words.act + self.actions.tall,
-            ..block
+        let facts = self.facts(scale, width, how.font);
+        Text {
+            short: Some(lines.clone()),
+            ..Self::text(scale, how, (at, 0), lines.len(), wide, facts, 99.0)
         }
     }
 
-    /// The same words somewhere on the page. `end`: where the actions may end when they stand at the far end of it, as on a
-    /// phone under the first video.
-    pub fn place(&self, block: &Block, scale: &Scale, x: f64, y: f64, end: Option<f64>) -> Focus {
-        let (act, high) = (self.actions, self.actions.high);
-        let stack = matches!(block.kind, Kind::Stack(_));
-        let end = end.filter(|_| !stack);
-        let taken = if block.kind == Kind::Row {
-            act.row(APART)
+    /// The words with their places on the page: the title from `at`, and the actions where `acts` says.
+    pub fn focus(
+        &self,
+        text: &Text,
+        scale: &Scale,
+        at: (f64, f64),
+        actions: &Actions,
+        acts: Acts,
+    ) -> Focus {
+        let (size, title) = (
+            scale.focus.size * SIZES[text.title.0],
+            &self.titles[text.title.0][text.title.1],
+        );
+        let title = text
+            .short
+            .clone()
+            .or_else(|| title.as_ref().map(|lines| lines.lines.clone()));
+        let tight = usize::from(text.facts.font == Font::Tight);
+        let ((x, y), (width, high)) = (acts.plate, (actions.width, actions.high));
+        let (lean, right, low) = (CUT * high, x + width, y + high);
+        let outline = if acts.leans_left {
+            [(x, y), (right, y), (right, low), (x + lean, low)]
         } else {
-            block.column
+            [(x, y), (right - lean, y), (right, low), (x, low)]
         };
-        let plate_x = match end {
-            Some(end) => {
-                end - if block.kind == Kind::Row {
-                    act.row(APART)
-                } else {
-                    act.width
-                }
-            }
-            None if stack => x,
-            None => x + block.width - taken,
-        };
-        let text = if stack {
-            block.facts_at + block.facts.height
-        } else {
-            block.height
-        };
-        let plate_y = match block.kind {
-            Kind::Stack(_) => y + text + scale.words.act,
-            Kind::Row => y + block.height / 2.0 - high / 2.0,
-            Kind::Beside => y + (block.height - act.tall) / 2.0,
-        };
-        let plate_y = (plate_y + 0.5).floor();
-        // One side of Play is a piece of the cut: the side away from the words beside it.
-        let (lean, wide) = (CUT * high, act.width);
-        let (right, low) = (plate_x + wide, plate_y + high);
-        let outline = if end.is_some() {
-            [
-                (plate_x, plate_y),
-                (right, plate_y),
-                (right, low),
-                (plate_x + lean, low),
-            ]
-        } else {
-            [
-                (plate_x, plate_y),
-                (right - lean, plate_y),
-                (right, low),
-                (plate_x, low),
-            ]
-        };
-        let under = !matches!(block.kind, Kind::Row | Kind::Stack(true));
-        let refuse = act.refuse.zip(self.refuse.clone()).map(|(refuse, text)| {
-            let (x, y) = if under {
-                let x = end.map_or(plate_x, |end| end - refuse.width);
-                (x, low + 1.25 * room(refuse.size) + CAP * refuse.size / 2.0)
-            } else {
-                let apart = if block.kind == Kind::Row {
-                    APART
-                } else {
-                    APART_IN_A_STACK
-                };
-                (right + apart, plate_y + high / 2.0)
-            };
-            Quiet {
+        let refuse = actions
+            .refuse
+            .zip(self.refuse.clone())
+            .map(|(refuse, text)| Quiet {
                 text,
-                x,
-                middle: y,
+                x: acts.refuse.0,
+                middle: acts.refuse.1,
                 width: refuse.width,
                 size: refuse.size,
                 eye: refuse.eye,
-            }
-        });
-        let title_y = y + if stack {
-            0.0
-        } else {
-            (block.height - (block.facts_at + block.facts.height)) / 2.0
-        };
+            });
         Focus {
-            title: block.title.lines.clone(),
-            title_at: (x, title_y),
-            title_size: block.title.size,
-            title_lead: block.title.lead,
-            facts_at: (x, title_y + block.facts_at),
+            title: title.unwrap_or_default(),
+            title_at: at,
+            title_size: size,
+            title_lead: text.lead,
+            facts_at: (at.0, at.1 + text.facts_at),
             facts_size: scale.fact.size,
-            who: block.facts.who.clone(),
-            why: block.facts.why.clone(),
-            why_beside: block.facts.beside,
+            facts_font: text.facts.font,
+            who: self.who[tight].lines(text.facts.who),
+            why: self.why[tight].lines(text.facts.why),
+            why_beside: text.facts.beside,
             refused: self.refused,
             plate: Plate {
                 text: self.act.clone(),
-                x: plate_x,
-                y: plate_y,
-                width: wide,
+                x,
+                y,
+                width,
                 height: high,
-                size: act.size,
-                triangle: act.triangle,
+                size: actions.size,
+                triangle: actions.triangle,
                 outline,
             },
             refuse,
         }
     }
-}
-
-/// In as few lines as hold it. Only a single word that is wider than the whole side loses its end.
-fn broken(text: &str, width: f64, wide: impl Fn(&str) -> f64) -> Vec<String> {
-    let mut out = vec![text.to_owned()];
-    for n in 2..=text.split(' ').count() {
-        if out
-            .iter()
-            .map(|line| wide(line))
-            .fold(f64::NEG_INFINITY, f64::max)
-            <= width
-        {
-            break;
-        }
-        if let Some(found) = lines(text, n, &wide) {
-            out = found.lines;
-        }
-    }
-    let short = |mut line: String| {
-        if wide(&line) <= width {
-            return line;
-        }
-        while !line.is_empty() && wide(&format!("{line}…")) > width {
-            line.pop();
-        }
-        line + "…"
-    };
-    out.into_iter().map(short).collect()
 }
 
 /// The words of the video in the light, with a place on the page. A place of a text is the top of its capitals.
@@ -491,6 +458,8 @@ pub struct Focus {
     pub title_lead: f64,
     pub facts_at: (f64, f64),
     pub facts_size: f64,
+    /// Narrow letters where the usual ones would need one more line.
+    pub facts_font: Font,
     pub who: Vec<String>,
     pub why: Vec<String>,
     /// Where the reason begins, from `facts_at`, when it shares a line with whose it is. Else it stands under it.
@@ -510,7 +479,7 @@ pub struct Plate {
     pub width: f64,
     pub height: f64,
     pub size: f64,
-    /// The side of the triangle before the text.
+    /// The side of the triangle before the text. A refused video has none.
     pub triangle: f64,
     /// Its four corners. One side is a piece of the cut.
     pub outline: [(f64, f64); 4],

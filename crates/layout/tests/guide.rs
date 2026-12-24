@@ -1,21 +1,42 @@
-//! Our pages of the invented day against those of the design guide's JavaScript, which `guide/day.json` keeps.
+//! Our pages of the invented day against those of the design guide's JavaScript, which `guide/day.json` keeps with two
+//! decimals: the day at all nine sizes, the same with one to eleven videos, and with some that he refused or that open in the
+//! browser.
+#![allow(clippy::unwrap_used)]
 
 #[path = "guide/mod.rs"]
 mod guide;
 
 use guide::{Difference, differences, shapes, window};
-use trochlea_layout::{Day, Window};
+use serde_json::Value;
+use trochlea_layout::{Day, Side, Window};
+
+fn known() -> Value {
+    serde_json::from_str(include_str!("guide/day.json")).unwrap()
+}
+
+fn day(known: &Value) -> Day {
+    Day::new(shapes(&known["day"], &known["pictures"]))
+}
 
 #[test]
-fn every_page_of_the_invented_day_is_the_guides() {
-    let known: serde_json::Value =
-        serde_json::from_str(include_str!("guide/day.json")).expect("the file is JSON");
-    let day = Day::new(shapes(&known["day"], &known["pictures"]));
-    let sizes = known["sizes"].as_object().expect("a list of sizes");
-    assert_eq!(sizes.len(), 9);
-    for (size, guides) in sizes {
-        let page = day.page(&window(&guides["view"])).expect("a page");
-        // The file has two decimals.
+fn every_page_is_the_guides() {
+    let known = known();
+    let mut wrong = Vec::new();
+    let pages = known["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 35);
+    for guides in pages {
+        let mut videos = match guides["marked"].as_u64() {
+            Some(n) => shapes(&known["marked"][n as usize], &known["pictures"]),
+            None => shapes(&known["day"], &known["pictures"]),
+        };
+        videos.truncate(guides["videos"].as_u64().unwrap_or(12) as usize);
+        let what = format!(
+            "{} with {} videos, {}",
+            guides["size"],
+            videos.len(),
+            guides["marked"]
+        );
+        let page = Day::new(videos).page(&window(&guides["view"])).unwrap();
         let found = differences(&page, guides, 0.02);
         let said = |one: &Difference| {
             format!(
@@ -23,22 +44,26 @@ fn every_page_of_the_invented_day_is_the_guides() {
                 one.place, one.ours, one.guides, one.by
             )
         };
-        assert_eq!(
-            found.iter().map(said).collect::<Vec<_>>(),
-            [""; 0],
-            "{size}"
-        );
+        if let Some(first) = found.first() {
+            wrong.push(format!(
+                "{what}: {} differences, such as {}",
+                found.len(),
+                said(first)
+            ));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
 fn a_page_of_another_window_is_not_the_guides() {
-    let known: serde_json::Value =
-        serde_json::from_str(include_str!("guide/day.json")).expect("the file is JSON");
-    let guides = &known["sizes"]["1280x800"];
-    let page = Day::new(shapes(&known["day"], &known["pictures"]))
-        .page(&Window::new(1284.0, 800.0))
-        .expect("a page");
+    let known = known();
+    let pages = known["pages"].as_array().unwrap();
+    let guides = pages
+        .iter()
+        .find(|page| page["size"] == "1280x800")
+        .unwrap();
+    let page = day(&known).page(&Window::new(1284.0, 800.0)).unwrap();
     let found = differences(&page, guides, 0.5);
     assert!(found.iter().any(|one| one.place.starts_with("rest")));
     assert!(
@@ -46,4 +71,22 @@ fn a_page_of_another_window_is_not_the_guides() {
             .iter()
             .any(|one| one.place.starts_with("11.above.panels"))
     );
+}
+
+#[test]
+fn a_tapped_row_stays_under_the_finger_on_a_phone() {
+    let known = known();
+    let page = day(&known).page(&Window::new(450.0, 995.0)).unwrap();
+    let rest = page.rest();
+    assert!(page.is_tall() && rest.lit == 0);
+    let (scroll, height) = (rest.rows[2] - 300.0, 900.0);
+    let next = page.lit(3, Side::Below).unwrap();
+    let opening = page.opens(rest, 3, scroll, height).unwrap();
+    let on_screen = |rows: &[f64], scroll: f64| rows[next.row] - scroll;
+    let picture = &next.panels[3];
+    let moved = on_screen(&next.rows, opening.scroll) - on_screen(&rest.rows, scroll);
+    let in_sight = picture.y >= opening.scroll && next.zone.1 <= opening.scroll + height;
+    assert!(in_sight, "the picture and its words are in sight");
+    assert!(moved.abs() < 0.01 || (picture.y - opening.scroll).abs() < 0.01 || moved < 0.0);
+    assert!(page.opens(rest, 12, 0.0, height).is_none());
 }

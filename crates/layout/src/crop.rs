@@ -54,7 +54,10 @@ const HEIGHTS: [f64; 12] = [
 
 /// What the shapes cost, worked out when somebody asks. A page asks for a third of them.
 #[derive(Debug, Default)]
-pub(crate) struct Prices(RefCell<[Option<Box<[[f32; HEIGHTS.len()]; SHAPES]>>; 3]>);
+pub(crate) struct Prices(RefCell<[Option<Box<Table>>; 3]>);
+
+/// For each shape, at each height. Not a number: nobody asked yet.
+type Table = [[f32; HEIGHTS.len()]; SHAPES];
 
 thread_local! {
     static SCRATCH: RefCell<Scratch> = RefCell::default();
