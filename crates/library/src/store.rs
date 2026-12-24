@@ -10,7 +10,7 @@
 //! What he deletes leaves all of them in the same call (D31).
 
 use std::{
-    fs::{self, File, TryLockError},
+    fs::{self, File, OpenOptions, TryLockError},
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -308,10 +308,16 @@ fn examine(path: &Path, look: Look, newest: usize) -> Result<Health, Trouble> {
         Ok(_) => {}
     }
     let looked = connect(path).and_then(|connection| {
-        // SQLite opens a file without the right to write, and only the first save would fail.
+        // SQLite opens a file that it may not write, and only the first save would fail. The
+        // right is missing, or a damaged byte in the file says that a later SQLite made it.
         if connection.is_readonly(MAIN_DB)? {
+            let damaged = OpenOptions::new().write(true).open(path).is_ok();
             return Err(rusqlite::Error::SqliteFailure(
-                ffi::Error::new(ffi::SQLITE_READONLY),
+                ffi::Error::new(if damaged {
+                    ffi::SQLITE_NOTADB
+                } else {
+                    ffi::SQLITE_READONLY
+                }),
                 Some("the file cannot be written".to_owned()),
             ));
         }

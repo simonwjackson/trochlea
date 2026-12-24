@@ -19,7 +19,7 @@ pub struct Followed {
     pub since: Timestamp,
 }
 
-/// Why a video is in his history.
+/// Why a video is in his history, or among the seeds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum How {
     /// He stopped at this second, before 80 %. That also holds when he had watched it before.
@@ -119,14 +119,15 @@ impl Library {
     /// # Errors
     /// [`Trouble::Disk`] when the file cannot be read.
     pub fn history(&self, page: u32) -> Result<Page<Seen>, Trouble> {
-        let mut items = self.ask(|truth| {
+        let records = self.ask(|truth| {
             let sql = "SELECT * FROM seen
                 ORDER BY halfway DESC, at DESC, turn, video LIMIT ? OFFSET ?";
             let (limit, skip) = (i64::from(PAGE) + 1, i64::from(page) * i64::from(PAGE));
             read_all(truth, sql, &[limit, skip])
         })?;
-        let more = items.len() > PAGE as usize;
-        items.truncate(PAGE as usize);
+        let more = records.len() > PAGE as usize;
+        let page = records.into_iter().take(PAGE as usize);
+        let items = page.map(Seen::from).collect();
         Ok(Page { items, more })
     }
 
@@ -135,6 +136,9 @@ impl Library {
     /// Everything he watched here is in it. An export adds the latest video of each channel only,
     /// so that years of history weigh no more than one video for each channel. A video whose
     /// channel is unknown cannot be counted that way and stays out. So does what he refused (D16).
+    ///
+    /// Every seed counts as watched, so `how` says why: here, or in an export. It never says
+    /// `Halfway`, also when he is in the middle of it once more.
     ///
     /// # Errors
     /// [`Trouble::Disk`] when the file cannot be read.
@@ -154,6 +158,15 @@ impl Library {
                 WHERE watched = 2 OR (nth = 1 AND channel IS NOT NULL)
                 ORDER BY at DESC, turn, video LIMIT ?";
             read_all(truth, sql, &[i64::from(limit)])
+        })
+        .map(|records| {
+            let watched = records.into_iter().map(|record| {
+                Seen::from(Record {
+                    place: None,
+                    ..record
+                })
+            });
+            watched.collect()
         })
     }
 
@@ -195,11 +208,9 @@ impl Library {
     }
 }
 
-fn read_all(truth: &Connection, sql: &str, numbers: &[i64]) -> rusqlite::Result<Vec<Seen>> {
+fn read_all(truth: &Connection, sql: &str, numbers: &[i64]) -> rusqlite::Result<Vec<Record>> {
     truth
         .prepare_cached(sql)?
-        .query_map(rusqlite::params_from_iter(numbers), |row| {
-            read_record(row).map(Seen::from)
-        })?
+        .query_map(rusqlite::params_from_iter(numbers), read_record)?
         .collect()
 }

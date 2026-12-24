@@ -191,19 +191,19 @@ impl Evening {
     }
 }
 
+/// The first 100 bytes of the file say how to read all others, so each of them is taken.
+const HEAD: usize = 100;
+
 /// Changes single bytes, each in two ways, and gives how often the file was replaced.
 fn damage(evening: &Evening, file: usize, step: usize) -> usize {
     let size = evening.files[file].len();
+    let places: Vec<_> = (0..HEAD).chain((HEAD..size).step_by(step)).collect();
     let next = AtomicUsize::new(0);
     let restored = AtomicUsize::new(0);
     thread::scope(|threads| {
         for _ in 0..4 {
             threads.spawn(|| {
-                loop {
-                    let place = next.fetch_add(step, Ordering::Relaxed);
-                    if place >= size {
-                        break;
-                    }
+                while let Some(&place) = places.get(next.fetch_add(1, Ordering::Relaxed)) {
                     for change in [0x01, 0xff] {
                         let mut bytes = evening.files[file].clone();
                         bytes[place] ^= change;
@@ -246,6 +246,37 @@ fn a_single_damaged_byte_loses_nothing() {
             evening.files[file].len()
         );
         assert_eq!(restored > 0, file == 0);
+    }
+}
+
+/// An undo writes back what a deed has read. A damaged row must not get a number that makes it
+/// look good. Both files are changed alike here, so that opening finds them equal.
+#[test]
+fn a_deed_refuses_a_damaged_row_and_does_not_write_it_back() {
+    let evening = Evening::whole();
+    let changes = [
+        "UPDATE followed SET name = 'changed'",
+        "UPDATE refused_channel SET name = 'changed'",
+        "UPDATE seen SET place = 7",
+    ];
+    for (number, change) in changes.iter().enumerate() {
+        let folder = evening.with(&[]);
+        let file = rusqlite::Connection::open(folder.path().join(FILES[0])).unwrap();
+        assert!(file.execute(change, []).unwrap() > 0, "{change}");
+        drop(file);
+        fs::copy(folder.path().join(FILES[0]), folder.path().join(FILES[1])).unwrap();
+
+        let library = quiet(folder.path());
+        let followed = library.followed().unwrap()[0].channel.id.clone();
+        let result = match number {
+            0 => library.unfollow(&followed).map(drop),
+            1 => library.follow(&channel(2), at(70)).map(drop),
+            _ => library.played_to(&video(2), 400, at(70)),
+        };
+        assert!(
+            matches!(result, Err(Trouble::Disk { .. })),
+            "{change}: {result:?}"
+        );
     }
 }
 

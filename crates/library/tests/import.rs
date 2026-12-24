@@ -284,6 +284,15 @@ fn what_he_did_here_is_stronger_than_an_export() {
     assert_eq!((followed.len(), followed[0].since), (1, at(-90)));
     assert_eq!(followed[0].channel.name, "Invented channel 1");
     let seen = all_seen(&library);
+    // Among the seeds it counts as watched in the export, because here he saw 40 % of it.
+    let seeds = library.seeds(10).unwrap();
+    let how = |number| {
+        seeds
+            .iter()
+            .find(|seed| seed.id == id(number))
+            .map(|seed| seed.how)
+    };
+    assert_eq!((how(1), how(3)), (Some(How::InExport), Some(How::InExport)));
     // He is in the middle of it here. It keeps its place, and is no pick any more (D53).
     assert_eq!(seen[0].how, How::Halfway { place: 400 });
     assert_eq!(seen[0].at, Some(at(-60)));
