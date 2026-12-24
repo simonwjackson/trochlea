@@ -1,18 +1,26 @@
 //! Runs one night for a library in a file, and prints the day as a table.
 //!
 //! ```text
-//! night LIBRARY.json FOLDER              asks the real YouTube, slowly, and keeps every answer in FOLDER/answers
-//! night LIBRARY.json FOLDER --replay     asks only what is in FOLDER/answers
+//! night LIBRARY FOLDER              asks the real YouTube, slowly, and keeps every answer in FOLDER/answers
+//! night LIBRARY FOLDER --replay     asks only what is in FOLDER/answers
 //! ```
 //!
-//! `LIBRARY.json`: `{"followed": [{"id", "name"}], "watched": [{"id", "title", "channel": {"id", "name"}, "here"}],
-//! "endless": true}`. Started by hand, never by a test. The time zone is UTC-7, or `HOURS` from UTC.
+//! `LIBRARY` is a file as `person` reads it, or a folder with a library of the app, such as `person` makes. Started by
+//! hand, never by a test. The time zone is UTC-7, or `HOURS` from UTC.
 
-use std::{env, error::Error, fs, path::PathBuf, sync::Arc, time::Instant};
+use std::{
+    env,
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
+};
 
 use jiff::{Timestamp, tz};
 use serde::Deserialize;
 use trochlea_core::{Channel, ChannelId, DailySet, Day, Pick, Playable, Reason, Trouble, VideoId};
+use trochlea_library::Library;
 use trochlea_picks::{Night, Past, Reads, Watched, choose};
 use trochlea_youtube::{Clock, HandClock, Http, Recorded, Recording, SystemClock, YouTube};
 
@@ -73,13 +81,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         .init();
     let words: Vec<String> = env::args().skip(1).collect();
     let [library, folder, rest @ ..] = words.as_slice() else {
-        return Err("night LIBRARY.json FOLDER [--replay]".into());
+        return Err("night LIBRARY FOLDER [--replay]".into());
     };
     let (folder, replay) = (
         PathBuf::from(folder),
         rest.iter().any(|word| word == "--replay"),
     );
-    let past: File = serde_json::from_slice(&fs::read(library)?)?;
     let answers = folder.join("answers");
     let progress = folder.join(if replay { "replay" } else { "progress" });
     fs::create_dir_all(&progress)?;
@@ -116,7 +123,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             &visitor,
         )
     };
-    let set = choose(&night, &past, &youtube, &progress)?;
+    let set = if Path::new(library).is_dir() {
+        let (past, trouble) = Library::open(Path::new(library), moment)?;
+        if let Some(trouble) = trouble {
+            eprintln!("{trouble}");
+        }
+        choose(&night, &past, &youtube, &progress)?
+    } else {
+        let past: File = serde_json::from_slice(&fs::read(library)?)?;
+        choose(&night, &past, &youtube, &progress)?
+    };
     print!("{}", table(&set));
     eprintln!("{} s", started.elapsed().as_secs());
     fs::write(
@@ -148,7 +164,10 @@ fn row(place: &str, pick: &Pick) -> String {
     let why = match &pick.reason {
         Reason::NewFromFollowed => "new, he follows it".to_owned(),
         Reason::BesideFollowed { channels } => format!("beside videos of {}", channels.join(", ")),
-        Reason::BesideWatched { titles } => format!("beside \"{}\"", titles.join("\", \"")),
+        Reason::BesideWatched { videos } => {
+            let titles: Vec<_> = videos.iter().map(|video| video.title.as_str()).collect();
+            format!("beside \"{}\"", titles.join("\", \""))
+        }
     };
     let plays = match pick.playable {
         Playable::Yes => "yes",

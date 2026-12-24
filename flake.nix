@@ -53,7 +53,7 @@
               buildPhaseCargoCommand = "cargo build --release --locked --examples";
               installPhaseCommand = ''
                 mkdir -p $out/bin
-                for program in ask replay night prepare; do cp target/release/examples/$program $out/bin/; done
+                for program in ask replay night person prepare; do cp target/release/examples/$program $out/bin/; done
               '';
               doInstallCargoArtifacts = false;
             }

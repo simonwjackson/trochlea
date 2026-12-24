@@ -9,6 +9,8 @@
 //! 4. [`rank`] counts how many of his channels lead to a video, and takes the strongest, one for each channel.
 
 mod choose;
+mod forget;
+mod library;
 mod more;
 mod new_page;
 mod night;
@@ -21,6 +23,7 @@ mod reads;
 mod votes;
 
 pub use choose::{Night, choose};
+pub use forget::forget;
 pub use more::more_like_this;
 pub use new_page::{Asked, look_for_new, new_page};
 pub use past::{Past, Watched};
