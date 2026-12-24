@@ -14,9 +14,10 @@ The shared words are code: [`crates/core`](../crates/core). It has no network, n
 | `picks` | picks | Chooses the twelve and the rest of the day | core, library, youtube |
 | `pictures` | picks | Finds faces and words, prepares the night copy and the lit copy | core |
 | `layout` | picks | Twelve videos and a window give one page. Pure | core |
+| `frame` | player | One frame of a video, and a painter that draws it without a copy | nothing of ours |
 | `stream` | player | Finds a stream with yt-dlp, updates it, goes back when it fails | core |
-| `player` | player | Plays, jumps, skips, keeps the place. Reads a stream in pieces | core, stream, youtube, library |
-| `screens` | screens | Everything seen and touched, in Slint | core, layout, and the messages below |
+| `player` | player | Plays, jumps, skips, keeps the place. Reads a stream in pieces | core, frame, stream, youtube, library |
+| `screens` | screens | Everything seen and touched, in Slint | core, frame, layout, and the messages below |
 | `app` | joiner | Starts the parts, passes messages, does the night's work | everything |
 
 Nobody imports a crate that is not in the last column. A part that needs something new asks for a change here.
@@ -171,12 +172,40 @@ shelf.sheets() -> &[Sheet]    sheet.videos()    sheet.asleep()    shelf.tops(Opt
 ## stream and player
 
 ```rust
-find(&VideoId) -> Result<Stream { picture, sound, expires }, Trouble>
-update() -> Updated                               // checks, tries, keeps or goes back
+Streams::open(folder, Tools { python, quickjs, certificates }, Shipped, Outside { now, turn, visitor }) -> Streams
+find(&VideoId) -> Stream { pictures, sound, found, expires }
+find_by_hand(&VideoId) -> Stream                  // "try once more" after a refusal: once for each pause
+find_again(&VideoId, &Stream) -> Stream           // the stream server refuses the addresses of this one
+update(&GitHub, Daily | LookupsFail, trial: &VideoId) -> Updated     // checks, tries, keeps or goes back
+prepare()                                         // reads YouTube's player in the night. Asks for no stream
+go_back() -> Version
+
+Player::new(Setup, sources, kept, Frames, tell) -> Player
+player.open(Open { video, from_ms, skip, once_more })                player.send(Command)
 ```
 
-- The player sends `Playing { at_ms }` once a second, `Skipped { from_ms, to_ms, kind }`, `Waiting`, `Ended`, and `Trouble`.
-- It takes `play`, `pause`, `jump`, `speed`, `quality`, `caption`, `go_back`, `sound_only` and `stop`.
+- Every call of `Streams` gives `Result<_, Trouble>`. A `Stream` has all pictures, because another quality must not cost another lookup. It is kept in memory until its addresses end, and never on the disk (D31).
+- After a refusal every lookup gives `Trouble::Refused` for 15 minutes, then for 30 and 60 when YouTube goes on refusing. This survives a new start of the app. No part of the app asks in another way.
+- `Trouble::Changed` from a lookup means that yt-dlp finds nothing: call `update(.., LookupsFail, ..)` once, and `find` again.
+- The player takes `Play`, `Pause`, `Jump { to_ms }`, `Speed`, `Quality { lines }`, `Captions(track or none)`, `GoBack`, `SoundOnly(bool)` and `Stop`. No call waits.
+- It sends `Opened { length_ms, lines, now }` when something new is on the screen, `Playing { at_ms }` once a second and after every change, `Paused { at_ms }`, `Waiting { at_ms }`, `Skipped { from_ms, to_ms, kind }`, `Caption(text or none)` and `Ended`.
+- `Trouble` ends the video, and `Play` tries again from the same place. `Without { what, why }` is one small line: the video goes on without skipping, without captions, without the other quality, or without being saved (R4).
+- `sources` is `Web { streams, youtube }`. `kept` is what the player asks of the library: `place`, `kept_parts`, `played_to` every ten seconds and at every stop, and `do_not_skip`.
+- A jump by hand into a part plays that part (R1). Only playing into it skips it.
+- `Quality` and `Speed` stay for the next video. Captions are off for each new one (R7).
+
+## frame
+
+```rust
+Frames::new(wake) -> Frames                       // `wake` asks the screen for a redraw, once until it has come
+Painter::new(get_proc_address) -> Painter         // with the window's context current
+painter.follow(&Frames)                           // takes the newest frame
+painter.draw(window, Area, Turn)                  // under the items of the screen
+```
+
+- The app makes one `Frames` and gives it to both. Neither knows the other. The example `show` of `player` is the pattern.
+- `follow` and `draw` belong into Slint's `BeforeRendering`, and `close` into `RenderingTeardown`. `screens` needs no `unsafe` for them.
+- While a video plays, the window has to keep the screen on. That is the work of `screens`: the events say when.
 
 ## The night's work
 
