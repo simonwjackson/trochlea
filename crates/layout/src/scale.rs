@@ -76,6 +76,7 @@ pub struct Scale {
     pub large: f64,
     /// The words in focus stand in one row, with what he can do beside them.
     pub beside: bool,
+    /// The side margin.
     pub pad: f64,
     pub right: f64,
     /// The upright gap between two pictures.
@@ -128,7 +129,8 @@ impl Scale {
             step,
             large,
             beside,
-            pad: at(13.0, 20.0),
+            // With large text it grows, so that the lit title keeps the height of its capitals to the edge.
+            pad: at(13.0, 20.0).max(CAP * focus),
             right: at(10.0, 14.0),
             gut: at(3.0, 4.0),
             title: Text {
@@ -186,6 +188,20 @@ mod tests {
     #[test]
     fn the_cut_leans_eight_degrees() {
         assert!((CUT - 8f64.to_radians().tan()).abs() < 1e-15);
+    }
+
+    #[test]
+    fn the_side_margin_grows_only_with_large_text() {
+        let pad = |width, height, large| {
+            Scale::of(&Window {
+                large,
+                ..Window::new(width, height)
+            })
+            .pad
+        };
+        assert!(pad(450.0, 995.0, 1.0) == 13.0 && pad(1280.0, 800.0, 1.0) == 20.0);
+        // 18 px x 1.35 is the largest title on a phone.
+        assert!((pad(450.0, 995.0, 1.6) - 0.7 * 18.0 * 1.35).abs() < 1e-9);
     }
 
     #[test]
