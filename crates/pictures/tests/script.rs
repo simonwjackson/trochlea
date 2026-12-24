@@ -1,6 +1,6 @@
 //! The same pictures as the script of the design guide got, and nearly the same answers.
 //!
-//! `script.json` holds what `docs/design/tools/prepare.py` of the design guide (640efea) says about `material/`, with
+//! `script.json` holds what `docs/design/tools/prepare.py` of the design guide (a940703) says about `material/`, with
 //! `OpenCV`. This crate decodes JPEG and calculates a little differently, so places may differ by a few pixels.
 #![allow(clippy::unwrap_used)]
 
@@ -30,6 +30,8 @@ struct Picture {
     middle: (f64, f64),
     own: Sides,
     matters: Vec<u8>,
+    /// The mean of all colours of the copies `night`, `lit`, `gone` and `glow`, from 0 to 255.
+    light: [f64; 4],
 }
 
 #[derive(Deserialize)]
@@ -86,7 +88,12 @@ fn faces_words_and_room_are_those_of_the_script() {
                 .iter()
                 .map(|other| shared(other, *word))
                 .fold(0.0, f64::max);
-            assert!(best > 0.85, "words in {name}: {best}");
+            // A mark of a few pixels has no exact edge. For the layout only its place counts.
+            let small = (word[2] - word[0]) * (word[3] - word[1]) < 0.005;
+            assert!(
+                best > if small { 0.4 } else { 0.85 },
+                "words in {name}: {best}"
+            );
         }
         assert!(
             known.size.0.abs_diff(script.size.0) <= 6 && known.size.1.abs_diff(script.size.1) <= 6,
@@ -102,6 +109,20 @@ fn faces_words_and_room_are_those_of_the_script() {
             .map(|(a, b)| u32::from(a.abs_diff(*b)))
             .sum();
         assert!(differs < 3 * 32 * 18, "what matters in {name}: {differs}");
+        for (copy, light) in ["night", "lit", "gone", "glow"]
+            .into_iter()
+            .zip(script.light)
+        {
+            let bytes = image::open(folder.path().join(format!("{copy}.jpg")))
+                .unwrap()
+                .into_rgb8()
+                .into_raw();
+            let mean = bytes.iter().map(|byte| f64::from(*byte)).sum::<f64>() / bytes.len() as f64;
+            assert!(
+                (mean - light).abs() < 1.0,
+                "light of the copy {copy} of {name}: {mean} and {light}"
+            );
+        }
     }
 }
 

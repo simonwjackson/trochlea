@@ -75,16 +75,14 @@ fn a_question_carries_its_body_and_headers() {
 }
 
 #[test]
-fn nobody_there_is_no_network() {
-    let address = format!(
-        "http://{}/",
-        TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-    );
-    assert_eq!(
-        Http::new().send(Request::get(address)).unwrap_err(),
-        NetTrouble::Offline
-    );
+fn a_name_that_nobody_finds_is_no_network_and_a_closed_door_is_no_answer() {
+    // This name never exists, with or without a network (RFC 6761).
+    let nowhere = Http::new().send(Request::get("http://nobody.invalid/"));
+    assert_eq!(nowhere.unwrap_err(), NetTrouble::Offline);
+    let closed = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let refused = Http::new().send(Request::get(format!("http://{closed}/")));
+    assert_eq!(refused.unwrap_err(), NetTrouble::NoAnswer);
 }

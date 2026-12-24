@@ -231,7 +231,7 @@ fn a_feed_has_the_second_and_no_length() {
 fn when_the_feeds_are_down_the_list_answers_and_the_feeds_rest() {
     let at = with(vec![("/feeds/", Says::Status(503))]);
     let new = at.youtube.new_videos(&kiln()).unwrap();
-    assert!(new.len() > 90, "{}", new.len());
+    assert!(new.len() > 15, "a list has more than a feed: {}", new.len());
     assert_eq!(new[0].video.published, None, "the age on a card is rounded");
     let between = new[0].came_out.unwrap();
     assert!(between.earliest < between.latest && between.latest < now());

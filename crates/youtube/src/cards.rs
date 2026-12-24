@@ -182,7 +182,14 @@ impl Reader<'_> {
             .iter()
             .filter_map(|name| text(card.get(name)?))
             .collect();
-        let mut marks: Vec<&str> = texts.iter().map(String::as_str).collect();
+        // Smaller cards have their length only on the picture.
+        let on_picture = first(card, "thumbnailOverlayTimeStatusRenderer")
+            .and_then(|mark| text(mark.get("text")?));
+        let mut marks: Vec<&str> = texts
+            .iter()
+            .chain(&on_picture)
+            .map(String::as_str)
+            .collect();
         if card.get("upcomingEventData").is_some() {
             marks.push("Upcoming");
         }
@@ -278,7 +285,7 @@ fn next_token(node: &Value) -> Option<String> {
 }
 
 /// "12:44" or "1:02:03".
-fn length(text: &str) -> Option<u32> {
+pub(crate) fn length(text: &str) -> Option<u32> {
     let parts: Vec<&str> = text.split(':').collect();
     if !(2..=3).contains(&parts.len()) {
         return None;

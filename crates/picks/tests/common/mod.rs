@@ -22,8 +22,8 @@ use trochlea_youtube::{Answer, Clock, HandClock, Net, NetTrouble, Request, YouTu
 
 pub const CHANNELS: usize = 1200;
 const SUBJECTS: usize = 12;
-/// These stand beside everything, whatever the subject.
-pub const EVERYWHERE: std::ops::Range<usize> = 0..5;
+/// These stand beside every video, whatever its subject.
+pub const EVERYWHERE: std::ops::Range<usize> = 0..2;
 /// What the neutral searches find.
 const NEUTRAL: usize = 1190;
 
@@ -125,15 +125,15 @@ fn card(id: &str) -> Value {
     } })
 }
 
-/// Fifteen of the same subject, four from anywhere, and one that stands beside everything.
+/// Fifteen of the same subject, three from anywhere, and one of each channel that stands beside everything.
 fn beside(id: &str) -> Vec<String> {
     let subject = parts(id).0 % SUBJECTS;
     let pick = |k: usize| {
         let k = k.to_string();
         let channel = match k.parse::<usize>().unwrap() {
             0..15 => subject + SUBJECTS * chance(&["same", id, &k], CHANNELS / SUBJECTS / 3),
-            15..19 => chance(&["any", id, &k], CHANNELS),
-            _ => chance(&["everywhere", id, &k], EVERYWHERE.len()),
+            15..18 => chance(&["any", id, &k], CHANNELS),
+            k => EVERYWHERE.start + k - 18,
         };
         video(channel, chance(&["which", id, &k], 60))
             .as_str()
@@ -279,8 +279,8 @@ fn page(id: &str) -> String {
     let (of, n) = parts(id);
     let channel = channel(of);
     let details = json!({
-        "videoId": id, "title": title(id), "lengthSeconds": seconds(id).to_string(), "channelId": channel.id.as_str(),
-        "author": channel.name, "isLiveContent": special(id) == Special::Streamed,
+        "videoId": id, "title": title(id), "lengthSeconds": if special(id) == Special::Live { "0".to_owned() } else { seconds(id).to_string() }, "channelId": channel.id.as_str(),
+        "author": channel.name, "isLiveContent": special(id) == Special::Streamed, "isLive": special(id) == Special::Live,
     });
     let when =
         json!({ "playerMicroformatRenderer": { "publishDate": published(of, n).to_string() } });

@@ -3,6 +3,7 @@
 use trochlea_core::{Channel, ChannelId, Playable, Reason, Video, VideoId};
 
 use super::*;
+use crate::votes::by_chance;
 
 fn id(n: usize) -> ChannelId {
     ChannelId::new(format!("UCinvented{n:014}")).unwrap()
@@ -35,7 +36,7 @@ fn group(n: usize, standing: Standing, sources: &[usize], videos: usize) -> Grou
     }
 }
 
-const UNKNOWN: Standing = Standing::Unknown { background: 0 };
+const UNKNOWN: Standing = Standing::Unknown { by_chance: 0 };
 
 /// The channels in the order in which they come, one for each.
 fn order(groups: Vec<Group>) -> Vec<usize> {
@@ -79,8 +80,32 @@ fn one_subject_does_not_take_the_whole_page() {
 
 #[test]
 fn what_stands_beside_everything_loses() {
-    let everywhere = group(1, Standing::Unknown { background: 2 }, &[90, 91, 92, 93], 1);
-    assert_eq!(order(vec![everywhere, group(2, UNKNOWN, &[95], 1)]), [2, 1]);
+    // Beside all unrelated videos: every vote of his channels is one that anybody would give.
+    let everywhere = Standing::Unknown {
+        by_chance: by_chance(1.0, [6, 6, 6, 6].into_iter()),
+    };
+    let groups = vec![
+        group(1, everywhere, &[90, 91, 92, 93], 1),
+        group(2, UNKNOWN, &[95], 1),
+    ];
+    assert_eq!(order(groups), [2, 1]);
+}
+
+#[test]
+fn chance_grows_with_what_the_night_asks() {
+    let votes = |share: f64, sources: usize, videos: usize| {
+        by_chance(share, vec![videos; sources].into_iter()) / VOTE
+    };
+    // The pick test: eight channels with six videos each. Beside one, two or four of eight unrelated videos.
+    assert_eq!(
+        [votes(0.125, 8, 6), votes(0.25, 8, 6), votes(0.5, 8, 6)],
+        [4, 6, 7]
+    );
+    // Forty channels with one video each: a flat two votes would be nothing here.
+    assert_eq!(
+        [votes(0.0, 40, 1), votes(0.125, 40, 1), votes(1.0, 40, 1)],
+        [0, 5, 40]
+    );
 }
 
 #[test]

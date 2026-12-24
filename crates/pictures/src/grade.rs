@@ -40,7 +40,7 @@ const BRIGHT: f32 = 78.0;
 
 // ---- a watched picture
 /// Its mean lightness is never above this ...
-const GONE: f32 = 7.5;
+const GONE: f32 = 5.5;
 /// ... and its brightest parts come up to this, so that it is still recognised.
 const SEEN: f32 = 36.0;
 

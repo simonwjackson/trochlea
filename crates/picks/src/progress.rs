@@ -116,12 +116,12 @@ fn start(file: &Path, good: u64, head: &Head) -> io::Result<File> {
     Ok(out)
 }
 
-/// One write for the whole line, and then to the disk: a phone can run out of power.
+/// One write for the whole line. It does not wait for the disk: when the power goes, the last few steps are asked
+/// again, and that is all.
 fn write(out: &mut File, what: &impl Serialize) -> io::Result<()> {
     let mut line = serde_json::to_vec(what)?;
     line.push(b'\n');
-    out.write_all(&line)?;
-    out.sync_data()
+    out.write_all(&line)
 }
 
 #[cfg(test)]

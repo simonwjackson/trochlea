@@ -10,7 +10,7 @@ use crate::{
 };
 
 /// What the model was trained with, for blue, green and red.
-const LESS: [f32; 3] = [122.678_914_34, 116.668_767_62, 104.006_987_93];
+const LESS: [f32; 3] = [122.678_91, 116.668_77, 104.006_99];
 const SCALE: f32 = 1.0 / 255.0;
 /// A pixel belongs to a word when the model is this sure ...
 const PIXEL: f32 = 0.3;

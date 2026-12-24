@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use trochlea_core::{Channel, ChannelId, Playable, Trouble, Video, VideoId};
 
 use crate::{
-    cards::{Card, Listed, Reader},
+    cards::{Card, Reader, length},
     json::{each, first, text, value_after},
     net::Request,
     queue::Kind,
@@ -148,7 +148,7 @@ impl YouTube {
             .transpose()
             // The video itself is what was asked for. It must not fail because of what stands beside it.
             .unwrap_or_default()
-            .unwrap_or_else(Listed::default);
+            .unwrap_or_default();
         Ok(Known {
             video,
             playable,
@@ -209,12 +209,12 @@ fn chapters(beside: &Value) -> Vec<Chapter> {
         &["macroMarkersListItemRenderer"],
         &[],
         &mut |_, item| {
-            let at = item.pointer("/onTap/watchEndpoint").map(|end| {
-                end.get("startTimeSeconds")
-                    .and_then(Value::as_u64)
-                    .and_then(|at| u32::try_from(at).ok())
-                    .unwrap_or(0)
-            });
+            // YouTube's own chapters have their second only in words: "1:25".
+            let at = item
+                .pointer("/onTap/watchEndpoint/startTimeSeconds")
+                .and_then(Value::as_u64);
+            let at = at.and_then(|at| u32::try_from(at).ok());
+            let at = at.or_else(|| length(&item.get("timeDescription").and_then(text)?));
             if let (Some(at_seconds), Some(title)) = (at, item.get("title").and_then(text)) {
                 found.push(Chapter { at_seconds, title });
             }

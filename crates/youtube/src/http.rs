@@ -9,6 +9,8 @@ use crate::net::{Answer, Method, Net, NetTrouble, Request};
 /// A page for a browser on a desktop. With an unknown name YouTube may send another page.
 const BROWSER: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
 const AT_MOST: Duration = Duration::from_secs(25);
+/// Finding the server and reaching it is quick, or there is no network.
+const TO_REACH: Duration = Duration::from_secs(10);
 /// A watch page has less than 2 MB. More than this is no answer of ours.
 const LARGEST: u64 = 24 * 1024 * 1024;
 
@@ -28,6 +30,8 @@ impl Http {
                     .build(),
             )
             .timeout_global(Some(AT_MOST))
+            .timeout_resolve(Some(TO_REACH))
+            .timeout_connect(Some(TO_REACH))
             .max_redirects(0)
             .max_redirects_will_error(false)
             .http_status_as_error(false)
@@ -46,15 +50,19 @@ impl Default for Http {
 fn trouble(error: &ureq::Error) -> NetTrouble {
     use std::io::ErrorKind;
     match error {
-        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => NetTrouble::Offline,
-        ureq::Error::Io(io)
-            if matches!(
-                io.kind(),
-                ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable | ErrorKind::NetworkDown
-            ) =>
-        {
+        ureq::Error::HostNotFound
+        | ureq::Error::ConnectionFailed
+        | ureq::Error::Timeout(ureq::Timeout::Resolve | ureq::Timeout::Connect) => {
             NetTrouble::Offline
         }
+        ureq::Error::Io(io) => match io.kind() {
+            ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable | ErrorKind::NetworkDown => {
+                NetTrouble::Offline
+            }
+            // Without a network the name is not found. The standard library has no kind for that, only these words.
+            _ if io.to_string().contains("failed to lookup address") => NetTrouble::Offline,
+            _ => NetTrouble::NoAnswer,
+        },
         _ => NetTrouble::NoAnswer,
     }
 }

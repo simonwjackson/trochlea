@@ -2,21 +2,19 @@
 //!
 //! Each of his channels that leads to another one gives it a vote. Once a channel of his has a video on the page, its
 //! next vote counts half, then a third. So a subject he watches a lot of comes first, and does not take the whole
-//! page. Channels that YouTube also places beside unrelated videos lose two votes each time.
+//! page. What YouTube also places beside unrelated videos would get votes from anybody, so those are taken off.
 
 use std::{cmp::Reverse, collections::BTreeMap};
 
 use crate::{
     plan::{Source, hash},
     pool::{Group, Offer, Standing},
+    votes::VOTE,
 };
 
-/// One vote. It can be halved, cut in three, and so on up to six, without a rest.
-const VOTE: i64 = 60;
 /// Following a channel gives its new video a head start (D11): more than one vote, and less than two. So it beats a
 /// chance find, and not what two of his channels lead to.
 const FOLLOWED: i64 = 90;
-const BACKGROUND: i64 = 2 * VOTE;
 
 #[derive(Debug)]
 pub(crate) struct Ranking {
@@ -54,7 +52,7 @@ impl Ranking {
         votes
             + match group.standing {
                 Standing::Followed { watched } => FOLLOWED + VOTE * i64::from(watched),
-                Standing::Unknown { background } => -BACKGROUND * i64::from(background),
+                Standing::Unknown { by_chance } => -by_chance,
             }
     }
 

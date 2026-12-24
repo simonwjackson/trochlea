@@ -18,6 +18,7 @@ mod pool;
 mod progress;
 mod rank;
 mod reads;
+mod votes;
 
 pub use choose::{Night, choose};
 pub use more::more_like_this;

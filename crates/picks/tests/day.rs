@@ -14,7 +14,7 @@ use common::{
     special, video, youtube,
 };
 use jiff::ZonedDateTime;
-use trochlea_core::{DailySet, Pick, Playable, Reason, Trouble};
+use trochlea_core::{DailySet, Pick, Playable, Reason, Trouble, VideoId};
 use trochlea_picks::{Watched, choose, look_for_new, more_like_this, new_page};
 
 fn day(shelf: &Shelf, now: ZonedDateTime, goes: Goes, folder: &Path) -> Result<DailySet, Trouble> {
@@ -24,6 +24,10 @@ fn day(shelf: &Shelf, now: ZonedDateTime, goes: Goes, folder: &Path) -> Result<D
 
 fn a_day(shelf: &Shelf, now: ZonedDateTime) -> DailySet {
     day(shelf, now, Goes::Well, tempfile::tempdir().unwrap().path()).unwrap()
+}
+
+fn plays(id: &VideoId) -> bool {
+    !matches!(special(id.as_str()), Special::Gone | Special::Live)
 }
 
 fn is_followed(shelf: &Shelf, pick: &Pick) -> bool {
@@ -188,7 +192,8 @@ fn d30_a_new_video_of_a_followed_channel_has_one_chance_on_the_morning_after() {
             );
         }
     }
-    // Endless mode shows the rest of the day, so everything new of these days had its chance, except what is gone.
+    // Endless mode shows the rest of the day, so everything new of these days had its chance, except what does not
+    // play and what he had watched.
     let expected: BTreeSet<_> = shelf
         .followed
         .iter()
@@ -202,7 +207,7 @@ fn d30_a_new_video_of_a_followed_channel_has_one_chance_on_the_morning_after() {
         .collect();
     let missing: Vec<_> = expected
         .difference(&offered)
-        .filter(|id| special(id.as_str()) != Special::Gone)
+        .filter(|id| plays(id) && shelf.watched.iter().all(|watched| watched.id != **id))
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
 }
@@ -234,7 +239,7 @@ fn d30_with_many_followed_channels_nobody_loses_the_chance() {
         .filter(|(of, n)| had_to_come(*of, *n));
     let missing: Vec<_> = expected
         .map(|(of, n)| video(of, n))
-        .filter(|id| special(id.as_str()) != Special::Gone && !offered.contains(id))
+        .filter(|id| plays(id) && !offered.contains(id))
         .collect();
     assert!(missing.is_empty(), "{} missing: {missing:?}", missing.len());
 }
