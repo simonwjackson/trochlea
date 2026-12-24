@@ -68,7 +68,7 @@ Both lines are in one `gst::Pipeline`. So they have one clock and one start time
 ## How a frame reaches Slint without a copy
 
 1. The `appsink` accepts two kinds of caps, both with the feature `memory:DMABuf`: `format=DMA_DRM`, and `format=NV12`.
-2. Answer its `propose_allocation` with `VideoMeta` and **four extra buffers**. The app keeps three frames, and the decoder must have that many more. Otherwise it stops, or GStreamer copies.
+2. Answer its `propose_allocation` with `VideoMeta` and **four extra buffers**. The app keeps three frames, and the decoder must have that many more. Without them it would run out, or GStreamer would copy: that is read from its source, not tried.
 3. `new_sample` puts the sample into a place for one, and asks Slint to redraw through `slint::invoke_from_event_loop`. Ask once until the redraw has come.
 4. Slint calls the rendering notifier. In `BeforeRendering`, take the sample and make an `EGLImage` from it. Bind that to an external texture and draw it.
 5. Keep the frame on the screen and the two before it. The graphics chip may still read them.
@@ -176,7 +176,7 @@ The frames are in main memory then. Use the second way from above: `glsinkbin` w
 | A jump to a key frame with two streams | sound and picture stay apart | `ACCURATE` |
 | A jump in MP4 without the index | seconds of waiting, hundreds of megabytes | [The index](#the-index) |
 | One long HTTP request | slowed down to 7 Mbit/s | pieces |
-| Too few buffers for the decoder | it stops, or GStreamer copies | `propose_allocation` with four more |
+| Too few buffers for the decoder | it runs out, or GStreamer copies (read, not tried) | `propose_allocation` with four more |
 | WebM rounds times to whole milliseconds | frames of 60 Hz are 16 or 17 ms apart | never derive the frame rate from two frames |
 | The first size of the window is not the last | full screen comes a moment later | read the size at each draw |
 | A desktop scale such as 2.5 | the window has 1215 columns, not 1216 | never expect the panel's exact size |
