@@ -134,11 +134,21 @@ forget(&VideoId, progress: &Path, Option<&mut DailySet>)                        
 Finder::new()                                     // loads two small models, once for a night
 finder.prepare(picture: &Path, out: &Path) -> Known { size, faces, words, middle, own, matters }
 finder.prepare_moment(picture: &Path, night_copy: &Path) -> MomentKnown { face, contrast, look }
-page(videos: &[Shape], window: Window, light: usize) -> Page
+
+Day::new(Vec<Shape>)                              // up to twelve videos, the best first
+day.page(&Window) -> Option<Page>                 // up to 0.1 s, so not on the screen's thread
+day.quick(&Window, last: Option<&Page>) -> Option<Page>   // some milliseconds, while a window changes its size
+page.rest() -> &Stand                             // as he sees it first, the light on the best video
+page.lit(video, Side) -> Option<&Stand>           // the light on another one, its words below or above
+page.opens(before: &Stand, video, scroll, height) -> Option<Opening { side, scroll, beyond }>
 ```
 
 - `prepare` writes `night.jpg`, `lit.jpg`, `gone.jpg` and `glow.jpg` into the folder `out`. All places are parts of `size`. `own` is where the picture lies without the margin that its words got.
-- `layout` is a port of `docs/design/layout`, which the design guide owns. It starts when the guide says that code is finished.
+- `layout` is a port of `docs/design/layout`, which the design guide owns, and gives the same pages. The guide's JavaScript wrote what its test compares with.
+- A `Page` is plain data with every light in it, so a tap calculates nothing. A `Stand` gives every place in px: pictures, titles, the words in the light, and the cut.
+- A `Day` keeps what no window changes, so its second page is faster. It can go to another thread, but two threads need a clone each.
+- `Shape` has the words as they are drawn: "Nothing more from ..." and "Undo" for a refused video, "Opens in the browser" for one that does. The layout only finds room for them.
+- The screens draw with the three font files of `layout` (`PAGE`, `PAGE_STRONG`, `PAGE_TIGHT`). Its widths are sums of letters without kerning. With kerning none of 251 real texts was wider, and some were up to 1.8 % narrower. All leaning lines use its `CUT`.
 
 ## stream and player
 
