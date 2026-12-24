@@ -1,0 +1,25 @@
+[package]
+name = "trochlea-picks"
+description = "Chooses the twelve videos of a day, and what goes on after them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+trochlea-core.workspace = true
+trochlea-youtube.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tracing.workspace = true
+unicode-script.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
