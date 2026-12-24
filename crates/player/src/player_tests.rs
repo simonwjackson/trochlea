@@ -175,18 +175,22 @@ fn the_speed_changes_and_the_pitch_does_not() {
     let evening = Evening::new();
     evening.open(film());
     evening.wait_for_place("the start", 300);
-    for (percent, slowest, fastest, second) in [(200, 1.5, 2.5, 15), (50, 0.35, 0.65, 11)] {
-        evening.player.send(Command::Jump { to_ms: 10_000 });
+    for (percent, slowest, fastest, start) in [(200, 1.5, 2.5, 10), (50, 0.35, 0.65, 40)] {
+        // The second place lies behind the first, so that nobody takes an old place for the new one.
+        evening.player.send(Command::Jump {
+            to_ms: start * 1000,
+        });
         evening.player.send(Command::Speed(Speed::percent(percent)));
-        evening.wait_for_place("the new speed", 10_100);
+        evening.wait_for_place("the new speed", start * 1000 + 100);
         evening.forget();
         evening.wait_for_frame();
         let (from, started) = (evening.place(), std::time::Instant::now());
         thread::sleep(Duration::from_secs(4));
         let (to, passed) = (evening.place(), started.elapsed().as_secs_f64());
-        let speed = f64::from(to - from) / 1000.0 / passed;
+        let speed = (f64::from(to) - f64::from(from)) / 1000.0 / passed;
         assert!((slowest..fastest).contains(&speed), "{percent} %: {speed}");
         // With the samples only played faster, second 15 would sound like 1200 and not like 600.
+        let second = start + u32::from(percent) / 100 * 2 + 1;
         assert_eq!(
             evening.pitch_near(second * 1000 + 500),
             300 + 20 * i64::from(second),

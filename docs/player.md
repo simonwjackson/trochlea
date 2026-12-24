@@ -247,7 +247,9 @@ The last three were measured with a version of the reader that did not yet add t
 ## What is not checked
 
 - On the phone: the drawing on top, ten minutes in one piece, 30 frames, jumps, sound with a dark screen, a stream from the network, and what playing costs in battery.
-- The crates `player` and `frame` on a real video chip and a real screen. All measurements above are from the throwaway program. The tests of the crates use the processor's decoders, no screen and no speaker.
+- **How many frames the crates `player` and `frame` drop.** All measurements above are from the throwaway program. The crates showed H.264, VP9 and AV1 with an AMD desktop chip (VA-API) in a window of a compositor without a screen, and the pictures were right. That machine was overloaded, and 15 to 54 % of the frames were replaced before the window took them. It has to be measured on a quiet one.
+- The crates on the phone, on a real screen and with a real speaker. Their tests use the processor's decoders, and none of the three.
+- The crates with YouTube's stream servers: the one real lookup was refused.
 - 10-bit video.
 - An address after a change to another network.
 - The whole chain in a Flatpak or an AppImage. A Flatpak probably needs access to `/dev/video*` for V4L2, not only to `/dev/dri`.
