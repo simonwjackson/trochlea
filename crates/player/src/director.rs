@@ -15,7 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use trochlea_core::{Trouble, Video};
+use trochlea_core::{Trouble, Video, VideoId};
 use trochlea_frame::Frames;
 use trochlea_stream::Stream;
 use trochlea_youtube::{Part, usable_parts};
@@ -54,6 +54,8 @@ pub(crate) enum Order {
     Came(u64, Box<Answer>),
     /// From a pipeline, with its number.
     Said(u64, Word),
+    /// He deletes a video. The answer comes when nothing of it will be saved any more.
+    Forget(VideoId, Sender<()>),
     Close,
 }
 
@@ -266,6 +268,10 @@ impl Director {
             Order::Do(command) => self.command(command),
             Order::Came(job, answer) => self.came(job, *answer),
             Order::Said(pipeline, word) if pipeline == self.pipeline => self.said(word),
+            Order::Forget(video, done) => {
+                self.forget(&video);
+                let _ = done.send(());
+            }
             Order::Said(..) | Order::Close => {}
         }
     }
@@ -401,6 +407,19 @@ impl Director {
         if showing.length_ms.is_some() && showing.is != Is::Ended {
             self.keep_of(&mut showing, at);
         }
+        self.put_away(showing);
+    }
+
+    /// He deletes this video from his history. When it is the one that is open, it ends without a save: the save would
+    /// bring it back (D31).
+    fn forget(&mut self, video: &VideoId) {
+        let is_open = |showing: &mut Box<Showing>| showing.open.video.id == *video;
+        if let Some(showing) = self.showing.take_if(is_open) {
+            self.put_away(showing);
+        }
+    }
+
+    fn put_away(&mut self, showing: Box<Showing>) {
         // Answers and words that are still on their way belong to nobody now.
         self.jobs = Jobs::default();
         self.pipeline = 0;

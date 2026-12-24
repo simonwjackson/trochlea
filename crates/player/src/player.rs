@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use trochlea_core::Trouble;
+use trochlea_core::{Trouble, VideoId};
 use trochlea_frame::Frames;
 
 use crate::{
@@ -129,6 +129,15 @@ impl Player {
 
     pub fn send(&self, command: Command) {
         self.order(Order::Do(command));
+    }
+
+    /// He deletes a video from his history (D31). Call this before `forget` of the library. When the video is open, it
+    /// ends, and nothing of it is saved after this call has come back. It is the only call that waits, for a moment.
+    pub fn forget(&self, video: &VideoId) {
+        let (done, wait) = mpsc::channel();
+        self.order(Order::Forget(video.clone(), done));
+        // An error means that the player's thread is gone, and then nothing is saved either.
+        let _ = wait.recv();
     }
 
     fn order(&self, order: Order) {

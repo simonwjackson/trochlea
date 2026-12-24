@@ -778,3 +778,25 @@ fn the_real_library_keeps_the_place_and_the_parts() {
     drop(evening);
     assert_eq!(open().library.is_watched(&video), Ok(true), "D47");
 }
+
+#[test]
+fn d31_a_video_that_he_deletes_while_it_plays_does_not_come_back() {
+    let evening = Evening::new();
+    let open = film();
+    let id = open.video.id.clone();
+    evening.open(open);
+    evening.wait_for_place("it plays", 1500);
+    evening.player.send(Command::Pause);
+    evening.wait_until("a pause saves", || evening.kept.saved().is_some());
+    evening.player.send(Command::Play);
+    let another = trochlea_core::VideoId::new("inv0002cloc").unwrap();
+    evening.player.forget(&another);
+    assert_eq!(evening.went(), 0, "another video does not matter");
+    evening.player.forget(&id);
+    evening.kept.forget_place();
+    let saves = evening.kept.saves.load(SeqCst);
+    evening.wait_until("the picture is gone", || evening.went() == 1);
+    let kept = evening.kept.clone();
+    drop(evening);
+    assert_eq!((kept.saved(), kept.saves.load(SeqCst)), (None, saves));
+}
