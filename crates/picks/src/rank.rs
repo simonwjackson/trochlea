@@ -9,7 +9,7 @@ use std::{cmp::Reverse, collections::BTreeMap};
 use crate::{
     plan::{Source, hash},
     pool::{Group, Offer, Standing},
-    votes::VOTE,
+    votes::{VOTE, worth},
 };
 
 /// Following a channel gives its new video a head start (D11): more than one vote, and less than two. So it beats a
@@ -21,13 +21,17 @@ pub(crate) struct Ranking {
     groups: Vec<Group>,
     /// Channels that had their one place, with what they have left (D11). Endless mode comes back to them.
     later: Vec<Group>,
+    /// All of his channels that the night asked about, with the number of their videos.
+    sources: BTreeMap<Source, usize>,
+    /// How many videos on the page each of them led to.
     used: BTreeMap<Source, i64>,
 }
 
 impl Ranking {
-    pub const fn new(groups: Vec<Group>) -> Self {
+    pub const fn new(groups: Vec<Group>, sources: BTreeMap<Source, usize>) -> Self {
         Self {
             groups,
+            sources,
             later: Vec::new(),
             used: BTreeMap::new(),
         }
@@ -36,7 +40,11 @@ impl Ranking {
     pub fn has_unknown(&self) -> bool {
         self.groups
             .iter()
-            .any(|group| matches!(group.standing, Standing::Unknown { .. }))
+            .any(|group| matches!(group.standing, Standing::Unknown(_)))
+    }
+
+    fn worth(&self, source: &Source) -> i64 {
+        worth(self.used.get(source).copied().unwrap_or_default())
     }
 
     fn strength(&self, group: &Group) -> i64 {
@@ -47,12 +55,16 @@ impl Ranking {
             .iter()
             // YouTube places a channel's own videos beside each other. Following it counts already.
             .filter(|source| !(follows && **source == own))
-            .map(|source| VOTE / (1 + self.used.get(source).copied().unwrap_or_default()))
+            .map(|source| self.worth(source))
             .sum();
         votes
             + match group.standing {
                 Standing::Followed { watched } => FOLLOWED + VOTE * i64::from(watched),
-                Standing::Unknown { by_chance } => -by_chance,
+                Standing::Unknown(background) => {
+                    let sources = self.sources.iter();
+                    -background
+                        .by_chance(sources.map(|(source, videos)| (*videos, self.worth(source))))
+                }
             }
     }
 
@@ -61,9 +73,7 @@ impl Ranking {
         self.groups
             .iter()
             .enumerate()
-            .filter(|(_, group)| {
-                !only_unknown || matches!(group.standing, Standing::Unknown { .. })
-            })
+            .filter(|(_, group)| !only_unknown || matches!(group.standing, Standing::Unknown(_)))
             .filter_map(|(place, group)| Some((place, group, group.offers.first()?)))
             // The hash of the id decides between equals: by chance, but always the same.
             .max_by_key(|(_, group, offer)| {

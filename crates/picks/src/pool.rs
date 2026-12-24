@@ -10,7 +10,7 @@ use crate::{
     past::Past,
     plan::{Seed, Source, Why, hash},
     reads::Reads,
-    votes::by_chance,
+    votes::Background,
 };
 
 /// Shorter videos of unknown channels are never picked (D15).
@@ -32,9 +32,10 @@ pub(crate) struct Offer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Standing {
     /// `watched` says how much he watched of it lately, see `rank`.
-    Followed { watched: u32 },
-    /// `by_chance` is what it would get from anybody, see `votes`.
-    Unknown { by_chance: i64 },
+    Followed {
+        watched: u32,
+    },
+    Unknown(Background),
 }
 
 /// A channel with something to offer today.
@@ -69,14 +70,25 @@ pub(crate) struct Found<'a> {
 }
 
 impl Found<'_> {
-    /// Beside how many of the unrelated videos this channel stands, from 0 to 1.
-    fn background_share(&self, channel: &ChannelId) -> f64 {
+    fn background(&self, channel: &ChannelId) -> Background {
+        let count = |lists: usize| u32::try_from(lists).unwrap_or(u32::MAX);
         let there = self
             .background
             .iter()
-            .filter(|channels| channels.contains(channel))
-            .count();
-        there as f64 / self.background.len().max(1) as f64
+            .filter(|channels| channels.contains(channel));
+        Background {
+            there: count(there.count()),
+            of: count(self.background.len()),
+        }
+    }
+
+    /// How many videos each of his channels has tonight.
+    pub fn sources(&self) -> BTreeMap<Source, usize> {
+        let mut videos = BTreeMap::new();
+        for (seed, _) in self.beside {
+            *videos.entry(seed.source.clone()).or_default() += 1;
+        }
+        videos
     }
 }
 
@@ -96,9 +108,7 @@ pub(crate) fn groups(found: &Found, past: &impl Past) -> Result<Vec<Group>, Trou
         BTreeMap::<&ChannelId, BTreeSet<Source>>::new(),
         BTreeMap::<&VideoId, (&Card, Vec<&Seed>)>::new(),
     );
-    let mut videos_of = BTreeMap::<&Source, usize>::new();
     for (seed, cards) in found.beside {
-        *videos_of.entry(&seed.source).or_default() += 1;
         for card in cards {
             let channel = &card.video.channel.id;
             // A live stream or a very short video says little about its channel, so it does not count for it.
@@ -141,12 +151,7 @@ pub(crate) fn groups(found: &Found, past: &impl Past) -> Result<Vec<Group>, Trou
             && found.day.may_offer(&video.id)
             && allowed(video)?
         {
-            let standing = Standing::Unknown {
-                by_chance: by_chance(
-                    found.background_share(&video.channel.id),
-                    videos_of.values().copied(),
-                ),
-            };
+            let standing = Standing::Unknown(found.background(&video.channel.id));
             let reason = reason(seeds);
             offer(
                 standing,

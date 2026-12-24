@@ -3,7 +3,7 @@
 use trochlea_core::{Channel, ChannelId, Playable, Reason, Video, VideoId};
 
 use super::*;
-use crate::votes::by_chance;
+use crate::votes::Background;
 
 fn id(n: usize) -> ChannelId {
     ChannelId::new(format!("UCinvented{n:014}")).unwrap()
@@ -36,11 +36,18 @@ fn group(n: usize, standing: Standing, sources: &[usize], videos: usize) -> Grou
     }
 }
 
-const UNKNOWN: Standing = Standing::Unknown { by_chance: 0 };
+const UNKNOWN: Standing = Standing::Unknown(Background { there: 0, of: 8 });
+
+/// Every source of these groups has six videos tonight.
+fn ranking(groups: Vec<Group>) -> Ranking {
+    let sources = groups.iter().flat_map(|group| group.sources.clone());
+    let sources = sources.map(|source| (source, 6)).collect();
+    Ranking::new(groups, sources)
+}
 
 /// The channels in the order in which they come, one for each.
 fn order(groups: Vec<Group>) -> Vec<usize> {
-    let mut ranking = Ranking::new(groups);
+    let mut ranking = ranking(groups);
     let mut order = Vec::new();
     while let Some(strongest) = ranking.strongest(false) {
         order.push(
@@ -81,9 +88,7 @@ fn one_subject_does_not_take_the_whole_page() {
 #[test]
 fn what_stands_beside_everything_loses() {
     // Beside all unrelated videos: every vote of his channels is one that anybody would give.
-    let everywhere = Standing::Unknown {
-        by_chance: by_chance(1.0, [6, 6, 6, 6].into_iter()),
-    };
+    let everywhere = Standing::Unknown(Background { there: 8, of: 8 });
     let groups = vec![
         group(1, everywhere, &[90, 91, 92, 93], 1),
         group(2, UNKNOWN, &[95], 1),
@@ -92,19 +97,29 @@ fn what_stands_beside_everything_loses() {
 }
 
 #[test]
-fn chance_grows_with_what_the_night_asks() {
-    let votes = |share: f64, sources: usize, videos: usize| {
-        by_chance(share, vec![videos; sources].into_iter()) / VOTE
+fn chance_grows_with_what_the_night_asks_and_shrinks_with_the_votes() {
+    let votes = |there: u32, sources: usize, videos: usize, worth: i64| {
+        Background { there, of: 8 }.by_chance(vec![(videos, worth); sources].into_iter()) / VOTE
     };
     // The pick test: eight channels with six videos each. Beside one, two or four of eight unrelated videos.
-    assert_eq!(
-        [votes(0.125, 8, 6), votes(0.25, 8, 6), votes(0.5, 8, 6)],
-        [4, 6, 7]
-    );
+    let test = [
+        votes(1, 8, 6, VOTE),
+        votes(2, 8, 6, VOTE),
+        votes(4, 8, 6, VOTE),
+    ];
+    assert_eq!(test, [4, 6, 7]);
     // Forty channels with one video each: a flat two votes would be nothing here.
+    let many = [
+        votes(0, 40, 1, VOTE),
+        votes(1, 40, 1, VOTE),
+        votes(8, 40, 1, VOTE),
+    ];
+    assert_eq!(many, [0, 5, 40]);
+    // When every vote counts half, so does chance. Otherwise nothing with a background would come after the first ones.
+    assert_eq!(votes(8, 40, 1, VOTE / 2), 20);
     assert_eq!(
-        [votes(0.0, 40, 1), votes(0.125, 40, 1), votes(1.0, 40, 1)],
-        [0, 5, 40]
+        Background { there: 0, of: 0 }.by_chance([(1, VOTE)].into_iter()),
+        0
     );
 }
 
@@ -144,7 +159,7 @@ fn d11_following_is_a_head_start_and_no_sure_place() {
 
 #[test]
 fn a_channel_has_one_place_until_all_had_theirs() {
-    let mut ranking = Ranking::new(vec![
+    let mut ranking = ranking(vec![
         group(1, UNKNOWN, &[90, 91], 3),
         group(2, UNKNOWN, &[92], 1),
     ]);
@@ -163,7 +178,7 @@ fn a_channel_has_one_place_until_all_had_theirs() {
 
 #[test]
 fn a_video_that_does_not_play_gives_its_place_to_the_next_one() {
-    let mut ranking = Ranking::new(vec![group(1, UNKNOWN, &[90], 2)]);
+    let mut ranking = ranking(vec![group(1, UNKNOWN, &[90], 2)]);
     for expected in ["v0001x00000", "v0001x00001"] {
         let strongest = ranking.strongest(false).unwrap();
         assert_eq!(strongest.offer.video.id.as_str(), expected);

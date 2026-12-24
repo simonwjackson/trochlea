@@ -88,7 +88,7 @@ pub fn choose(
         beside: &beside,
         background: &background,
     };
-    let mut ranking = Ranking::new(pool::groups(&found, past)?);
+    let mut ranking = Ranking::new(pool::groups(&found, past)?, found.sources());
     let twelve = twelve(night, &mut ranking, &mut asking, new.window)?;
     if twelve.is_empty() {
         // Without a followed channel and without a history there is nothing to start from (D44).
@@ -170,7 +170,7 @@ fn twelve(
         match look(night, &strongest, asking, window)? {
             Some(pick) => {
                 tracing::debug!(place = twelve.len() + 1, votes = strongest.strength, standing = ?strongest.standing, video = pick.video.id.as_str(), "picked");
-                unknown += usize::from(matches!(strongest.standing, Standing::Unknown { .. }));
+                unknown += usize::from(matches!(strongest.standing, Standing::Unknown(_)));
                 twelve.push(pick);
                 ranking.take(place);
             }
@@ -211,7 +211,7 @@ fn look(
         None => (video, playable),
     };
     let fits = match strongest.standing {
-        Standing::Unknown { .. } => pool::suits(&video, playable, &night.reads),
+        Standing::Unknown(_) => pool::suits(&video, playable, &night.reads),
         Standing::Followed { .. } => {
             playable != Playable::No
                 && (!unsure || video.published.is_none_or(|at| pool::is_in(window, at)))
