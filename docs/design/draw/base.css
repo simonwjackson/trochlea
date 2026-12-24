@@ -41,6 +41,7 @@ b { font-weight: inherit }
 .row { position: absolute; left: 0; width: 100%; cursor: pointer; transition: transform var(--row) }
 .row > div { position: absolute; inset: 0; transition: opacity 160ms linear } .row .shining { opacity: 0 } .row.on .shining { opacity: 1 } .row.on .waiting { opacity: 0 }
 .shot { position: absolute; overflow: hidden; transition: opacity var(--light-out) } .shot img { position: absolute; transform-origin: 0 0 }
+.offline .plate { color: var(--second) } .offline .plate::before { background: #2b2824 } /* nothing plays, so Play has no light */
 .away { display: inline-block; margin-left: .35em; vertical-align: -.08em; color: var(--third) }
 .fades { transition: opacity 160ms linear }
 .icons { position: absolute; display: grid; color: var(--second) } .icons i { display: grid; place-items: center; width: 48px; height: 48px }

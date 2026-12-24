@@ -1,29 +1,29 @@
-// PAGES OF WORDS: the start, the import, settings. One column, read from the top, and never more than one plate.
+// PAGES OF WORDS: the start, the import, settings. They speak like the first page does: left of the cut stands what it is, across the
+// cut stands what he can do about it, on the same line. So a page of words is a short column of pairs, and it needs no boxes and no rules.
 //
-//   say(view, { head, big, text, steps, plate, other, settings, door })
+//   say(view, { name, rows, door })   rows = [{ what, text, act | choices | word }]
 //
-// door: only the start has it. The cut stands open by a hand's breadth and light falls through, because there is nothing to show yet.
-import { CAP, CUT, DOWN, room, type } from './type.mjs'
+// act: the one plate of the page. choices: words side by side, the chosen one on bone. word: a quiet way on.
+// door: the start has nothing to show yet, so the cut stands open and light falls through.
+import { CAP, CUT, DOWN, SLOPE, room, type } from './type.mjs'
 import { lines, measure } from './titles.mjs'
 
-const READ = 520 // px. A line of words is never wider than this
+const READ = 480 // px. A line of words is never wider than this
 
-export function say(view, c) {
-  const T = type(view), wide = T.beside, size = T.fact.size + .8 * T.large, lead = size * 1.38, big = T.focus.size * (c.door ? 1.25 : 1), S = { T, w: T.w, h: T.h, size, lead, items: [] }
-  const x = c.head && wide ? T.pad + 40 : c.door && wide ? 4 * T.pad : T.pad, edge = c.door ? T.w * (wide ? .60 : .80) : T.w, width = Math.min(READ, edge - x - (c.door ? .07 * T.h : 0) - T.pad), y0 = T.top + (wide ? 40 : 34)
-  if (c.head) S.head = { back: { x: T.pad + 11, y: y0, s: T.touch }, x: T.pad + 40, size: T.focus.size, y: y0 - CAP * T.focus.size / 2, text: c.head }
-  if (c.door) S.door = { x: edge, y: T.h / 2 }
-  let y = c.head ? y0 + CAP * T.focus.size / 2 + 3.4 * room(T.focus.size) : T.top + (T.h - T.top) * (wide ? .30 : .26)
-  const put = (kind, text, s, l, font, color, w = width, at = x) => { let t = null; for (let n = 1; n <= 9 && !t; n++) { t = lines(text, n, v => measure(v, s, font === 'strong' ? 'strong' : 'text')); if (t && t[1] > w) t = null } S.items.push({ kind, lines: t[0], x: at, y, size: s, lead: l, font, color }); y += CAP * s + (t[0].length - 1) * l }
-  if (c.big) { put('words', c.big, big, big * 1.2, 'strong', 'bone'); y += 2 * room(big) }
-  for (const p of c.text ?? []) { put('words', p, size, lead, 'text', 'second'); y += 1.9 * room(size) }
-  if (c.steps) { y += .4 * room(size); c.steps.forEach((p, i) => { S.items.push({ kind: 'words', lines: [String(i + 1)], x, y, size, lead, font: 'text', color: 'third' }); put('words', p, size, lead, 'text', 'second', width - 28, x + 28); y += 1.9 * room(size) }) }
-  if (c.plate) { y += .9 * room(size); const s = (wide ? 17 : 16) * Math.min(T.large, 1.25), h = Math.max(T.words.plate, 44), w = Math.ceil(measure(c.plate.text, s, 'strong') + (c.plate.mark ? 1.15 * s + 8 : 0) + 44); S.plate = { ...c.plate, x, y, w, h, size: s, slant: 'right' }; y += h + 1.5 * room(size) }
-  if (c.other) { S.other = { ...c.other, x, mid: y + T.touch / 2 - 6, size }; y += T.touch }
-  if (c.settings) for (const o of c.settings) { const right = Math.min(T.w - T.pad, x + READ), h = 34 * Math.min(T.large, 1.4), cell = o.choices?.map(t => Math.ceil(measure(t, size, 'strong') + 30)), all = cell ? cell.reduce((a, b) => a + b, 0) : 0, note = o.note && put.bind(null)
-    const top = y; put('words', o.name, size + .5, lead, 'strong', 'bone', right - x - all - 24); if (o.note) { y += .8 * room(size) + 2; put('words', o.note, size, lead, 'text', 'third', right - x - all - 24) }
-    if (cell) { let at = right - all; const mid = top + (y - top) / 2; o.choices.forEach((text, i) => { S.items.push({ kind: 'cell', text, x: at, y: mid - h / 2, w: cell[i], h, on: i === o.on, size }); at += cell[i] }) }
-    else S.items.push({ kind: 'go', text: o.name, x, y: top - 14, w: right - x, h: y - top + 28 })
-    y += 3.2 * room(size) + DOWN * size }
-  if (c.foot) S.items.push({ kind: 'words', lines: [c.foot], x, y: T.h - T.bottom - 2 * room(size) - CAP * size, size, lead, font: 'text', color: 'third' })
+export function say(view, { name, rows, door, big }) {
+  const T = type(view), wide = T.beside, H = T.h - T.top - T.bottom - T.foot, size = T.fact.size + .8 * T.large, lead = size * 1.36, title = big ? T.focus.size * 1.12 : size + 2, half = T.cut / 2, clear = room(title) + 2
+  const S = { T, w: T.w, h: H, items: [], door: !!door, line: null }, across = Math.max(...rows.map(r => Math.max(r.act ? plateWide(r.act, T) + half : 0, r.word ? measure(r.word.text, size) + (r.word.mark ? 1.3 * size + 8 : 0) + half + clear : 0, r.choices ? r.choices.reduce((a, t) => a + measure(t, size, 'strong') + 26, half + 6) : 0)))
+  const c = Math.min(T.w * (wide ? .56 : .635), T.w - T.pad - across - SLOPE * (H / 2 - 60)), line = y => c + CUT * (y - H / 2); S.line = { top: line(0), end: line(H) }
+  let y = wide ? 40 - CAP * T.focus.size / 2 : 34 - CAP * T.focus.size / 2 // the name stands where every page has it
+  if (name) { S.items.push({ kind: 'words', lines: [name], x: T.pad, y, size: T.focus.size, lead: T.focus.size, strong: true, color: 'bone' }); y += CAP * T.focus.size + 3.6 * room(T.focus.size) } else y = H * (wide ? .30 : .24)
+  for (const row of rows) { const top = y, x = T.pad, most = Math.min(READ, line(y + 150) - half - clear - x), put = (text, s, l, strong, color) => { let t = null; for (let n = 1; n <= 9 && !t; n++) { t = lines(text, n, v => measure(v, s, strong ? 'strong' : 'text')); if (t && t[1] > most) t = null } S.items.push({ kind: 'words', lines: t[0], x, y, size: s, lead: l, strong, color }); y += CAP * s + (t[0].length - 1) * l }
+    put(row.what, title, title * (big ? 1.16 : 1.25), true, 'bone'); const mid = top + CAP * title / 2
+    for (const t of [row.text ?? []].flat()) { y += (big ? 1.9 : 1.05) * room(size) + 1; put(t, size, lead, false, big ? 'second' : 'third') }
+    if (row.act) S.plate = plate(row.act, T, line, half, mid, 'strong'); if (row.word) S.items.push({ kind: 'press', text: row.word.text, mark: row.word.mark, x: line(mid + (row.act ? 52 : 0)) + half + clear, mid: mid + (row.act ? 52 : 0), size })
+    if (row.choices) { const h = 32 * Math.min(T.large, 1.4); let at = line(mid) + half + 6; row.choices.forEach((text, i) => { const w = Math.ceil(measure(text, size, 'strong') + 26); S.items.push({ kind: 'cell', text, x: at, y: mid - h / 2, w, h, on: i === row.on, size }); at += w }) }
+    y += DOWN * size + 3.3 * room(size) + (big ? 10 : 0) }
   return S }
+
+const plateSize = T => (T.beside ? 17 : 16) * Math.min(T.large, 1.25), plateWide = ({ text, mark }, T) => Math.ceil(measure(text, plateSize(T), 'strong') + (mark ? 1.15 * plateSize(T) + 8 : 0) + 42) // what stands across the cut must fit there, so the cut makes room for it
+function plate({ text, mark }, T, line, half, mid) { const size = plateSize(T), h = Math.max(T.words.plate, 44), y = Math.round(mid - h / 2), inner = v => line(v) + half, w = plateWide({ text, mark }, T), outer = Math.min(T.w, inner(mid) + w)
+  return { text, mark: mark ?? '', size, tri: 0, y, h, poly: [[inner(y), y], [outer, y], [outer, y + h], [inner(y + h), y + h]] } }

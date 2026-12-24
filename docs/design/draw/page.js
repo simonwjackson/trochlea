@@ -1,7 +1,7 @@
 // The first page. It knows nothing about places: every state of the page comes finished from stand() in layout/page.mjs, and this file
 // only moves the parts from one state to the next. stands[i].below and stands[i].above are the page with the light on video i.
 const FILM = .30, SINK = .10 // the light that lies on the neighbours of the lit picture; how far the pictures sink that it does not reach
-function firstPage(view, P, day, stands, { start = 0, side: side0 = 'below', clock = '07:10', scrolled = 0 } = {}) {
+function firstPage(view, P, day, stands, { start = 0, side: side0 = 'below', clock = '07:10', scrolled = 0, notice, back } = {}) {
   const T = P.type, W = P.w, H = P.h, still = matchMedia('(prefers-reduced-motion: reduce)'), px = v => v.toFixed(2) + 'px'
   const scroll = add(view, '<div class="scroll" tabindex="-1"></div>', { top: T.top, width: W, height: P.window + (P.long ? 0 : T.foot + T.bottom) }), root = add(scroll, '<div class="page still"></div>', { height: H + T.foot })
   const under = add(root, '<div class="side"></div>'), said = [0, 1].map(() => add(root, '<div class="words"></div>')), sheet = add(root, '<div class="side"></div>'), names = add(root, '<div class="side names"></div>'), cutLayer = add(root, '<div class="side"></div>')
@@ -51,9 +51,13 @@ function firstPage(view, P, day, stands, { start = 0, side: side0 = 'below', clo
   root.addEventListener('click', e => { const n = panels.findIndex(q => q.el.contains(e.target) || q.name === e.target); if (n >= 0) look(n) }) // a second click or tap plays; this drawing does not
   addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); if (d[0]) return look(Math.max(0, Math.min(day.length - 1, S.lit + d[0]))); const p = S.panels[S.lit], near = S.panels.map((q, i) => [q.row === p.row + d[1] ? Math.abs(q.x + q.w / 2 - p.x - p.w / 2) : 1e9, i]).sort((a, b) => a[0] - b[0])[0]; if (near[0] < 1e9) look(near[1]) })
 
-  const strip = tools(view, T, W, P); if (P.long) finite(strip, scroll, P); if (T.clock) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
+  const strip = tools(view, T, W, P, null, back); if (P.long) finite(strip, scroll, P, back); if (notice) told(view, T, notice); if (P.offline) root.classList.add('offline'); if (T.clock) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
   look(start); if (scrolled) scroll.scrollTop = scrolled; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('still')))
   return { look, scroll, stands, get S() { return S }, aim } }
+
+// One line above the page: what is going on, and what follows from it. It never covers anything, and the page stands lower by its height
+function told(view, T, { text: words, more, act }) { const size = T.fact.size + (more || act ? 0 : 1), y = T.top - (T.clock ? 17 : 22), mid = y, el = text(view, words, { x: T.pad, y: y - CAP * size / 2, size, color: 'var(--bone)' }), wide = el.getBoundingClientRect().width
+  if (more) text(view, more, { x: T.pad + wide + .8 * size, y: y - CAP * size / 2, size, color: 'var(--third)' }); if (act) press(view, act, { x: T.pad + wide + 1.4 * size, mid, size, kind: 'strong' }) }
 
 // How light falls off around a box: a soft mask, prepared once for each size
 const masks = new Map()
@@ -68,11 +72,12 @@ function drawCut(to, P) { const T = P.type, tip = P.h + T.foot * .62, [a, b] = [
   return { move(S) { const p = S.panels[S.lit]; bar.style.clipPath = poly([[at(S, 0) - a, 0], [at(S, 0) + a, 0], [at(S, tip) + b, tip], [at(S, tip) - b, tip]]); bead.style.transform = `translateY(${(Math.min(p.y, S.zone.y) + Math.max(p.y + p.h, S.zone.y + S.zone.h)) / 2 - P.h}px)`; end.style.transform = `translate(${at(S, tip) - 90}px,${tip - 105}px)` } } }
 
 // A page that is longer than the window says at once that it has an end: the whole cut in small, at the foot on the left, with light on the part that is in the window
-function finite(strip, scroll, P) { const T = P.type, h = 26, x = T.pad + 4, y = T.foot / 2 - h / 2, d = SLOPE * h, all = add(strip, '<div class="mini"></div>', { left: x, top: y, width: d + 5, height: h, clipPath: poly([[d - .2, 0], [d + 1.4, 0], [4.4, h], [0, h]]) }), here = add(all, '<div class="abs" style="left:0;width:100%;background:var(--bone)"></div>', { height: h * P.window / P.h })
+function finite(strip, scroll, P, back) { const T = P.type, h = 26, x = T.pad + 4 + (back ? 48 : 0), y = T.foot / 2 - h / 2, d = SLOPE * h, all = add(strip, '<div class="mini"></div>', { left: x, top: y, width: d + 5, height: h, clipPath: poly([[d - .2, 0], [d + 1.4, 0], [4.4, h], [0, h]]) }), here = add(all, '<div class="abs" style="left:0;width:100%;background:var(--bone)"></div>', { height: h * P.window / P.h })
   const tell = () => here.style.top = h * scroll.scrollTop / P.h + 'px'; scroll.addEventListener('scroll', tell); tell() }
 
 // The four ways out. Always here: at the foot of the window, on the right, in the same order, on every page
-function tools(view, T, W, P, here) { const strip = add(view, '<div class="foot"></div>', { left: 0, width: T.w, top: T.h - T.bottom - T.foot, height: T.foot + T.bottom })
+function tools(view, T, W, P, here, back) { const strip = add(view, '<div class="foot"></div>', { left: 0, width: T.w, top: T.h - T.bottom - T.foot, height: T.foot + T.bottom })
   if (P && !P.long) strip.style.background = 'none' // the end of the page reaches into the strip
   if (P?.long) add(strip, '<div class="abs" style="left:0;width:100%;top:-36px;height:36px;background:linear-gradient(#0000,#000);pointer-events:none"></div>')
+  if (back) key(strip, 'back', { x: T.pad + 11, y: T.foot / 2 }, 24, 1.7) // the way back has its place on the other side of the same strip
   const n = 4, x = T.w - T.pad + 13 - n * T.touch; ['search', 'fresh', 'history', 'settings'].forEach((k, i) => key(strip, k, { x: x + (i + .5) * T.touch, y: T.foot / 2 }, T.icon, 1.6).classList.add('tool', ...(k === here ? ['here'] : []))); return strip }

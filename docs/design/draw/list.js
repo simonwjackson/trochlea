@@ -1,11 +1,11 @@
 // A list. stands[i] is the layout with the light on row i (layout/list.mjs), for every row whose picture is at hand.
-function listPage(view, stands, rows, lit, { clock = '07:10', here } = {}) {
+function listPage(view, stands, rows, lit, { clock = '07:10', here, none, scrolled } = {}) {
   let L = stands[lit] ?? stands[-1]; const { T, head } = L, beside = L.kind === 'beside', stage = add(view, '<div class="side"></div>') // the picture and its light lie under the words
   const top = T.top, scroll = add(view, '<div class="scroll" tabindex="-1"></div>', { top, width: L.w, height: L.bottom - top }), sheet = add(scroll, '<div class="abs"></div>', { left: 0, right: 0, top: -top, height: L.length })
   const inside = beside ? stage : add(sheet, '<div class="abs" style="left:0;top:0;width:100%"></div>'), words = add(sheet, '<div class="abs" style="left:0;top:0;width:100%"></div>')
   // the head stands still. What scrolls away sinks into the dark behind it
   const veil = add(view, '<div class="abs" style="left:0;width:100%;opacity:0;transition:opacity 120ms;background:linear-gradient(#000 70%,#0000);pointer-events:none"></div>', { top: T.top, height: head.bottom - T.top }); scroll.addEventListener('scroll', () => veil.style.opacity = Math.min(1, scroll.scrollTop / 24))
-  key(view, 'back', head.back); if (T.top) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
+  if (T.top) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
   text(view, head.name.text, { x: head.x, y: head.name.y, size: head.name.size, kind: 'strong' })
   if (head.field) add(view, '<div class="abs caret" style="background:var(--bone)"></div>', { left: head.caret, top: head.name.y - .2 * head.name.size, width: 2, height: 1.1 * head.name.size })
   if (head.follow) press(view, head.follow.text, { x: head.follow.x, mid: head.follow.y, size: head.follow.size, kind: 'strong', mark: head.follow.on ? 'check' : 'plus' })
@@ -32,11 +32,12 @@ function listPage(view, stands, rows, lit, { clock = '07:10', here } = {}) {
   function after(el) { const v = rows[L.lit]; el.style.pointerEvents = 'auto'; el.style.height = 0; plate(el, { ...L.plate, mark: v.mark }); const b = L.by; press(el, b.text, { x: b.x, mid: b.y + CAP * b.size / 2, size: b.size, color: 'var(--second)', w: b.w + 1 })
     if (L.follow) press(el, L.follow.text, { x: L.follow.x, mid: L.follow.y, size: L.follow.size, kind: 'strong', mark: L.follow.on ? 'check' : 'plus' }); if (L.no) press(el, L.no.text, { x: L.no.x, mid: L.no.y, size: L.no.size, color: 'var(--third)', mark: L.no.text === 'Not for me' && 'shut' }) }
   function place() { els.forEach((el, i) => { const q = L.rows[i]; put(el, { transform: `translateY(${q.y}px)`, height: q.h }); el.classList.toggle('on', q.on === true) }); marks.forEach((m, k) => { const q = L.marks[k]; if (q) m.style.transform = `translateY(${q.y}px)` }); if (more) more.style.transform = `translateY(${L.more.y + CAP * L.size / 2}px)`; sheet.style.height = L.length + 'px'; picture(); blade?.move(L) }
-  const blade = beside && L.panel && drawBlade(stage, L)
+  const blade = beside && L.panel ? drawBlade(stage, L) : null
   function look(i) { if (!stands[i] || L.lit === i) return; L = stands[i]; place() }
   place(); blade?.move(L); els.forEach((el, i) => { el.addEventListener('click', () => look(i)); el.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) look(i) }) })
   addEventListener('keydown', e => { const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (d) { e.preventDefault(); let i = L.lit + d; while (i >= 0 && i < rows.length && !stands[i]) i += d; look(i) } })
-  tools(view, T, L.w, null, here); if (L.length > L.bottom) add(view, '<div class="abs fade"></div>', { left: 0, width: beside ? L.cut.end - 14 : L.w, top: L.bottom - 40, height: 40, background: 'linear-gradient(#0000, #000)', pointerEvents: 'none' })
+  tools(view, T, L.w, null, here, true); if (L.none) { text(words, none.what, { x: L.none.x, y: L.none.y, size: L.size + 2, kind: 'strong' }); text(words, none.text, { x: L.none.x, y: L.none.y + 2.1 * L.size, size: L.size, color: 'var(--second)' }); if (none.act) press(words, none.act, { x: L.none.x, mid: L.none.y + 4.9 * L.size, size: L.size, color: 'var(--bone)' }) } if (L.length > L.bottom) add(view, '<div class="abs fade"></div>', { left: 0, width: beside ? L.cut.end - 14 : L.w, top: L.bottom - 40, height: 40, background: 'linear-gradient(#0000, #000)', pointerEvents: 'none' })
+  if (scrolled) scroll.scrollTop = scrolled
   return { look, scroll, stands } }
 
 // The blade of a wide list: it parts the words from the picture over the whole height, and is brightest beside the picture

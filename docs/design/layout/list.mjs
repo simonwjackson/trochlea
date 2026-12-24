@@ -25,8 +25,8 @@ export function list(view, content, lit = 0) {
 // ---- the head: the way back, and where he is
 function head(L, { name, field, follow, filters }, rows) {
   const { T } = L, big = T.focus.size, y = L.top + (T.beside ? 40 : 34), when = Math.max(0, ...rows.map(r => measure(r.when ?? '', L.size)))
-  const x = T.pad + Math.max(24 + 16, L.kind === 'beside' && when ? when + 22 : 0) // titles and the name of the page share one left edge
-  const H = { y, back: { x: T.pad + 11, y, s: T.touch }, x, name: { text: name ?? field ?? '', size: big, y: y - CAP * big / 2 }, bottom: y + CAP * big / 2 + 2.1 * room(big) }
+  const x = T.pad + (L.kind === 'beside' && when ? when + 22 : 0) // titles and the name of the page share one left edge
+  const H = { y, x, name: { text: name ?? field ?? '', size: big, y: y - CAP * big / 2 }, bottom: y + CAP * big / 2 + 2.1 * room(big) }
   if (follow) { const text = follow.on ? 'Following' : 'Follow'; H.follow = { text, on: follow.on, size: L.size, x: x + measure(name, big, 'strong') + 1.6 * room(big), y, w: 21 + measure(text, L.size, 'strong') } }
   if (field !== undefined) { H.caret = x + measure(field, big, 'strong') + 3; H.field = true }
   if (filters) { // words, not menus: what is chosen is said, and a tap opens the choices in their place
@@ -59,6 +59,7 @@ function placeBeside(L, { rows, more }) {
   rows.forEach((r, i) => { if (r.apart) y += 1.6 * L.gap; const on = i === L.lit, words = on ? { ...lit(r, width, L.size + .5), on } : run(r, width, L.size, 2), h = CAP * L.size + (words.lines - 1) * L.lead
     L.rows.push({ i, y, h, x: head.x, when: r.when && (i === 0 || r.when !== rows[i - 1].when ) ? { x: T.pad, text: r.when } : null, ...words }); y += h + L.lead - CAP * L.size + L.gap })
   L.more = more ? { x: head.x, y, text: 'More' } : null; L.length = y + (more ? CAP * L.size : -L.gap) + 2 * room(L.size)
+  if (!rows.length) return nothing(L)
   if (L.lit < 0) return L
   const v = rows[L.lit], q = L.rows[L.lit], w0 = L.w - cut(L.h * .3), ph = clamp(180, w0 / (16 / 9), L.h * .58), under = 1.5 * room(T.fact.size), plate = plateOf(v, T), block = ph + under + plate.h + under
   const first = L.rows[0].y, last = Math.min(L.rows.at(-1).y, L.bottom - 30), part = last > first ? clamp(0, (q.y - first) / (last - first), 1) : 0, py = Math.round(part * (L.bottom - block)) // level with its row
@@ -76,7 +77,11 @@ function placeInline(L, { rows, more, grouped }) {
       const px = edge(ph) + g, slant = SLOPE * high; L.blade = { x: pw + g / 2, y, h: ph }; L.plate = { ...plate, h: high, x: px, y: py, w: L.w - px, slant: 'left', shift: slant }
       const line = y + ph + 1.35 * room(T.fact.size) + CAP * T.fact.size / 2; acts(L, r, x, L.w - T.pad, line); y = line + CAP * T.fact.size / 2 + DOWN * T.fact.size + 1.55 * L.gap; return }
     const words = run(r, width, L.size, 2, !grouped || r.left), h = CAP * L.size + (words.lines - 1) * L.lead; L.rows.push({ i, y, h, x, ...words }); y += h + L.lead - CAP * L.size + L.gap })
+  if (!rows.length) return nothing(L)
   L.more = more ? { x, y, text: 'More' } : null; L.length = y + (more ? CAP * L.size : -L.gap) + 2 * room(L.size); return L }
+
+// Nothing found: said in the place of the first row
+function nothing(L) { L.none = { x: L.head.x, y: L.head.bottom + 8 }; L.more = null; L.length = L.head.bottom + 100; return L }
 
 // ---- shared
 const lit = (r, width, size) => { let l; for (let n = 1; n <= 4 && !l; n++) { const t = lines(r.title, n, s => measure(s, size, 'strong')); if (t && t[1] <= width) l = t[0] } l ??= r.title.split(' ')
