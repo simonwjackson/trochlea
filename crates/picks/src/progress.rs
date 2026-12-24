@@ -49,21 +49,27 @@ impl Progress {
         let mut good = 0;
         if let Ok(old) = File::open(&file) {
             let mut lines = BufReader::new(old);
-            let mut text = String::new();
-            let same_day = lines.read_line(&mut text).is_ok()
-                && serde_json::from_str::<Head>(&text).is_ok_and(|old| old == head);
-            while same_day && text.ends_with('\n') {
-                good += text.len() as u64;
-                text.clear();
-                // The last line of a killed night can be half a line. It is cut off below.
-                let Ok(_) = lines.read_line(&mut text) else {
-                    break;
-                };
-                let Ok(line) = serde_json::from_str::<Line>(&text) else {
-                    break;
-                };
-                asked += line.asked;
-                got.insert(line.step, line.got);
+            // The last line of a killed night can be half a line. It is not read, and cut off below.
+            let mut whole_line = || {
+                let mut text = String::new();
+                lines
+                    .read_line(&mut text)
+                    .is_ok_and(|_| text.ends_with('\n'))
+                    .then_some(text)
+            };
+            let first = whole_line();
+            let same_day = first.as_deref().is_some_and(|text| {
+                serde_json::from_str::<Head>(text).is_ok_and(|old| old == head)
+            });
+            if same_day {
+                good = first.map_or(0, |text| text.len() as u64);
+                while let Some(text) = whole_line()
+                    && let Ok(line) = serde_json::from_str::<Line>(&text)
+                {
+                    good += text.len() as u64;
+                    asked += line.asked;
+                    got.insert(line.step, line.got);
+                }
             }
         }
         let out = start(&file, good, &head)

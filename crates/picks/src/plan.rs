@@ -59,6 +59,8 @@ pub(crate) fn number(day: Day) -> usize {
 pub(crate) struct Turn {
     pub channels: Vec<Channel>,
     pub days: usize,
+    /// How many channels he follows, whoever's turn it is.
+    pub all: usize,
 }
 
 impl Turn {
@@ -83,7 +85,11 @@ impl Turn {
             .cloned()
             .collect();
         channels.sort_by_key(|channel| hash(channel.id.as_str()));
-        Self { channels, days }
+        Self {
+            channels,
+            days,
+            all: followed.len(),
+        }
     }
 
     /// The span in which a video came out that gets its one chance today (D30): from the morning on which its channel
@@ -211,7 +217,9 @@ pub(crate) fn seeds(
         .collect();
     let followed = part_of(&followed, FOLLOWED, number(day) / turn.days);
 
-    let left = places.saturating_sub(latest.len() + followed.len());
+    // Counted without tonight's group, whose size differs from night to night: the round of what he watched earlier
+    // must be equally long every night, or somebody is left out.
+    let left = places.saturating_sub(latest.len() + turn.all.min(FOLLOWED));
     earlier.truncate(left * MONTH);
     earlier.sort_by_key(|seeds| hash(seeds[0].source.as_str()));
     let earlier = part_of(&earlier, left, number(day));
