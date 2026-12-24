@@ -18,12 +18,24 @@ grep -vE '^[[:space:]]*(#|$)' "$words" >"$list" || true
 
 # In pictures and other binary files, three letters turn up by chance. There only readable text counts:
 # runs of eight or more printable characters, such as a path or a comment in the metadata.
+readable() { grep -aoE '[[:print:]]{8,}' || true; }
+
+# An SVG can hold whole pictures as base64, where three letters turn up by chance as well. They are taken
+# out of the text, unpacked, and searched like every other picture.
+embedded='base64,[A-Za-z0-9+/=]{100,}'
+as_text() {
+  sed -E "s#$embedded#base64,#g" "$1"
+  { grep -oE "$embedded" "$1" || true; } | while IFS=, read -r _ packed; do
+    printf '%s' "$packed" | base64 -d 2>/dev/null | readable
+  done
+}
+
 holds_word() {
   local data; data="$(mktemp)"; cat >"$data"
   local hit=1
   if [ ! -s "$data" ]; then hit=1
-  elif grep -qI '' "$data"; then grep -qiEf "$list" "$data" && hit=0
-  else grep -aoE '[[:print:]]{8,}' "$data" | grep -qiEf "$list" && hit=0; fi
+  elif grep -qI '' "$data"; then as_text "$data" | grep -iEf "$list" >/dev/null && hit=0
+  else readable <"$data" | grep -iEf "$list" >/dev/null && hit=0; fi
   rm -f "$data"; return "$hit"
 }
 
