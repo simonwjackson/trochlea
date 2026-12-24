@@ -8,7 +8,7 @@ use trochlea_youtube::{CameOut, Card};
 
 use crate::{
     past::Past,
-    plan::{Seed, Source, Why, hash},
+    plan::{Seed, Source, Why, Window, hash},
     reads::Reads,
     votes::Background,
 };
@@ -24,8 +24,15 @@ pub(crate) struct Offer {
     pub reason: Reason,
     /// How many of tonight's videos it stands beside.
     pub beside: usize,
-    /// A rounded age lies partly outside of the time in which it had to come out. Its page knows better.
-    pub unsure: bool,
+    pub unsure: Option<Unsure>,
+}
+
+/// The rounded age of a new video lies partly outside of the time in which it had to come out. Its page knows the
+/// second. Without the page, the middle of its age decides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Unsure {
+    pub window: Window,
+    pub likely: bool,
 }
 
 /// How a channel stands before any counting.
@@ -61,9 +68,8 @@ pub(crate) struct Found<'a> {
     pub day: Day,
     pub reads: &'a Reads,
     pub followed: &'a BTreeMap<ChannelId, Standing>,
-    /// The new videos of followed channels, and the time in which they had to come out.
-    pub new: &'a [Card],
-    pub window: (Timestamp, Timestamp),
+    /// The new videos of followed channels, each with the time in which it had to come out.
+    pub new: &'a [(&'a Card, Window)],
     /// Tonight's videos, and what stands beside each.
     pub beside: &'a [(&'a Seed, Vec<Card>)],
     pub background: &'a [Vec<ChannelId>],
@@ -93,7 +99,7 @@ impl Found<'_> {
 }
 
 /// Whether a video came out in this time. `None` when its rounded age cannot tell.
-fn came_out_in((from, to): (Timestamp, Timestamp), came_out: CameOut) -> Option<bool> {
+fn came_out_in((from, to): Window, came_out: CameOut) -> Option<bool> {
     let inside = |at: Timestamp| from <= at && at < to;
     match (inside(came_out.earliest), inside(came_out.latest)) {
         (true, true) => Some(true),
@@ -160,17 +166,18 @@ pub(crate) fn groups(found: &Found, past: &impl Past) -> Result<Vec<Group>, Trou
                     playable: card.playable,
                     reason,
                     beside: seeds.len(),
-                    unsure: false,
+                    unsure: None,
                 },
             );
         }
     }
     let mut known = BTreeSet::new();
-    for card in found.new {
+    for (card, window) in found.new {
         let video = &card.video;
-        let inside = card
-            .came_out
-            .map_or(Some(false), |came_out| came_out_in(found.window, came_out));
+        let Some(came_out) = card.came_out else {
+            continue;
+        };
+        let inside = came_out_in(*window, came_out);
         let Some(standing) = found.followed.get(&video.channel.id) else {
             continue;
         };
@@ -187,7 +194,10 @@ pub(crate) fn groups(found: &Found, past: &impl Past) -> Result<Vec<Group>, Trou
                     playable: card.playable,
                     reason: Reason::NewFromFollowed,
                     beside,
-                    unsure: inside.is_none(),
+                    unsure: inside.is_none().then(|| Unsure {
+                        window: *window,
+                        likely: is_in(*window, middle(came_out)),
+                    }),
                 },
             );
         }
@@ -204,8 +214,16 @@ pub(crate) fn groups(found: &Found, past: &impl Past) -> Result<Vec<Group>, Trou
     Ok(groups)
 }
 
+fn middle(came_out: CameOut) -> Timestamp {
+    let half = came_out.latest.duration_since(came_out.earliest) / 2;
+    came_out
+        .earliest
+        .checked_add(half)
+        .unwrap_or(came_out.latest)
+}
+
 /// Whether the exact time of a video lies in the time in which it had to come out.
-pub(crate) fn is_in(window: (Timestamp, Timestamp), at: Timestamp) -> bool {
+pub(crate) fn is_in(window: Window, at: Timestamp) -> bool {
     came_out_in(window, CameOut::exactly(at)) == Some(true)
 }
 

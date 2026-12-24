@@ -38,6 +38,9 @@ pub(crate) enum Missed {
     Rest(Option<Trouble>),
 }
 
+/// What was found for each thing that was asked about, and the last trouble.
+type Answers<'a, I, T> = (Vec<(&'a I, T)>, Option<Trouble>);
+
 #[derive(Debug)]
 pub(crate) struct Asking {
     youtube: YouTube,
@@ -108,7 +111,7 @@ impl Asking {
         limit: u32,
         name: impl Fn(&I) -> String,
         ask: impl Fn(&YouTube, &I) -> Result<T, Trouble>,
-    ) -> Result<(Vec<(&'a I, T)>, Option<Trouble>), Trouble>
+    ) -> Result<Answers<'a, I, T>, Trouble>
     where
         T: Serialize + DeserializeOwned,
     {

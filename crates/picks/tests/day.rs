@@ -10,8 +10,8 @@ use std::{
 };
 
 use common::{
-    EVERYWHERE, Goes, Shelf, Special, at, channel, morning, night, number, parts, published,
-    special, video, youtube,
+    EVERYWHERE, Goes, STREAMS_FROM, Shelf, Special, at, channel, morning, night, number, parts,
+    published, special, video, youtube,
 };
 use jiff::ZonedDateTime;
 use trochlea_core::{DailySet, Pick, Playable, Reason, Trouble, VideoId};
@@ -28,6 +28,11 @@ fn a_day(shelf: &Shelf, now: ZonedDateTime) -> DailySet {
 
 fn plays(id: &VideoId) -> bool {
     !matches!(special(id.as_str()), Special::Gone | Special::Live)
+}
+
+/// Streams have a test of their own: their age is rounded.
+fn is_stream(id: &VideoId) -> bool {
+    parts(id.as_str()).1 >= STREAMS_FROM
 }
 
 fn is_followed(shelf: &Shelf, pick: &Pick) -> bool {
@@ -181,10 +186,11 @@ fn d30_a_new_video_of_a_followed_channel_has_one_chance_on_the_morning_after() {
             .twelve
             .iter()
             .chain(&set.more)
-            .filter(|pick| is_followed(&shelf, pick))
+            .filter(|pick| is_followed(&shelf, pick) && !is_stream(&pick.video.id))
         {
             assert!(offered.insert(pick.video.id.clone()), "offered twice");
-            let came_out = pick.video.published.unwrap();
+            let (of, n) = parts(pick.video.id.as_str());
+            let came_out = published(of, n);
             let ten_minutes = jiff::SignedDuration::from_mins(10);
             assert!(
                 from - ten_minutes <= came_out && came_out < to,
@@ -226,7 +232,7 @@ fn d30_with_many_followed_channels_nobody_loses_the_chance() {
             .twelve
             .iter()
             .chain(&set.more)
-            .filter(|pick| is_followed(&shelf, pick))
+            .filter(|pick| is_followed(&shelf, pick) && !is_stream(&pick.video.id))
         {
             assert!(offered.insert(pick.video.id.clone()), "offered twice");
         }
@@ -242,6 +248,41 @@ fn d30_with_many_followed_channels_nobody_loses_the_chance() {
         .filter(|id| plays(id) && !offered.contains(id))
         .collect();
     assert!(missing.is_empty(), "{} missing: {missing:?}", missing.len());
+}
+
+#[test]
+fn d30_a_finished_stream_of_a_followed_channel_has_its_chance_too() {
+    // Forty channels with streams are asked for them in several rounds, and then for everything since.
+    let shelf = Shelf {
+        endless: true,
+        ..Shelf::of((100..260).step_by(4), [])
+    };
+    let (mut offered, mut on_the_page) = (BTreeSet::new(), BTreeSet::new());
+    for date in 4..28 {
+        let set = a_day(&shelf, morning(date));
+        for pick in set.twelve.iter().filter(|pick| is_stream(&pick.video.id)) {
+            assert!(
+                on_the_page.insert(pick.video.id.clone()),
+                "twice on the page"
+            );
+            assert!(pick.video.was_live && pick.reason == Reason::NewFromFollowed);
+        }
+        offered.extend(
+            set.twelve
+                .into_iter()
+                .chain(set.more)
+                .map(|pick| pick.video.id),
+        );
+    }
+    let had_to_come = at(12, 4).timestamp()..at(18, 3).timestamp();
+    let missing: Vec<_> = (100..260)
+        .step_by(4)
+        .flat_map(|of| (STREAMS_FROM..STREAMS_FROM + 40).map(move |n| (of, n)))
+        .filter(|(of, n)| had_to_come.contains(&published(*of, *n)))
+        .map(|(of, n)| video(of, n))
+        .filter(|id| !offered.contains(id))
+        .collect();
+    assert!(!on_the_page.is_empty() && missing.is_empty(), "{missing:?}");
 }
 
 #[test]

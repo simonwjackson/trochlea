@@ -11,25 +11,40 @@ use crate::{
     choose::Night,
     night::Asking,
     past::Past,
-    plan::{FEEDS, FOR_FEEDS, STREAMS, Turn},
+    plan::{FEEDS, FOR_FEEDS, STREAMS, Turn, Window},
     progress::Progress,
 };
 
 /// A video is new for so long (D43).
 const NEW_FOR: SignedDuration = SignedDuration::from_hours(14 * 24);
 
-/// The time in which a video came out that gets its one chance today (D30).
-pub(crate) type Tonight = (Timestamp, Timestamp);
-
 /// What the followed channels of this night brought.
 #[derive(Debug)]
 pub(crate) struct New {
     pub followed: Vec<Channel>,
     pub turn: Turn,
-    pub window: Tonight,
     pub videos: Vec<(Channel, Vec<Card>)>,
-    /// Finished streams that came out since these channels were asked for streams before.
     pub streams: Vec<(Channel, Vec<Card>)>,
+    /// The time in which a video came out that gets its one chance today (D30). Channels take turns for streams more
+    /// often than for videos, so a stream has a longer time.
+    windows: (Window, Window),
+}
+
+impl New {
+    /// Every new card with the time in which it had to come out.
+    pub fn cards(&self) -> Vec<(&Card, Window)> {
+        let videos = self
+            .videos
+            .iter()
+            .flat_map(|(_, cards)| cards)
+            .map(|card| (card, self.windows.0));
+        let streams = self
+            .streams
+            .iter()
+            .flat_map(|(_, cards)| cards)
+            .map(|card| (card, self.windows.1));
+        videos.chain(streams).collect()
+    }
 }
 
 /// Asks the followed channels whose turn it is.
@@ -40,9 +55,10 @@ pub(crate) fn tonight(
 ) -> Result<New, Trouble> {
     let zone = night.now.time_zone();
     let turn = Turn::of(followed, FEEDS, night.day);
-    let window = turn.window(night.day, zone).ok_or(Trouble::NotFound)?;
-    let videos = asking.new_videos(&turn.channels, FOR_FEEDS)?;
     let turn_of_streams = Turn::of(followed, STREAMS, night.day);
+    let window = |turn: &Turn| turn.window(night.day, zone).ok_or(Trouble::NotFound);
+    let windows = (window(&turn)?, window(&turn_of_streams)?);
+    let videos = asking.new_videos(&turn.channels, FOR_FEEDS)?;
     let streams = asking.streams(
         &turn_of_streams.channels,
         FOR_FEEDS + 2 * u32::try_from(STREAMS).unwrap_or_default(),
@@ -50,9 +66,9 @@ pub(crate) fn tonight(
     Ok(New {
         followed: followed.to_vec(),
         turn,
-        window,
         videos,
         streams,
+        windows,
     })
 }
 

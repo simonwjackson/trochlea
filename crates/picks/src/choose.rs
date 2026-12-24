@@ -10,7 +10,7 @@ use trochlea_core::{
 use trochlea_youtube::{Card, YouTube};
 
 use crate::{
-    new_page::{Tonight, tonight},
+    new_page::tonight,
     night::{Asking, Checked},
     past::{Past, Watched},
     plan::{self, BESIDE, CHECKS, HISTORY, REQUESTS},
@@ -73,23 +73,16 @@ pub fn choose(
         return Err(trouble);
     }
 
-    let new_cards: Vec<Card> = new
-        .videos
-        .iter()
-        .chain(&new.streams)
-        .flat_map(|(_, cards)| cards.clone())
-        .collect();
     let found = Found {
         day: night.day,
         reads: &night.reads,
         followed: &standings(&new.followed, &watched),
-        new: &new_cards,
-        window: new.window,
+        new: &new.cards(),
         beside: &beside,
         background: &background,
     };
     let mut ranking = Ranking::new(pool::groups(&found, past)?, found.sources());
-    let twelve = twelve(night, &mut ranking, &mut asking, new.window)?;
+    let twelve = twelve(night, &mut ranking, &mut asking)?;
     if twelve.is_empty() {
         // Without a followed channel and without a history there is nothing to start from (D44).
         return Err(trouble.unwrap_or(Trouble::NotFound));
@@ -152,12 +145,7 @@ fn standings(followed: &[Channel], watched: &[Watched]) -> BTreeMap<ChannelId, S
 }
 
 /// The strongest first, one for each channel, and at least four from channels he does not follow (D11).
-fn twelve(
-    night: &Night,
-    ranking: &mut Ranking,
-    asking: &mut Asking,
-    window: Tonight,
-) -> Result<Vec<Pick>, Trouble> {
+fn twelve(night: &Night, ranking: &mut Ranking, asking: &mut Asking) -> Result<Vec<Pick>, Trouble> {
     let (mut twelve, mut unknown) = (Vec::new(), 0);
     while twelve.len() < TWELVE {
         let kept_for_unknown = UNKNOWN_AT_LEAST.saturating_sub(unknown);
@@ -167,7 +155,7 @@ fn twelve(
             break;
         };
         let place = strongest.place;
-        match look(night, &strongest, asking, window)? {
+        match look(night, &strongest, asking)? {
             Some(pick) => {
                 tracing::debug!(place = twelve.len() + 1, votes = strongest.strength, standing = ?strongest.standing, video = pick.video.id.as_str(), "picked");
                 unknown += usize::from(matches!(strongest.standing, Standing::Unknown(_)));
@@ -185,7 +173,6 @@ fn look(
     night: &Night,
     strongest: &Strongest,
     asking: &mut Asking,
-    window: Tonight,
 ) -> Result<Option<Pick>, Trouble> {
     let Offer {
         video,
@@ -214,7 +201,10 @@ fn look(
         Standing::Unknown(_) => pool::suits(&video, playable, &night.reads),
         Standing::Followed { .. } => {
             playable != Playable::No
-                && (!unsure || video.published.is_none_or(|at| pool::is_in(window, at)))
+                && unsure.is_none_or(|unsure| {
+                    let exactly = video.published.map(|at| pool::is_in(unsure.window, at));
+                    exactly.unwrap_or(unsure.likely)
+                })
         }
     };
     Ok(fits.then_some(Pick {
@@ -229,11 +219,13 @@ fn rest(ranking: &mut Ranking) -> Vec<Pick> {
     let mut more = Vec::new();
     loop {
         while let Some(Strongest { place, offer, .. }) = ranking.strongest(false) {
-            more.push(Pick {
-                video: offer.video,
-                reason: offer.reason,
-                playable: offer.playable,
-            });
+            if offer.unsure.is_none_or(|unsure| unsure.likely) {
+                more.push(Pick {
+                    video: offer.video,
+                    reason: offer.reason,
+                    playable: offer.playable,
+                });
+            }
             ranking.take(place);
         }
         if !ranking.again() {

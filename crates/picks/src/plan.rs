@@ -54,6 +54,9 @@ pub(crate) fn number(day: Day) -> usize {
     usize::try_from(days.rem_euclid(i32::from(i16::MAX))).unwrap_or_default()
 }
 
+/// A span of time. The end does not belong to it.
+pub(crate) type Window = (jiff::Timestamp, jiff::Timestamp);
+
 /// The followed channels whose turn it is, and since how many days they were not asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Turn {
@@ -94,7 +97,7 @@ impl Turn {
 
     /// The span in which a video came out that gets its one chance today (D30): from the morning on which its channel
     /// was asked before, to this morning. No moment belongs to two days, and none to no day.
-    pub fn window(&self, day: Day, zone: &TimeZone) -> Option<(jiff::Timestamp, jiff::Timestamp)> {
+    pub fn window(&self, day: Day, zone: &TimeZone) -> Option<Window> {
         let morning = |date: jiff::civil::Date| {
             Some(
                 date.at(FIRST_HOUR, 0, 0, 0)

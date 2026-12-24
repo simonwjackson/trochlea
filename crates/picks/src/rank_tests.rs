@@ -25,7 +25,7 @@ fn group(n: usize, standing: Standing, sources: &[usize], videos: usize) -> Grou
         playable: Playable::Unknown,
         reason: Reason::NewFromFollowed,
         beside: 1,
-        unsure: false,
+        unsure: None,
     };
     let sources = sources.iter().map(|n| Source::Channel(id(*n))).collect();
     Group {

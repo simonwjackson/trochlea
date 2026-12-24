@@ -27,6 +27,9 @@ pub const EVERYWHERE: std::ops::Range<usize> = 0..2;
 /// What the neutral searches find.
 const NEUTRAL: usize = 1190;
 
+/// The numbers of streams begin here. Every fourth channel ends one every three days.
+pub const STREAMS_FROM: usize = 50_000;
+
 fn chance(parts: &[&str], below: usize) -> usize {
     let hash = Sha256::digest(parts.join("/").as_bytes());
     usize::from(u16::from_be_bytes([hash[0], hash[1]])) % below
@@ -66,6 +69,9 @@ pub enum Special {
 }
 
 pub fn special(id: &str) -> Special {
+    if parts(id).1 >= STREAMS_FROM {
+        return Special::Streamed;
+    }
     match chance(&["special", id], 40) {
         0 => Special::Live,
         1 => Special::Streamed,
@@ -93,10 +99,16 @@ fn seconds(id: &str) -> usize {
     }
 }
 
-/// Every channel has its own rhythm, from one video a day to one in five days.
+/// When a stream was over, or a video came out. Every channel has its own rhythm, from one video a day to one in five
+/// days.
 pub fn published(channel: usize, n: usize) -> Timestamp {
     let first: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
-    let every = i64::try_from(1 + channel % 5).unwrap() * 24 * 60;
+    let (n, days) = if n >= STREAMS_FROM {
+        (n - STREAMS_FROM, 3)
+    } else {
+        (n, 1 + channel % 5)
+    };
+    let every = i64::try_from(days).unwrap() * 24 * 60;
     let minutes = i64::try_from(n).unwrap() * every + i64::try_from(channel * 37 % 1440).unwrap();
     first
         .checked_add(SignedDuration::from_mins(minutes))
@@ -195,10 +207,17 @@ impl Invented {
         if url.contains("/v1/browse") {
             // The list of a channel's streams, or of its uploads when the feeds are down.
             let list = word("browseId");
-            if self.goes == Goes::FeedsDown && list.starts_with("VLUULF") {
-                let channel = number(&ChannelId::new(format!("UC{}", &list[6..])).unwrap());
-                let cards: Vec<Value> = self
-                    .uploads(channel)
+            let numbers: Vec<usize> = match list.get(..6) {
+                Some("VLUULV") => self.streams(list_owner(&list)).collect(),
+                Some("VLUULF") if self.goes == Goes::FeedsDown => {
+                    self.uploads(list_owner(&list)).collect()
+                }
+                _ => Vec::new(),
+            };
+            if !numbers.is_empty() {
+                let channel = list_owner(&list);
+                let cards: Vec<Value> = numbers
+                    .into_iter()
                     .map(|n| self.aged_card(channel, n))
                     .collect();
                 return (200, json!(cards).to_string());
@@ -233,6 +252,12 @@ impl Invented {
             .take_while(|n| published(channel, *n) <= self.clock.now())
             .count();
         (count.saturating_sub(15)..count).rev()
+    }
+
+    fn streams(&self, channel: usize) -> impl Iterator<Item = usize> {
+        let over = |n: &usize| channel % 4 == 0 && published(channel, *n) <= self.clock.now();
+        let count = (STREAMS_FROM..STREAMS_FROM + 100).take_while(over).count();
+        (STREAMS_FROM..STREAMS_FROM + count).rev()
     }
 
     /// A card as in a list, with an age in whole hours or days.
@@ -273,6 +298,11 @@ impl Invented {
             .collect();
         format!("<feed xmlns:yt=\"y\">{entries}</feed>")
     }
+}
+
+/// Whose list this is, from `VLUULF` or `VLUULV` and the rest of the channel's id.
+fn list_owner(list: &str) -> usize {
+    number(&ChannelId::new(format!("UC{}", &list[6..])).unwrap())
 }
 
 fn page(id: &str) -> String {
