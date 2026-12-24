@@ -87,7 +87,7 @@ In the tall form the words are chosen by what they leave empty: 3 for each px th
 | Top of a picture without a face | 14 for all of it, because of heads that nobody found |
 | Size, middle, eye level | 0 to 3 each |
 
-**The light.** `lawful` tries the slots, the best first, and takes the first in which nobody and no word is cut, left out, or too near to an edge that we cut. When none is free of that, it takes the one that loses least. If that still loses somebody or more than a third of the words (`LOSS`), the picture is shown whole and smaller (`inside`): its corner touches the cut, and it is never higher than the highest slot.
+**The light.** `lawful` tries the slots, the best first, and takes the first in which nobody and no word is cut, left out, or too near to an edge that we cut. When none is free of that, it takes the one that loses least. If that still loses somebody or more than a third of the words (`LOSS`), the picture is shown whole and smaller (`inside`): its corner touches the cut, and it is never higher than the highest slot. Then the light on the wall starts at the picture, not at its panel.
 
 **The added margin** comes from `tools/prepare.py`, and only few pictures have one: 11 of 124 in seven days and the lists. `calm` allows it for an edge when
 
