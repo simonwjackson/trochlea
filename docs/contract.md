@@ -92,13 +92,19 @@ meaning(link) -> Meaning                         is_short(&VideoId) -> bool
 parts_to_skip(&VideoId) -> Vec<Part>             // SponsorBlock, by hash prefix
 usable_parts(&[Part], seconds) -> Vec<Part>      // joined, and only those of this cut of the video
 thumbnail(&VideoId) -> Vec<u8>                   picture(address) -> Vec<u8>
+captions(&CaptionTrack) -> Vec<CaptionLine>      captions_for(&[CaptionTrack], language) -> Option<&CaptionTrack>
+turn_for_streams(&mut dyn FnMut())               visitor() -> Option<String>
+
+Moments::read(description, seconds) -> Option<Moments>
+moments.strip(count, height) -> Vec<Moment { at_ms, sheet }>        moment.area(size of the sheet)
 ```
 
 - Every call gives `Result<_, Trouble>`, except `usable_parts`. All take `&self`, and a clone shares the queue.
 - A `Card` is a `Video` with what a list adds: whether it surely plays or not, and between which moments it came out. A card says "2 weeks ago", which is a week long. Only the feed has the second, and the feed is down at times.
 - `Listed` with no cards means that YouTube said there are none. Cards that cannot be read are `Trouble::Changed`.
 - A next page that is too old is `Trouble::NotFound`: start again from page 1.
-- `Known::moments` and the addresses in `Known::captions` are as YouTube sent them. `player` reads them, in files of its own.
+- `Known::moments` is as YouTube sent it, and `Moments::read` reads it. Each moment names its sheet and its place there. `picture` gets the sheet.
+- yt-dlp is a program of its own that asks YouTube too. It runs inside `turn_for_streams`, so that nobody of this app asks beside it. It uses the visitor id that is kept here, and the first watch page brings one.
 - All requests go through one queue: one at a time, 2 seconds apart, captions 20 seconds apart. What he waits for goes before the work of `for_the_night()`.
 - A refusal stops that kind of request for 15 minutes for everybody, also after a new start of the app, and gives `Trouble::Refused`.
 - Thumbnails and moments come from picture servers and need no queue, at most four at a time.
