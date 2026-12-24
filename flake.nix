@@ -44,6 +44,20 @@
         in
         {
           inherit craneLib;
+          # Small programs for checks by hand: ask YouTube once for everything, run a night, prepare pictures.
+          tools = craneLib.mkCargoDerivation (
+            common
+            // {
+              inherit cargoArtifacts;
+              pname = "trochlea-tools";
+              buildPhaseCargoCommand = "cargo build --release --locked --examples";
+              installPhaseCommand = ''
+                mkdir -p $out/bin
+                for program in ask replay night prepare; do cp target/release/examples/$program $out/bin/; done
+              '';
+              doInstallCargoArtifacts = false;
+            }
+          );
           checks = {
             test = craneLib.cargoTest (
               common
@@ -66,6 +80,7 @@
     in
     {
       checks = each (pkgs: (build pkgs).checks);
+      packages = each (pkgs: { inherit (build pkgs) tools; });
       devShells = each (pkgs: {
         default = (build pkgs).craneLib.devShell { packages = [ pkgs.rust-analyzer ]; };
       });

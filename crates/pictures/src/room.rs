@@ -155,9 +155,10 @@ pub(crate) fn continued(photo: Photo, room: Sides, words: &[Area]) -> Photo {
         strip(free.top, height),
         strip(free.bottom, height),
     );
+    let (from, wide) = (&photo.pixels, photo.width);
     let pixels: Vec<[u8; 3]> = down
         .iter()
-        .flat_map(|y| across.iter().map(|x| photo.pixels[y * photo.width + x]))
+        .flat_map(|y| across.iter().map(move |x| from[y * wide + x]))
         .collect();
     let longer = Photo {
         width: across.len(),
