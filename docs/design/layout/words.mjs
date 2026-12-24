@@ -41,7 +41,7 @@ function textBlock(rows, wide, size, T, under, price) { const lead = size * (row
 // loses a word. "Because" always stays: without it the reason reads like a statement about the channel beside it.
 function facts(v, T, width, font = 'text') { const size = T.fact.size, lead = T.fact.lead, eye = v.state === 'refused' ? Math.round(1.3 * size) + 8 : 0, wide = t => measure(t, size, font), channel = eye + wide(v.channel), why = v.why ? wide(v.why) : 0, gap = .85 * size
   if (channel + (why && gap + why) <= width) return { who: [v.channel], rows: v.why ? [v.why] : [], beside: v.why ? channel + gap : null, w: channel + (why && gap + why), h: CAP * size, font }
-  const who = broken(v.channel, width - eye, wide), rows = v.why ? broken(v.why, width, wide) : []; return { who, rows, beside: null, w: Math.min(width, Math.max(...who.map(t => eye + wide(t)), ...rows.map(wide))), h: CAP * size + (who.length + rows.length - 1) * lead, font } }
+  const who = broken(v.channel, width - eye, wide), rows = v.why ? broken(v.why, width, wide) : []; return { who, rows, beside: null, w: Math.min(width, Math.max(...who.map(t => eye + wide(t)), ...rows.map(wide))), h: CAP * size + (who.length + rows.length - 1) * lead + (v.why?.startsWith('↗') ? 4 : 0), font } } // "Following" on a line of its own can be pressed, as Play under it: so it keeps 4 px more
 // In as few lines as hold it. Only a single word that is wider than the whole side loses its end
 function broken(text, width, wide) { let out = [text]; for (let n = 2; n <= text.split(' ').length && Math.max(...out.map(wide)) > width; n++) out = lines(text, n, wide)[0]; return out.map(t => { if (wide(t) <= width) return t; while (t && wide(t + '…') > width) t = t.slice(0, -1); return t + '…' }) }
 
