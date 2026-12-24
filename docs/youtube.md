@@ -84,6 +84,7 @@ Example: this year, over 20 minutes: `12 06 08 05 10 01 18 02` is `EgYIBRABGAI=`
 - Cards are `videoRenderer`: `videoId`, `title`, `ownerText` (name, and the channel id in `navigationEndpoint.browseEndpoint.browseId`), `lengthText`, `viewCountText` with the exact number, `publishedTimeText`, `badges`.
 - YouTube corrects spelling by itself and says so in `showingResultsForRenderer`.
 - Nothing found: `backgroundPromoRenderer` with "No results found", no cards and no token. A nonsense search without filters still gives 20 loosely related videos.
+- At times a shelf of smaller cards stands between them, `gridVideoRenderer`. They have their length only on the picture, in `thumbnailOverlayTimeStatusRenderer`.
 - A live stream has no `lengthText`, and its `viewCountText` says "536 watching".
 
 ## A channel
@@ -135,10 +136,10 @@ GET https://www.youtube.com/feeds/videos.xml?playlist_id=UULF...
 - 15 entries, newest first: id, title, channel, `published` with the exact second, `updated`, views, the start of the description, a picture.
 - **No Shorts, no streams and no members-only videos are in it.** The feed by `channel_id` mixes Shorts and streams in, and cannot tell them apart.
 - There is no length. Take it from the Videos tab, and only for channels that have something new. That one request also brings members-only videos, with their badge.
-- For finished streams of a followed channel, ask the same feed with `UULV`. It lists coming streams too.
+- For finished streams of a followed channel, ask for the list `VLUULV...` below. The feed with `UULV` lists coming and running streams too, and cannot tell them apart; the list can, and it has the length.
 - The feed is cached for 15 minutes (`Cache-Control: max-age=900`). Asking more often gives the same answer.
 - A list that does not exist gives 404. What a channel without long videos gives was not checked.
-- **The feed server fails at times.** In one evening it gave 503 for 15 of 16 requests over 43 minutes, and it had not come back when the checks ended. Three hours earlier it had answered every request. Search, channels and lists went on working. It is not known if this was for everybody or only for this address. Then ask for the list `VLUULF...` below, and take the exact time of a new video from its watch page.
+- **The feed server fails at times.** In one evening it gave 503 for 15 of 16 requests over 43 minutes, and it had not come back when the checks ended. Three hours earlier it had answered every request. Search, channels and lists went on working. It is not known if this was for everybody or only for this address. Four and a half hours after the last failure it answered 11 of 11 requests again. When it fails, ask for the list `VLUULF...` below, and take the exact time of a new video from its watch page.
 
 | List prefix | Holds |
 |---|---|
@@ -189,6 +190,8 @@ Find the text `var ytInitialPlayerResponse = ` and read one JSON value from ther
 | captions | `captions.playerCaptionsTracklistRenderer.captionTracks` |
 
 The endpoint `player` gives the same things in 0.13 s and 15 to 35 kB when it is asked as the client `VISIONOS` with a visitor id. It has two costs: the largest moments are missing, and `player` is the only request that YouTube refused on this day. Use the watch page. It has no stream addresses, and those from `VISIONOS` can break off, see [Streams](#streams-yt-dlp).
+
+Chapters are in `ytInitialData`, as `macroMarkersListItemRenderer`. Those of the creator have their second in `onTap.watchEndpoint.startTimeSeconds`. Those that YouTube made have it only in words, in `timeDescription` ("1:25"). The page holds the same list twice.
 
 ### What kind of video is it?
 
