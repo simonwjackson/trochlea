@@ -141,6 +141,14 @@ day.quick(&Window, last: Option<&Page>) -> Option<Page>   // some milliseconds, 
 page.rest() -> &Stand                             // as he sees it first, the light on the best video
 page.lit(video, Side) -> Option<&Stand>           // the light on another one, its words below or above
 page.opens(before: &Stand, video, scroll, height) -> Option<Opening { side, scroll, beyond }>
+page.asleep() -> &Asleep { length, rows, panels, cut }   // in endless mode, while the light is on another page
+
+List::default()    list.add(Vec<Listed>)    list.change(at, Listed)      // New, Search and channel pages (D69)
+list.shelf(&Window, goes_on: bool, last: Option<Shelf>) -> Shelf         // where everything waits
+list.quick(&Window, goes_on) -> Shelf                                    // while a window changes its size
+list.light(&mut Shelf, video, Side) -> Option<Lit { sheet, stand }>      // the light on one video
+list.opens(&mut Shelf, before: &Lit, video, scroll, height) -> Option<(Lit, Opening)>
+shelf.sheets() -> &[Sheet]    sheet.videos()    sheet.asleep()    shelf.tops(Option<&Lit>) -> Vec<f64>    shelf.length(Option<&Lit>)
 ```
 
 - `prepare` writes `night.jpg`, `lit.jpg`, `gone.jpg` and `glow.jpg` into the folder `out`. All places are parts of `size`. `own` is where the picture lies without the margin that its words got.
@@ -148,6 +156,10 @@ page.opens(before: &Stand, video, scroll, height) -> Option<Opening { side, scro
 - A `Page` is plain data with every light in it, so a tap calculates nothing. A `Stand` gives every place in px: pictures, titles, the words in the light, and the cut.
 - A `Day` keeps what no window changes, so its second page is faster. It can go to another thread, but two threads need a clone each.
 - `Shape` has the words as they are drawn: "Nothing more from ..." and "Undo" for a refused video, "Opens in the browser" for one that does. The layout only finds room for them.
+- In endless mode every twelve videos are a `Day` of their own. One page has the light, and the others show `page.asleep`. All of its places begin at the top of that page.
+- A list is made of sheets, 34 px apart, each with its own cut. Only the sheet with the light changes: a `Lit` has that sheet, and all others stay as `sheet.asleep` says, moved to `shelf.tops`. Places and numbers in a sheet begin at that sheet.
+- With `goes_on` a list shows only full rows, so nothing moves when more videos come. Give the last `Shelf` back, and only the new sheets are worked out. After `change`, too.
+- `Listed` is a `Shape` and what the quiet line under its title says: day, channel, age. The first video of a day says the day. In a list `refuse` is "Put away" or "Follow", or an empty text where nothing stands; the room is the same.
 - The screens draw with the three font files of `layout` (`PAGE`, `PAGE_STRONG`, `PAGE_TIGHT`). Its widths are sums of letters without kerning. With kerning none of 251 real texts was wider, and some were up to 1.8 % narrower. All leaning lines use its `CUT`.
 
 ## stream and player
