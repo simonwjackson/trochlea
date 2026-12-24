@@ -356,10 +356,11 @@ impl Draft<'_> {
 
     fn shape_price(&self, i: usize, width: f64, height: f64) -> f64 {
         let (off, ratio) = ((width * height / self.want[i]).ln(), width / height);
-        let over = |part: f64| part.ln().max(0.0);
+        let over = |part: f64| if part > 1.0 { part.ln() } else { 0.0 };
+        let from_wide = (ratio / WIDE).ln().abs();
         let low = 72.0 + 40.0 * self.scale.step;
         off.abs() * if self.alone { 1.0 } else { 3.0 }
-            + 1.6 * (ratio / WIDE).ln().abs().powf(1.5)
+            + 1.6 * from_wide * from_wide.sqrt()
             + 150.0 * over(ratio / FLAT)
             + 34.0 * over(TALL / ratio)
             + 30.0 * over(least_width(self.scale) / width)

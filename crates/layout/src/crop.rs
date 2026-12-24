@@ -1,6 +1,6 @@
 //! Crops in px: what it costs to show a picture in a panel of any shape, the crop of one real panel, and the law of the light.
 
-use std::cell::RefCell;
+use std::{cell::RefCell, sync::LazyLock};
 
 use crate::{
     look::{Area, Look},
@@ -66,18 +66,15 @@ struct Price {
     number: u32,
 }
 
+/// The logarithm of the step from one shape to the next.
+static STEP: LazyLock<f64> = LazyLock::new(|| NEXT_SHAPE.ln());
+
 thread_local! {
     static SCRATCH: RefCell<Scratch> = RefCell::default();
 }
 
-fn find<const N: usize>(
-    look: &Look,
-    panel: &Panel,
-    needs: &[f64; N],
-    grid: Grid,
-    start: Start,
-) -> [Best; N] {
-    SCRATCH.with_borrow_mut(|scratch| search(look, panel, needs, grid, start, scratch))
+fn find(look: &Look, panel: &Panel, needs: &[f64], grid: Grid, start: Start, best: &mut [Best]) {
+    SCRATCH.with_borrow_mut(|scratch| search(look, panel, needs, grid, start, scratch, best));
 }
 
 impl Prices {
@@ -107,12 +104,17 @@ impl Prices {
         .flatten()
         .map(|price| price.number)
         .collect();
-        let prices = &mut table[shape];
-        let needs = std::array::from_fn(|n| NEED / HEIGHTS[n.max(height)]);
+        let needs = HEIGHTS.map(|height| NEED / height);
         let panel = sides.panel(aspect, &STILL);
-        let found: [Best; HEIGHTS.len()] = find(look, &panel, &needs, grid, Start::At(&starts));
-        for (n, (price, best)) in prices.iter_mut().zip(found).enumerate() {
-            if n >= height || look.words.is_empty() {
+        let mut found = [Best::NONE; HEIGHTS.len()];
+        let (needs, best) = (&needs[height..], &mut found[height..]);
+        find(look, &panel, needs, grid, Start::At(&starts), best);
+        if look.words.is_empty() {
+            // Without words the height does not matter.
+            found = [found[height]; HEIGHTS.len()];
+        }
+        for (price, best) in table[shape].iter_mut().zip(found) {
+            if best.cost.is_finite() {
                 *price = Some(Price {
                     cost: best.cost as f32,
                     number: best.number,
@@ -129,7 +131,7 @@ impl Prices {
             .skip(1)
             .take_while(|high| **high <= height)
             .count();
-        let at = (width / height / FIRST_SHAPE).ln() / NEXT_SHAPE.ln();
+        let at = (width / height / FIRST_SHAPE).ln() / *STEP;
         let last = (SHAPES - 1) as f64;
         if at <= 0.0 {
             return self.of(look, sides, level, 0) + 9.0 * -at;
@@ -216,17 +218,21 @@ pub(crate) fn crop(look: &Look, width: f64, height: f64, sides: Sides, wish: Wis
         across: 24,
         down: 14,
     };
-    let [mut best] = find(look, &panel, &needs, steps, Start::At(&[look.last.get()]));
-    look.last.set(best.number);
+    let mut best = [Best::NONE];
+    let start = [look.last.get()];
+    find(look, &panel, &needs, steps, Start::At(&start), &mut best);
+    look.last.set(best[0].number);
     for fine in [1.0, 0.3, 0.09] {
         let around = Grid::Around(Around {
-            place: best.place,
+            place: best[0].place,
             zoom: 0.05 * fine,
             across: 0.08 * fine,
             down: 0.08 * fine,
         });
-        [best] = find(look, &panel, &needs, around, Start::From(best));
+        let start = Start::From(best[0]);
+        find(look, &panel, &needs, around, start, &mut best);
     }
+    let [best] = best;
     let place = Place {
         width: best.place.width * height,
         left: best.place.left * height,

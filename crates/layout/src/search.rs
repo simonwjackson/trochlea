@@ -159,13 +159,13 @@ struct Column {
     to: f64,
 }
 
-/// What a column cuts through.
+/// What a column cuts through, from the top of the picture down.
 struct Edges {
-    /// What stands out between the sides, from the top of the picture down, and how much an edge above or below costs there.
+    /// What stands out between the sides, and how much an edge above or below costs there.
     between: Strip,
     price: f64,
-    /// What stands out around each side. Nothing where the picture ends.
-    sides: [Option<Strip>; 2],
+    /// What stands out around both sides together. A side where the picture ends cuts through nothing.
+    sides: Strip,
 }
 
 /// One height of the picture.
@@ -180,8 +180,8 @@ struct Row {
     to: Level,
     /// What an edge at the side costs, for each part that stands out.
     price: f64,
-    /// Around the upper and the lower edge. Nothing where the picture ends.
-    edges: [Option<(Level, Level)>; 2],
+    /// Around the upper and the lower edge. Twice the same level where the picture ends.
+    edges: [(Level, Level); 2],
     /// Where `Scratch::faces` and `Scratch::words` have what this row does to them, when somebody asked.
     known: Option<(usize, usize)>,
 }
@@ -369,14 +369,18 @@ impl<'a> Search<'a> {
 
     fn edges(&self, column: &Column) -> Edges {
         let hard = &self.look.hard;
-        let side = |at: f64| hard.strip(at - EDGE, at + EDGE);
+        let side = |at: f64, cuts: bool| {
+            let far = if cuts { EDGE } else { 0.0 };
+            hard.strip(at - far, at + far)
+        };
+        let (left, right) = (
+            side(column.from, column.from > 0.012),
+            side(column.to, column.to < 0.988),
+        );
         Edges {
             between: hard.strip(column.from, column.to),
             price: through(column.to - column.from),
-            sides: [
-                (column.from > 0.012).then(|| side(column.from)),
-                (column.to < 0.988).then(|| side(column.to)),
-            ],
+            sides: std::array::from_fn(|y| left[y] + right[y]),
         }
     }
 
@@ -395,7 +399,10 @@ impl<'a> Search<'a> {
         } else {
             price::ABOVE * from.max(0.0)
         };
-        let edge = |at: f64| (Level::at(at - EDGE), Level::at(at + EDGE));
+        let edge = |at: f64, cuts: bool| {
+            let far = if cuts { EDGE } else { 0.0 };
+            (Level::at(at - far), Level::at(at + far))
+        };
         Row {
             number,
             top,
@@ -406,10 +413,7 @@ impl<'a> Search<'a> {
             from: Level::at(from),
             to: Level::at(to),
             price: through(to - from),
-            edges: [
-                (from > 0.012).then(|| edge(from)),
-                (to < 0.988).then(|| edge(to)),
-            ],
+            edges: [edge(from, from > 0.012), edge(to, to < 0.988)],
             known: None,
         }
     }
@@ -583,6 +587,18 @@ impl<'a> Search<'a> {
     }
 }
 
+impl Best {
+    pub const NONE: Self = Self {
+        cost: f64::INFINITY,
+        place: Place {
+            width: 0.0,
+            left: 0.0,
+            top: 0.0,
+        },
+        number: u32::MAX,
+    };
+}
+
 /// What is known before a search. It never changes what is found, only how soon.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Start<'a> {
@@ -592,35 +608,28 @@ pub(crate) enum Start<'a> {
     From(Best),
 }
 
-/// The best crops for a panel: one for each distance in `needs`, the largest first, that words must keep from every edge.
-pub(crate) fn search<const N: usize>(
+/// Looks for the best crops for a panel: one for each distance in `needs`, the largest first, that words must keep from every
+/// edge.
+pub(crate) fn search(
     look: &Look,
     panel: &Panel,
-    needs: &[f64; N],
+    needs: &[f64],
     grid: Grid,
     start: Start,
     scratch: &mut Scratch,
-) -> [Best; N] {
+    best: &mut [Best],
+) {
     // Without words it does not matter what words need.
     let asked = if look.words.is_empty() {
-        &needs[..1]
+        1
     } else {
-        needs
+        needs.len()
     };
-    let search = Search::new(look, panel, asked, grid);
-    let nowhere = Best {
-        cost: f64::INFINITY,
-        place: Place {
-            width: 0.0,
-            left: 0.0,
-            top: 0.0,
-        },
-        number: u32::MAX,
-    };
-    let mut best = [nowhere; N];
-    let found = &mut best[..asked.len()];
+    let search = Search::new(look, panel, &needs[..asked], grid);
+    let found = &mut best[..asked];
     match start {
         Start::At(numbers) => {
+            found.fill(Best::NONE);
             for number in numbers {
                 search.try_one(scratch, *number, found);
             }
@@ -631,10 +640,8 @@ pub(crate) fn search<const N: usize>(
         }),
     }
     search.try_all(scratch, found);
-    if asked.len() < N {
-        best = [best[0]; N];
-    }
-    best
+    let first = best[0];
+    best[asked..].fill(first);
 }
 
 /// What a place may cost at most to be the best one for any need.
@@ -776,12 +783,13 @@ impl Search<'_> {
                     continue;
                 }
                 let edges: &Edges = edges.get_or_insert_with(|| self.edges(column));
-                for strip in edges.sides.iter().flatten() {
-                    cost += row.price * (row.to.of(strip) - row.from.of(strip));
+                cost += row.price * (row.to.of(&edges.sides) - row.from.of(&edges.sides));
+                if cost > limit {
+                    continue;
                 }
-                for (from, to) in row.edges.iter().flatten() {
-                    cost += edges.price * (to.of(&edges.between) - from.of(&edges.between));
-                }
+                let between =
+                    |(from, to): (Level, Level)| to.of(&edges.between) - from.of(&edges.between);
+                cost += edges.price * (between(row.edges[0]) + between(row.edges[1]));
                 if cost > limit {
                     continue;
                 }
