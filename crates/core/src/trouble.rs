@@ -36,6 +36,10 @@ pub enum Trouble {
     /// The file of what he did could not be read. The last good copy was used.
     #[error("the library was damaged, and a copy from {copy} was used")]
     LibraryRestored { copy: Timestamp },
+    /// The file of what he did is damaged, and so is every copy. Nothing was touched. He can begin
+    /// again with an empty library, and the damaged files are kept.
+    #[error("the library and all its copies are damaged")]
+    LibraryDamaged,
     /// The app runs already, and only one of them may write.
     #[error("the library is in use")]
     LibraryInUse,

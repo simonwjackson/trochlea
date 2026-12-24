@@ -38,10 +38,12 @@ Every call below can meet a full disk or a damaged file. So each one gives `Resu
 
 ```rust
 Library::open(folder: &Path, now: Timestamp) -> Result<(Library, Option<Trouble>), Trouble>
+Library::begin_again(folder: &Path, now) -> (Library, Option<PathBuf>)   // after Trouble::LibraryDamaged
 
 // what he did
 follow(&Channel, now) -> Undo            unfollow(&ChannelId) -> Undo
-refuse_video(&Video) -> Undo             refuse_channel(&Channel) -> Undo
+refuse_video(&Video, now) -> Undo        refuse_channel(&Channel, now) -> Undo
+take_back(&Refusal) -> Undo              // he refuses it no longer
 swipe_away(&VideoId) -> Undo             undo(Undo)
 played_to(&Video, seconds: u32, now)     // 80 % makes it watched (D47)
 do_not_skip(&VideoId, from_ms, to_ms)    // R3, after "Go back"
@@ -51,6 +53,7 @@ forget(&VideoId)                         // leaves no trace (D31)
 followed() -> Vec<Followed { channel, since }>
 is_watched(&VideoId) -> bool             place(&VideoId) -> Option<u32>
 is_refused(&VideoId, &ChannelId) -> bool is_swiped(&VideoId) -> bool
+refused(page: u32) -> Page<Refused { refusal, at }>       // newest first, 20 at a time, from page 0
 history(page: u32) -> Page<Seen>         // half-watched on top (D56), 20 at a time, from page 0
 seeds(limit: u32) -> Vec<Seen>           // the latest watched, for the picks
 kept_parts(&VideoId) -> Vec<(u32, u32)>
@@ -63,7 +66,10 @@ import(files: &Path, now) -> Imported { channels, watched, left_out }
 - A second start gets `Trouble::LibraryInUse`. The app has one `Library`, also for the night's work.
 - An `Undo` works once, and any time before the app closes. The screen shows it for a few seconds.
 - It never stores what he ignored. No table holds picks that were shown.
-- A channel is followed, or refused, or neither. Doing one ends the other, and the `Undo` brings both back.
+- When every file is damaged, `open` gives `Trouble::LibraryDamaged` and touches nothing. `begin_again` then moves the files into a folder with the date beside them, and begins an empty library. The path it gives is that folder. It deletes nothing, and it never moves a library that opens: then the path is missing. The folder holds what he did, also what he deletes later, so the screen says where it is.
+- A channel is followed, or refused, or neither. Doing one ends the other, and an `Undo` never leaves both.
+- A `Refusal` is a channel with its name, or a video with its title and channel. `take_back` ends it and does nothing else: a channel is not followed by it.
+- `Refused::at` is missing for what he refused before the library kept the time. Those come last, by name.
 - A `Seen` from an export may have no channel, no length and no time.
 - An export gives a channel at most one place in `seeds`, however many of its videos it holds.
 - `played_to` writes to the disk. Call it about every ten seconds and when he stops, not with every `Playing`.
