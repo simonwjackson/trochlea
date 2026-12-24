@@ -454,9 +454,9 @@ impl Evening {
     /// The seconds of video in each second of time from this place on, by the player's own clock. The picture is no
     /// clock: a busy processor leaves frames out, and it falls behind.
     pub fn speed_from(&self, at_ms: u32) -> f64 {
-        let new = |(_, place): &&(Instant, u32)| (at_ms..at_ms + 12_000).contains(place);
+        let new = |(_, place): &&(Instant, u32)| (at_ms..at_ms + 18_000).contains(place);
         let mut speed = 0.0;
-        self.wait_until("four seconds at one speed", || {
+        self.wait_until("six seconds at one speed", || {
             let places = self.places.lock().unwrap();
             let (Some(first), Some(last)) = (places.iter().find(new), places.iter().rfind(new))
             else {
@@ -464,7 +464,7 @@ impl Evening {
             };
             let passed = last.0.duration_since(first.0).as_secs_f64();
             speed = f64::from(last.1 - first.1) / 1000.0 / passed.max(0.001);
-            passed >= 4.0
+            passed >= 6.0
         });
         speed
     }

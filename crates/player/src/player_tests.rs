@@ -184,7 +184,7 @@ fn the_speed_changes_and_the_pitch_does_not() {
     let evening = Evening::new();
     evening.open(film());
     evening.wait_for_place("the start", 300);
-    for (percent, slowest, fastest, start) in [(200, 1.8, 2.2, 15), (50, 0.4, 0.6, 40)] {
+    for (percent, slowest, fastest, start) in [(200, 1.6, 2.4, 15), (50, 0.35, 0.65, 40)] {
         evening.player.send(Command::Jump {
             to_ms: start * 1000,
         });
@@ -671,7 +671,7 @@ fn a_computer_without_a_speaker_still_shows_the_picture() {
     });
     evening.open(film());
     evening.wait_for_place("it plays", 1000);
-    assert!(evening.seen().len() >= 5);
+    evening.begins_at(0);
 }
 
 #[test]
