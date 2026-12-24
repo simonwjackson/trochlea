@@ -30,8 +30,8 @@ for name in ("h264.mp4", "av1.mp4", "vp9.webm", "both.mp4"):
     gray = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{sys.argv[1]}/{name}", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
                           capture_output=True, check=True).stdout
     frames = len(gray) // (320 * 180)
-    row = lambda n: gray[n * 57600 + 60 * 320:][:320]
-    wrong = [n for n in range(frames) if sum((row(n)[bar * 20 + 10] > 128) << bar for bar in range(16)) != n]
+    light = lambda n, bar: gray[n * 320 * 180 + 60 * 320 + bar * 20 + 10] > 128
+    wrong = [n for n in range(frames) if sum(light(n, bar) << bar for bar in range(16)) != n]
     print(name, frames, "frames, wrong:", wrong[:10])
     if wrong or frames != 1800:
         sys.exit(f"{name} does not show its numbers")
