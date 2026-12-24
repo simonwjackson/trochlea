@@ -1,12 +1,13 @@
 # Player: how a video gets on the screen
 
-This is the reference for the crate `player`. It says which parts to use, in which order, and what goes wrong without them. The [measurements](#measurements) come from a throwaway program, made with the parts named here. [What is not checked](#what-is-not-checked) lists the gaps. How a stream is found stands in [youtube.md](youtube.md#streams-yt-dlp).
+This is the reference for the crates `player` and `frame`. It says which parts to use, in which order, and what goes wrong without them. The [measurements](#measurements) come from a throwaway program, made with the parts named here. [What is not checked](#what-is-not-checked) lists the gaps. How a stream is found stands in [youtube.md](youtube.md#streams-yt-dlp).
 
 ## The short version
 
 - **GStreamer decodes, Slint draws.** The chip writes each frame into a buffer. The app draws that same buffer under Slint's items. No frame is copied through main memory.
 - **Picture and sound are two streams** in one pipeline. The sound is the clock.
-- **The app reads the streams itself**, in pieces of 2 MiB, and hands the bytes to GStreamer.
+- **The app reads the streams itself**, in pieces of 2 MiB. GStreamer pulls the bytes from a source element of ours.
+- **The player and the screen do not know each other.** The crate `frame` lies between them: `Frames` holds the newest frame, and `Painter` draws it.
 - **Ask for 1080p in AV1**, then VP9, then H.264: the first that the chip decodes.
 - Leave out mpv.
 
@@ -24,8 +25,8 @@ All from `gst_all_1`, together with `mesa`'s driver from the system and `libGL`,
 | Package | Gives |
 |---|---|
 | `gstreamer` | the core, `queue` |
-| `gst-plugins-base` | `appsrc`, `appsink`, `parsebin`, `decodebin3`, `opusdec`, `audioconvert`, `audioresample`, `volume` |
-| `gst-plugins-good` | `v4l2h264dec`, `v4l2vp9dec`, `v4l2av1dec`, `qtdemux`, `matroskademux`, `pulsesink` |
+| `gst-plugins-base` | `appsink`, `parsebin`, `opusdec`, `audioconvert`, `audioresample`, `volume`, `videoconvert`, `alsasink` |
+| `gst-plugins-good` | `v4l2h264dec`, `v4l2vp9dec`, `v4l2av1dec`, `qtdemux`, `matroskademux`, `scaletempo`, `pulsesink` |
 | `gst-plugins-bad` | `h264parse`, `vp9parse`, `av1parse`, `vah264dec`, `vavp9dec`, `vaav1dec` |
 | `gst-libav` | `avdec_h264`, `avdec_vp9`, and AAC for old videos without Opus |
 | `gst-plugins-rs` | `dav1ddec`, AV1 on the processor. The whole package is large; `override { plugins = [ "dav1d" ]; }` is the way to try, but then Nix builds it |
@@ -37,25 +38,28 @@ All from `gst_all_1`, together with `mesa`'s driver from the system and `libGL`,
 ## The pipeline, in order
 
 ```
-picture  appsrc ! parsebin ! queue ! av1parse  ! v4l2av1dec capture-io-mode=dmabuf ! queue ! appsink
+picture  Source ! parsebin ! queue ! av1parse  ! v4l2av1dec capture-io-mode=dmabuf ! queue ! appsink
                                      vp9parse  ! v4l2vp9dec
                                      h264parse ! v4l2h264dec
 
-sound    appsrc ! parsebin ! decodebin3 ! audioconvert ! audioresample ! volume ! queue ! pulsesink
+sound    Source ! parsebin ! opusdec ! audioconvert ! scaletempo ! audioconvert ! audioresample ! volume ! queue ! pulsesink
 ```
 
 Both lines are in one `gst::Pipeline`. So they have one clock and one start time.
 
 | Element | Setting | Why |
 |---|---|---|
-| `appsrc` | `stream-type=random-access`, `format=bytes`, `size` | The demuxer reads where it likes, so it can jump |
+| `Source` | a `GstBaseSrc` of ours: seekable, `format=bytes`, its size | The demuxer reads where it likes, so it can jump. `unlock` wakes a read that waits for the network |
+| `scaletempo` | before the second `audioconvert` | Keeps the pitch at every speed |
 | `queue` before the parser | 120 buffers, no limit in bytes or time | Two seconds at 60 frames |
 | `queue` after the decoder | 2 buffers | More would hold back the decoder's buffers |
 | `appsink` | `max-buffers=1`, `enable-last-sample=false`, `sync=true` | Gives each frame at its time |
 | `queue` before the sound | 2 s, no limit in buffers or bytes | |
 | `volume` | in front of the sink | The app's own volume. The system's setting stays as it is |
 
-`parsebin` gives its pads late. Link the parser and the decoder in `pad-added`, when the format is known.
+`parsebin` gives its pads late. Link them in `pad-added`. The sound's decoder is made there, by its caps: `opusdec`, `avdec_aac` or `vorbisdec`.
+
+**A file with picture and sound in one** (format 18, in old videos) is read twice, once for each line. Each line drops the other half with a pad probe. A `fakesink` for it stops everything: it holds its first buffer until the pipeline plays, one thread reads both halves, and so the pipeline never gets ready to play.
 
 **Choose the decoder by hand**, not with `decodebin3`: look in the registry for the V4L2 element, then for the VA-API element, then take the one for the processor. An element exists only when the chip has the format, so the registry is the test.
 
@@ -68,9 +72,9 @@ Both lines are in one `gst::Pipeline`. So they have one clock and one start time
 ## How a frame reaches Slint without a copy
 
 1. The `appsink` accepts two kinds of caps, both with the feature `memory:DMABuf`: `format=DMA_DRM`, and `format=NV12`.
-2. Answer its `propose_allocation` with `VideoMeta` and **four extra buffers**. The app keeps three frames, and the decoder must have that many more. Without them it would run out, or GStreamer would copy: that is read from its source, not tried.
-3. `new_sample` puts the sample into a place for one, and asks Slint to redraw through `slint::invoke_from_event_loop`. Ask once until the redraw has come.
-4. Slint calls the rendering notifier. In `BeforeRendering`, take the sample and make an `EGLImage` from it. Bind that to an external texture and draw it.
+2. Answer its allocation query with `VideoMeta` and **four extra buffers**. The app keeps three frames, and the decoder must have that many more. Without them it would run out, or GStreamer would copy: that is read from its source, not tried.
+3. `new_sample` puts the frame into `Frames`, a place for one, and that asks Slint to redraw. It asks once until the redraw has come. `new_preroll` does the same, or a jump in a pause would show nothing.
+4. Slint calls the rendering notifier. In `BeforeRendering`, `Painter::follow` takes the frame and makes an `EGLImage` from it. `Painter::draw` binds that to an external texture and draws it. The example `show` of the crate `player` has the whole pattern.
 5. Keep the frame on the screen and the two before it. The graphics chip may still read them.
 
 Choose the window with `BackendSelector::require_opengl_es_with_version(3, 0)`. Load the EGL functions through the `get_proc_address` that Slint hands to the notifier.
@@ -125,14 +129,16 @@ YouTube slows down one long request, and answers short ranges at line speed: 0.8
 - A piece fails when nothing comes for 8 s. Try again after 0.25 s, then up to every 3 s, for ever.
 - **403, 404 or 410:** ask `stream` for a new address of the same format. Compare the size and the first 64 KiB, then go on at the same byte. Go on reading what is in hand while the lookup runs.
 - When GStreamer has waited for bytes for 1.2 s, set the pipeline to `PAUSED`. The queues still hold sound then. When two pieces are there again, set `PLAYING`. Sound and picture go on together.
-- A jump must wake a read that waits. The read returns nothing, and the flush of the jump clears the rest.
+- A jump must wake a read that waits. GStreamer calls `unlock` on the source for that, and `unlock_stop` when it reads again. With an `appsrc` the reader hears nothing of a jump, and a piece that comes late could land behind it.
+- An answer counts only with status 206, the place that was asked for, and the full length. The page of a hotel network has none of these.
+- A `Range` answer of another length is another file, and counts as a refusal.
 - Never write an address to a log. It holds the public address of the user's network.
 
 ### The index
 
 **Without this, a jump in MP4 (H.264, AV1) walks through the whole file.** YouTube's MP4 has its index in front, in the box `sidx`. `qtdemux` reads that box only for the length. For jumps it looks for the box `mfra` at the end of the file. A jump over 7:46 of an H.264 film at 60 frames took 3.8 s and fetched 207 MB. With the index it took 0.54 s and 34 MB, most of it the new lead.
 
-So the reader makes `mfra` out of `sidx`, and shows it behind the last byte. The size it names to `appsrc` includes it.
+So the reader makes `mfra` out of `sidx`, and shows it behind the last byte. The size that `Source` names includes it.
 
 | Box | Content, big-endian |
 |---|---|
@@ -165,7 +171,23 @@ So the reader makes `mfra` out of `sidx`, and shows it behind the last byte. The
 
 ## Decoding with the processor
 
-The frames are in main memory then. Use the second way from above: `glsinkbin` with an `appsink` for `memory:GLMemory`, `RGBA`, `texture-target=2D`. It needs `gstreamer-gl` and `gstreamer-gl-egl`, and Slint's context wrapped as `GLContext::new_wrapped`. Answer `NeedContext` on the bus with that context and its display. Set a `GLSyncMeta` on each frame, and wait for it before Slint draws. Jumps take longer, because the processor decodes from the last key frame.
+The frames are in main memory then: three planes, `I420`. `Painter` copies them into three textures, and a shader turns them into RGB with the matrix that the caps name. So nothing of GStreamer has to share a context with Slint, and `gstreamer-gl` is not needed. A test draws such a frame with a graphics driver without a chip and looks at the pixels. How much processor time this takes on a real one is not measured. The numbers above for "the extra texture" are from `glsinkbin`.
+
+`videoconvert` stands before the `appsink` and does nothing when the decoder gives `I420` already. A processor that is too slow leaves frames out (`qos`, 20 ms), so that the picture stays with the sound. Jumps take longer, because the processor decodes from the last key frame.
+
+When a chip's decoder fails or hangs, or the screen cannot draw its frames (`Frames::cannot_paint`), the player takes the next decoder and goes on at the same place. That lasts until the app ends.
+
+## What the player does by itself
+
+`crates/player/src/director.rs` has one thread. It takes orders and looks at the video five times a second, and at the very moment when a part or a caption begins.
+
+- **A pipeline gets ready at the start of the video**, also when it has to begin somewhere else. It cannot jump before that. Its frames stay back until the first jump, or the start would flash by.
+- **One jump at a time.** While GStreamer gets ready, only the last place that was asked for counts.
+- **Another quality** opens its stream beside the one that plays. Then the pipeline is put together again at the same place, with the same sound reader. Sound and picture are gone for the time of a jump.
+- **Speed** is a jump to the same place with another rate.
+- **A part is skipped only when the video plays into it.** A jump by hand into a part plays it to its end.
+- **A lookup is dear.** A refused address costs one for picture and sound together. A fresh address that brings nothing is not replaced again.
+- **Errors:** a sound output that fails is left out, and the picture goes on. Anything else is put together again once in 30 s, and then it is `Trouble`.
 
 ## Traps
 
@@ -225,7 +247,8 @@ The last three were measured with a version of the reader that did not yet add t
 ## What is not checked
 
 - On the phone: the drawing on top, ten minutes in one piece, 30 frames, jumps, sound with a dark screen, a stream from the network, and what playing costs in battery.
-- Speeds other than 1, captions, 10-bit video, video below 720 lines.
+- The crates `player` and `frame` on a real video chip and a real screen. All measurements above are from the throwaway program. The tests of the crates use the processor's decoders, no screen and no speaker.
+- 10-bit video.
 - An address after a change to another network.
 - The whole chain in a Flatpak or an AppImage. A Flatpak probably needs access to `/dev/video*` for V4L2, not only to `/dev/dri`.
 - The way of the sound from the sink to the ear.

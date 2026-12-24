@@ -240,7 +240,6 @@ fn player(
         },
         volume: wishes.volume,
         decode: wishes.decode,
-        ..Setup::default()
     };
     let sources = Arc::new(Given(wishes.stream.clone()));
     let player = Player::new(setup, sources, Arc::new(Nobody), frames, tell)?;

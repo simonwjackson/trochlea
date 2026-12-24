@@ -105,8 +105,13 @@
               } "bash ${source}/make-releases $out";
             # player: a minute of video in every codec, cut as YouTube cuts it.
             TROCHLEA_VIDEOS = pkgs.runCommand "trochlea-videos" {
-              nativeBuildInputs = [ pkgs.ffmpeg-headless ];
+              nativeBuildInputs = [
+                pkgs.ffmpeg-headless
+                pkgs.python3
+              ];
             } "bash ${./crates/player/tests/make-videos} $out";
+            # player: a clean system has no home where GStreamer could write what it found.
+            GST_REGISTRY = "/tmp/trochlea-gstreamer-registry";
             # frame: a graphics driver without a chip and without a screen.
             LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.libGL ];
             __EGL_VENDOR_LIBRARY_FILENAMES = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";

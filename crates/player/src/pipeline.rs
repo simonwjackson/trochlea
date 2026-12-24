@@ -173,7 +173,7 @@ fn lead(bin: &gst::Bin, parse: &gst::Element, half: Half, to: &gst::Element) {
             Some(sink) if half == Half::Sound && kind.starts_with("audio/") => {
                 hear(&bin, pad, kind, &sink).is_some()
             }
-            _ => nowhere(&bin, pad).is_some(),
+            _ => nowhere(pad),
         };
         if !linked {
             gst::element_error!(to, gst::CoreError::Negotiation, ("a stream does not fit"));
@@ -199,16 +199,13 @@ fn hear(bin: &gst::Bin, pad: &gst::Pad, kind: &str, to: &gst::Pad) -> Option<()>
     Some(())
 }
 
-fn nowhere(bin: &gst::Bin, pad: &gst::Pad) -> Option<()> {
-    let sink = gst::ElementFactory::make("fakesink")
-        .property("async", false)
-        .property("sync", false)
-        .build()
-        .ok()?;
-    bin.add(&sink).ok()?;
-    sink.sync_state_with_parent().ok()?;
-    pad.link(&sink.static_pad("sink")?).ok()?;
-    Some(())
+/// Drops everything that comes out here. A sink would hold on to its first buffer until the pipeline plays, and one
+/// thread reads both halves of a file: the other half would never come, and the pipeline would never play.
+fn nowhere(pad: &gst::Pad) -> bool {
+    pad.add_probe(gst::PadProbeType::DATA_DOWNSTREAM, |_, _| {
+        gst::PadProbeReturn::Drop
+    })
+    .is_some()
 }
 
 /// What the screen can draw: the decoder's own buffer, or three planes in main memory.

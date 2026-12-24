@@ -236,9 +236,10 @@ pub struct Seen {
     pub number: u32,
 }
 
-/// Whether the picture shows what its time says.
+/// Whether the picture shows what its time says. After a jump into the middle of a frame its time is that of the jump.
 pub fn is_near(frame: Seen) -> bool {
-    (u64::from(frame.number) * 1000 / 30).abs_diff(frame.at_ms) <= 2
+    let begins = u64::from(frame.number) * 1000 / 30;
+    (begins..begins + 34).contains(&(frame.at_ms + 1))
 }
 
 fn read_bars(frame: &Frame) -> u32 {

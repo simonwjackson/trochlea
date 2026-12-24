@@ -69,7 +69,10 @@ fn a_jump_lands_on_the_exact_frame_with_its_sound() {
             evening.forget();
             evening.player.send(Command::Jump { to_ms });
             evening.wait_for_place(id, to_ms + 700);
-            let first = evening.seen()[0];
+            // The first ones may still be from before the jump. Then comes the right frame, and nothing between them.
+            let at = |frame: &evening::Seen| frame.at_ms.abs_diff(to_ms.into());
+            let seen = evening.seen();
+            let first = seen.iter().find(|frame| at(frame) < 5000).unwrap();
             assert_eq!(first.number, number, "{id}: jump to {to_ms}");
             let second = i64::from(to_ms / 1000);
             assert_eq!(
