@@ -57,7 +57,7 @@ impl Default for Inside {
     }
 }
 
-/// Plays one video at a time. No call waits for anything.
+/// Plays one video at a time. No call waits for anything, except [`Player::forget`] and [`Player::finish`].
 ///
 /// Dropping it saves the place and ends the video.
 #[derive(Debug)]
@@ -132,10 +132,20 @@ impl Player {
     }
 
     /// He deletes a video from his history (D31). Call this before `forget` of the library. When the video is open, it
-    /// ends, and nothing of it is saved after this call has come back. It is the only call that waits, for a moment.
+    /// ends, and nothing of it is saved after this call has come back. This call waits, for a moment.
     pub fn forget(&self, video: &VideoId) {
+        self.and_wait(|done| Order::Forget(video.clone(), done));
+    }
+
+    /// Comes back when everything that it was told before is done. After [`Command::Stop`] the place is saved then, and
+    /// the app may end. This call waits, for a moment.
+    pub fn finish(&self) {
+        self.and_wait(Order::Finish);
+    }
+
+    fn and_wait(&self, order: impl FnOnce(mpsc::Sender<()>) -> Order) {
         let (done, wait) = mpsc::channel();
-        self.order(Order::Forget(video.clone(), done));
+        self.order(order(done));
         // An error means that the player's thread is gone, and then nothing is saved either.
         let _ = wait.recv();
     }

@@ -262,6 +262,18 @@ fn a_player_that_goes_saves_the_place() {
 }
 
 #[test]
+fn d47_after_a_stop_whoever_waits_finds_the_place_saved() {
+    let evening = Evening::new();
+    evening.open(film());
+    evening.player.send(Command::Jump { to_ms: 40_000 });
+    evening.wait_for_place("the place", 40_200);
+    evening.player.send(Command::Stop);
+    evening.player.finish();
+    let saved = evening.kept.saved();
+    assert!(matches!(saved, Some(40..=59)), "{saved:?}");
+}
+
+#[test]
 fn d40_a_sponsor_is_skipped_and_go_back_brings_it_back_for_ever() {
     let says = || Says {
         parts: Ok(vec![part(2000, 30_000, PartKind::Sponsor)]),

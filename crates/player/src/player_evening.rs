@@ -523,7 +523,7 @@ impl Evening {
     /// Comes back when the player has done everything that it was told before. This call waits, and the orders go one
     /// after another.
     pub fn orders_done(&self) {
-        self.player.forget(&VideoId::new("nobodysfilm").unwrap());
+        self.player.finish();
     }
 
     /// The screen takes no frame until it is `free` again. Comes back when one waits for it.

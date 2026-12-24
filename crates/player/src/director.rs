@@ -56,6 +56,8 @@ pub(crate) enum Order {
     Said(u64, Word),
     /// He deletes a video. The answer comes when nothing of it will be saved any more.
     Forget(VideoId, Sender<()>),
+    /// Somebody waits until everything before this is done.
+    Finish(Sender<()>),
     Close,
 }
 
@@ -270,6 +272,9 @@ impl Director {
             Order::Said(pipeline, word) if pipeline == self.pipeline => self.said(word),
             Order::Forget(video, done) => {
                 self.forget(&video);
+                let _ = done.send(());
+            }
+            Order::Finish(done) => {
                 let _ = done.send(());
             }
             Order::Said(..) | Order::Close => {}
