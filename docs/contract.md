@@ -32,7 +32,9 @@ Nobody imports a crate that is not in the last column. A part that needs somethi
 
 ## library
 
-One SQLite file, `library.db`, in the data folder of the app. It has a version, and each new version brings its own step forward.
+One SQLite file, `library.db`, in the data folder of the app, with two copies beside it. It has a version, and each new version brings its own step forward.
+
+Every call below can meet a full disk or a damaged file. So each one gives `Result<_, Trouble>`, and the list shows only what is in it. All of them take `&self`, and several threads may share one `Library`.
 
 ```rust
 Library::open(folder: &Path, now: Timestamp) -> Result<(Library, Option<Trouble>), Trouble>
@@ -40,7 +42,7 @@ Library::open(folder: &Path, now: Timestamp) -> Result<(Library, Option<Trouble>
 // what he did
 follow(&Channel, now) -> Undo            unfollow(&ChannelId) -> Undo
 refuse_video(&Video) -> Undo             refuse_channel(&Channel) -> Undo
-swipe_away(&VideoId) -> Undo             undo(Undo) -> Result<(), Trouble>
+swipe_away(&VideoId) -> Undo             undo(Undo)
 played_to(&Video, seconds: u32, now)     // 80 % makes it watched (D47)
 do_not_skip(&VideoId, from_ms, to_ms)    // R3, after "Go back"
 forget(&VideoId)                         // leaves no trace (D31)
@@ -49,17 +51,22 @@ forget(&VideoId)                         // leaves no trace (D31)
 followed() -> Vec<Followed { channel, since }>
 is_watched(&VideoId) -> bool             place(&VideoId) -> Option<u32>
 is_refused(&VideoId, &ChannelId) -> bool is_swiped(&VideoId) -> bool
-history(page: u32) -> Page<Seen>         // half-watched on top (D56), 20 at a time
-seeds(limit) -> Vec<Seen>                // the latest watched, for the picks
+history(page: u32) -> Page<Seen>         // half-watched on top (D56), 20 at a time, from page 0
+seeds(limit: u32) -> Vec<Seen>           // the latest watched, for the picks
 kept_parts(&VideoId) -> Vec<(u32, u32)>
 settings() -> Settings                   change(Setting)
 
-import(files: &Path, now) -> Result<Imported { channels, watched, left_out }, Trouble>
+import(files: &Path, now) -> Imported { channels, watched, left_out }
 ```
 
 - What is saved survives a killed app and a full disk. A damaged file is replaced by the last good copy, and `open` says so.
+- A second start gets `Trouble::LibraryInUse`. The app has one `Library`, also for the night's work.
 - An `Undo` works once, and any time before the app closes. The screen shows it for a few seconds.
 - It never stores what he ignored. No table holds picks that were shown.
+- A channel is followed, or refused, or neither. Doing one ends the other, and the `Undo` brings both back.
+- A `Seen` from an export may have no channel, no length and no time.
+- An export gives a channel at most one place in `seeds`, however many of its videos it holds.
+- `played_to` writes to the disk. Call it about every ten seconds and when he stops, not with every `Playing`.
 
 ## youtube
 

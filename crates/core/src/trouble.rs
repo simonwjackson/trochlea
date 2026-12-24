@@ -36,6 +36,15 @@ pub enum Trouble {
     /// The file of what he did could not be read. The last good copy was used.
     #[error("the library was damaged, and a copy from {copy} was used")]
     LibraryRestored { copy: Timestamp },
+    /// The app runs already, and only one of them may write.
+    #[error("the library is in use")]
+    LibraryInUse,
+    /// A newer version of the app wrote the file. It was not touched.
+    #[error("the library belongs to a newer version of the app")]
+    LibraryNewer,
+    /// Neither channels nor a history of YouTube were found in what he chose.
+    #[error("not an export of YouTube")]
+    NoExport,
     #[error("the disk refused: {why}")]
     Disk { why: String },
 }
