@@ -42,6 +42,7 @@ Each rule settles a group of cases that no decision names.
 - **D49. Picks that cannot play without an account** stay in the set, marked "opens in the browser".
 - **D50, D64. What a pick shows.** Every video shows its picture and a short title. The one in focus also shows its channel, length and reason, with play and "Not for me". A title is shortened by rule: at the first " | ", " - " or " (", and then to the space it has.
 - **D52. The New page** lists the new videos of the last 14 days, newest first, 20 at a time.
+- **D69. Lists show pictures.** New, Search and channel pages show every video with its picture. Quiet mode, a switch that is off at first, shows them as words instead, with one picture in the light. History is always words.
 - **D54. Diving deeper.** From a video you can open its channel, or press "More like this" for 12 related videos, and then that page ends. Those 12 do not have the button, so one dive cannot turn into ten.
 
 ## Watching
@@ -59,7 +60,7 @@ Each rule settles a group of cases that no decision names.
 - **D10. Streaming only.** Nothing is saved on the device. Downloads are "not now".
 - **D18. No notifications,** never.
 - **D20. No account.** The app imports your channels and history from a YouTube export and never signs in. Using an account with an unofficial app can get that account banned.
-- **D21. Settings for taste.** There are five: endless mode (on), comments (off), SponsorBlock (on), DeArrow (off), and how long Watch Later keeps a video (until removed).
+- **D21. Settings for taste.** There are six: endless mode (on), quiet mode (off), comments (off), SponsorBlock (on), DeArrow (off), and how long Watch Later keeps a video (until removed).
 - **D22. Refused completely.** Ads, Shorts and games, with no setting to bring them back.
 - **D23. Comments** are opt-in, read-only, and closed until you open them.
 - **D31. What the app stores.** What you did: followed, watched, saved, refused, swiped away, and where you stopped. Never what you ignored. It stays until you delete it, and then the app keeps no trace of it.
