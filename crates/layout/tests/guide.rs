@@ -8,7 +8,7 @@ mod guide;
 
 use guide::{Difference, differences, shapes, window};
 use serde_json::Value;
-use trochlea_layout::{Day, List, Shown, Side, Stand, Window};
+use trochlea_layout::{Day, List, Opening, Shown, Side, Stand, Window};
 
 fn known() -> Value {
     serde_json::from_str(include_str!("guide/day.json")).unwrap()
@@ -199,4 +199,74 @@ fn the_next_load_moves_nothing_and_costs_only_its_own_sheets() {
         let quick = list.quick(&Window::new(width + 7.0, height), true);
         assert_eq!(quick.shown(), both.shown());
     }
+}
+
+/// `guide/taps.json`: how the guide rolls a page or a list when a video is tapped.
+#[test]
+fn a_tap_rolls_the_page_as_the_guide_does() {
+    let known = known();
+    let taps: Value = serde_json::from_str(include_str!("guide/taps.json")).unwrap();
+    let mut wrong = Vec::new();
+    let mut check = |what: &str, tap: &Value, opening: Opening| {
+        let to = &tap["to"];
+        let near = |ours: f64, guides: &Value| (ours - guides.as_f64().unwrap()).abs() < 0.03;
+        let side = if opening.side == Side::Above {
+            "above"
+        } else {
+            "below"
+        };
+        if to["side"] != side
+            || !near(opening.scroll, &to["scroll"])
+            || !near(opening.beyond, &to["beyond"])
+        {
+            wrong.push(format!("{what}: {opening:?} for {tap}"));
+        }
+    };
+    let asked = |tap: &Value| {
+        let side = if tap["side"] == "above" {
+            Side::Above
+        } else {
+            Side::Below
+        };
+        let number = |key: &str| tap[key].as_u64().unwrap() as usize;
+        (
+            number("i"),
+            side,
+            number("j"),
+            tap["scroll"].as_f64().unwrap(),
+        )
+    };
+    let day = day(&known);
+    for guides in taps["pages"].as_array().unwrap() {
+        let (page, height) = (
+            day.page(&window(&guides["view"])).unwrap(),
+            guides["height"].as_f64().unwrap(),
+        );
+        for tap in guides["taps"].as_array().unwrap() {
+            let (i, side, j, scroll) = asked(tap);
+            let opening = page
+                .opens(page.lit(i, side).unwrap(), j, scroll, height)
+                .unwrap();
+            check(&guides["size"].to_string(), tap, opening);
+        }
+    }
+    for guides in taps["lists"].as_array().unwrap() {
+        let mut list = List::default();
+        list.add(guide::lists::videos(&guides["given"], &known["pictures"]));
+        let mut shelf = list.shelf(&window(&guides["view"]), true, None);
+        let height = guides["height"].as_f64().unwrap();
+        for tap in guides["taps"].as_array().unwrap() {
+            let (i, side, j, scroll) = asked(tap);
+            let before = list.light(&mut shelf, i, side).unwrap();
+            let (lit, opening) = list.opens(&mut shelf, &before, j, scroll, height).unwrap();
+            assert_eq!(lit.stand.side, opening.side);
+            check(&format!("list {}", guides["size"]), tap, opening);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong, such as {}",
+        wrong.len(),
+        wrong[0]
+    );
 }
