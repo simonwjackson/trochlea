@@ -20,8 +20,8 @@ const WIDE = 16 / 9, FLAT = 2.45, TALL = 1.3 // a picture that is flatter or tal
 
 // ---- what a page costs. Pictures that cut nothing cost 0 to 3 each
 const RANK = 400, SPREAD = 40         // a broken tier; a tier that is not close
-const LONGER = 45, AT_ONCE = 60       // what it costs to put the end farther away; what it is worth to see all twelve at once
-const OFF_CENTRE = 160                // on a wide window the cut runs near the middle, so that both sides hold pictures and Play is near every one of them
+const LONGER = 45, AT_ONCE = 220       // what it costs to put the end farther away; what it is worth to see all twelve at once
+const OFF_CENTRE = 340                // on a wide window the cut runs near the middle, so that both sides hold pictures and Play is near every one of them
 const THREE = 5                       // a row of three on a narrow window: two are larger, and their titles are whole
 
 export const video = (v, picture) => ({ ...v, short: shorten(v.title) + (v.state === 'browser' ? '\u00a0↗' : ''), look: look(picture) })
@@ -67,25 +67,29 @@ export const lineAt = (D, dir, y) => D.c + dir * D.swing + CUT * (y - D.H / 2)
 function rowPanels(D, r, dir, y, h, lit, litY, litH) {
   const { from, n, k } = D.rows[r], { gut, cut } = D.T, line = (yy, hh) => lineAt(D, dir, yy + hh / 2), out = []
   for (const side of [0, 1]) { const m = side ? n - k : k, first = side ? from + k : from, end = side ? D.W : 0, inner = line(y, h) + (side ? cut / 2 : -cut / 2), space = Math.abs(inner - end) - (m - 1) * gut, shares = [...D.shares[r][side]]
-    const at = lit - first; if (at >= 0 && at < m && m > 1) { const least = Math.min(D.minW * .84, space / m), want = Math.min(space - (m - 1) * least, Math.max(space * shares[at], litH * WIDE)), rest = 1 - shares[at]; shares.forEach((v, j) => shares[j] = j === at ? want / space : v / rest * (1 - want / space)) }
+    const at = lit - first; if (at >= 0 && at < m && m > 1) widen(D, shares, at, space, Math.abs(lineAt(D, -dir, y + h / 2) + (side ? cut / 2 : -cut / 2) - end) - (m - 1) * gut, litH * WIDE)
     let x = side ? null : 0; const widths = shares.map(v => v * space)
     if (side) x = D.W - sum(widths) - (m - 1) * gut
     widths.forEach((w, j) => { const i = first + j, on = i === lit, yy = on ? litY : y, hh = on ? litH : h, edge = side ? j === 0 : j === m - 1; let a = x, b = x + w
       if (edge) { const l = line(yy, hh) + (side ? cut / 2 : -cut / 2); if (side) a = l; else b = l } // each panel meets the cut at its own height
       out.push({ i, row: r, side, x: a, y: yy, w: b - a, h: hh, sl: side && edge ? 1 : 0, sr: !side && edge ? 1 : 0 }); x += w + gut }) }
   return out }
+// The lit picture takes room from the others on its side, down to the least that still means something. None of the others is ever wider
+// than it was while the light stood across the cut, so no edge of the lit picture moves inwards, and it never leaves the finger.
+function widen(D, shares, at, space, narrow, aim) { const least = Math.min(D.minW * .84, space / shares.length), rest = 1 - shares[at], want = Math.min(space - (shares.length - 1) * least, Math.max(space * shares[at], aim)); let taken = 0
+  shares.forEach((v, j) => { if (j === at) return; const w = Math.min(v / rest * (space - want), v * narrow); shares[j] = w / space; taken += w }); shares[at] = 1 - taken / space }
 const waiting = (D, dir, lit) => { const y = tops(D, lit); return D.rows.flatMap((_, r) => rowPanels(D, r, dir, y[r], D.heights[r], -1)) }
 
 // ---- 3. the price of a page
 function cost(D) { const { T, videos } = D, last = D.rows.length - 1, a = waiting(D, 1, 0), b = waiting(D, -1, last); let c = 0
-  D.titleRoom = a.map((p, i) => Math.min(captionRoom(D, p, 1), captionRoom(D, b[i], -1)))
+  const all = [[a, 1], [b, -1], [waiting(D, 1, last), 1], [waiting(D, -1, 0), -1]]; D.titleRoom = a.map((_, i) => Math.min(...all.map(([list, dir]) => captionRoom(D, list[i], dir)))) // so that a title breaks in the same way wherever the light is
   for (const [k, list] of [a, b].entries()) { const area = list.map(p => p.w * p.h)
     list.forEach((p, i) => { if (p.w < 40 || p.h < 40) { c += 1e6; return } c += .5 * cropPrice(videos[i].look, p.w, p.h, p.sl, p.sr) + .5 * shape(D, i, p.w, p.h) })
     for (const t of [1, 2]) { const own = area.filter((_, i) => tier(i) === t); if (own.length > 1) c += SPREAD * Math.max(0, Math.log(Math.max(...own) / Math.min(...own) / CLOSE)) } }
-  for (const list of [a, b, waiting(D, 1, last), waiting(D, -1, 0)]) { const area = list.map(p => p.w * p.h); for (const t of [0, 1]) { const low = Math.min(...area.filter((_, i) => tier(i) === t)), high = Math.max(0, ...area.filter((_, i) => tier(i) > t)); if (high * 1.02 > low) c += RANK * (.05 + Math.log(high * 1.02 / low)) } }
-  D.rows.forEach((row, r) => { for (let i = row.from; i < row.from + row.n; i++) c += titlePrice(videos[i].needs[T.title.size], D.titleRoom[i], D.caps[r]); if (r && D.heights[r] > D.heights[r - 1] * 1.02) c += 30 * Math.log(D.heights[r] / D.heights[r - 1]) })
-  D.total = c + balance(D) + (D.W > 900 ? OFF_CENTRE * Math.max(0, Math.abs(D.c / D.W - .5) - .07) : 0) + (D.long ? LONGER * Math.log(Math.max(1, D.H / D.window)) : 0); return D.total }
-function shape(D, i, w, h) { const off = Math.log(w * h / D.want[i]), r = w / h; return 3 * Math.abs(off) + 1.6 * Math.abs(Math.log(r / WIDE)) ** 1.5 + 40 * Math.max(0, Math.log(r / FLAT)) + 34 * Math.max(0, Math.log(TALL / r)) + 30 * Math.max(0, Math.log(D.minW / w)) }
+  for (const [list] of all) { const area = list.map(p => p.w * p.h); for (const t of [0, 1]) { const low = Math.min(...area.filter((_, i) => tier(i) === t)), high = Math.max(0, ...area.filter((_, i) => tier(i) > t)); if (high * 1.05 > low) c += RANK * (.05 + Math.log(high * 1.05 / low)) } }
+  D.rows.forEach((row, r) => { for (let i = row.from; i < row.from + row.n; i++) c += 1.7 * titlePrice(videos[i].needs[T.title.size], D.titleRoom[i], D.caps[r]); if (r && D.heights[r] > D.heights[r - 1] * 1.02) c += 30 * Math.log(D.heights[r] / D.heights[r - 1]) })
+  D.total = c + balance(D) + (D.W > 900 ? OFF_CENTRE * Math.max(0, Math.abs(D.c / D.W - .5) - .07) : 0) + (D.long ? 120 * Math.max(0, Math.log((D.heights[0] + extra(T) + 60) / (.76 * D.window))) : 0) + (D.long ? LONGER * Math.log(Math.max(1, D.H / D.window)) : 0); return D.total }
+function shape(D, i, w, h) { const off = Math.log(w * h / D.want[i]), r = w / h; return 3 * Math.abs(off) + 1.6 * Math.abs(Math.log(r / WIDE)) ** 1.5 + 150 * Math.max(0, Math.log(r / FLAT)) + 34 * Math.max(0, Math.log(TALL / r)) + 30 * Math.max(0, Math.log(D.minW / w)) + 60 * Math.max(0, Math.log((72 + 40 * D.T.step) / h)) }
 
 // A title stands under its picture, keeps clear of the cut on its way down, and ends before the next picture begins
 export function captionBox(D, p, dir) { const { T } = D, need = room(T.title.size) + 1, low = p.y + p.h + slot(T.title, 2).above + slot(T.title, 2).letters, l = y => lineAt(D, dir, y)
@@ -111,7 +115,7 @@ export function stand(D, lit, side = 'below') { const { T, videos } = D, r = D.r
   const reach = D.heights[r] + c[r] + T.grow - (under ? 0 : T.gut + 2), litY = under ? Y[r] : Y[r] + T.open // the lit picture takes the place of its own title too
   const panels = D.rows.flatMap((_, q) => q === r ? rowPanels(D, r, dir, under ? Y[r] : Y[r] + g, D.heights[r], lit, litY, reach) : rowPanels(D, q, dir, Y[q], D.heights[q], -1)).sort((a, b) => a.i - b.i)
   for (const p of panels) { const on = p.i === lit, near = { ...D.base[p.i], hold: on ? .12 : .4 }; p.crop = crop(videos[p.i].look, p.w, p.h, p.sl, p.sr, near, on); p.on = on
-    const box = captionBox(D, p, dir), t = D.titles[p.i], wide = box.end - box.x; p.title = { x: box.x, y: p.y + p.h, ...(wide >= D.titleRoom[p.i] - 1 ? t : set(videos[p.i].short, T.title.size, wide, 2)) } }
+    const box = captionBox(D, p, dir), t = D.titles[p.i], wide = box.end - box.x; p.title = { x: box.x, y: p.y + p.h, ...(wide >= D.titleRoom[p.i] - 1 ? t : set(videos[p.i].short, T.title.size, wide, D.caps[p.row])) } }
   const S = { lit, side, dir, row: r, panels, zone: { y: under ? litY + reach : Y[r], h: T.open }, line: { top: lineAt(D, dir, 0), end: lineAt(D, dir, D.H) } }
   S.words = words(videos[lit], D, S); return S }
 

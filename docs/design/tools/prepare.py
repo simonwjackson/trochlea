@@ -31,7 +31,7 @@ COLOUR, MOON = .74, np.array([1.42, 1.0, .74], np.float32)
 FLOOR, ROOF = 15., 21.                 # the mean lightness (L*, 0 to 100) of every waiting picture lies between these two
 WHITE = .68                            # how much of its light a large white area loses on top of that
 BRIGHT = 78.                           # raising a dark picture never makes its brightest parts lighter than this
-GONE, SEEN = 7.5, 36.                  # a watched picture: its mean lightness is never above GONE, and its brightest parts come up to SEEN, so that it is still recognised
+GONE, SEEN = 5.5, 36.                  # a watched picture: its mean lightness is never above GONE, and its brightest parts come up to SEEN, so that it is still recognised
 
 # ---- room for the words that a picture brings
 SMALL = .025                           # letters under this part of the height are texture, not words

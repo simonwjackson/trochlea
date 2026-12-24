@@ -11,15 +11,16 @@ const EYE = .42          // the eyes stand a little above the middle
 // part of the panel that shows the continued margin of a picture instead of the picture, for each tenth of its width or height.
 // Wishes about size and place cost 0 to 3
 // lost: how much of what matters in the picture is left out; lostBlind: the same without a face. through: an edge that cuts through
-// something that stands out, for each side of the panel.
+// something that stands out, for each side of the panel. above: what is cut off at the top of a picture without a face, because heads that
+// the program does not know as faces are up there.
 // face: for each twelfth of its outline that is outside; half: the same for a second face; away: a second face that is left out
-export const PRICE = { face: 13, near: 5, half: 8, away: 50, words: 44, room: 40, tight: 12, margin: 5, lost: 4, lostBlind: 9, through: 7 }
+export const PRICE = { face: 13, near: 5, half: 8, away: 50, words: 44, room: 40, tight: 12, margin: 5, lost: 4, lostBlind: 9, through: 26, above: 14 }
 
 export function look(p) { // from pictures.json
   const tallest = Math.max(0, ...p.faces.map(f => f.box[3])), people = p.faces.filter(f => f.box[3] >= .6 * tallest && f.box[3] >= .05).slice(0, 4), ratio = p.size[0] / p.size[1] // an audience does not count
   const f = people.map(({ box: [x, y, w, h] }) => ({ x, y, r: x + w, b: y + h })), mean = v => v.reduce((a, b) => a + b, 0) / v.length
   const mass = p.words.reduce((a, [l, t, r, b]) => a + (r - l) * (b - t), 0) || 1
-  const sums = table2(p.matters ?? new Array(COLS * ROWS).fill(1)); return { sums, all: sums.at(-1), mass, own: p.own ?? [0, 0, 1, 1], ratio, faces: f, tall: Math.max(0, ...f.map(f => f.b - f.y)), words: p.words, tables: new Map(),
+  const grid = p.matters ?? new Array(COLS * ROWS).fill(1), sums = table2(grid), hard = table2(grid.map(v => v * v / 99)); return { sums, hard, all: sums.at(-1), mass, own: p.own ?? [0, 0, 1, 1], ratio, faces: f, tall: Math.max(0, ...f.map(f => f.b - f.y)), words: p.words, tables: new Map(),
     x: f.length ? (Math.min(...f.map(f => f.x)) + Math.max(...f.map(f => f.r))) / 2 : p.detail[0], y: f.length ? mean(people.map(f => f.eye)) : p.detail[1] } }
 
 // Sums over the grid of what matters, so that any part of it can be asked in one step
@@ -40,8 +41,9 @@ export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10
   const weigh = (W, left, top) => { const H = W / R, seen = wide / (W * H)
     let cost = dear * (1 - seen) + 10 * Math.max(0, .5 - seen) + 1.5 * Math.abs((left + q.x * W) / a - .5) + Math.abs(top + q.y * H - eye) + 3 * Math.max(0, .34 - (first ? q.tall * H : .34))
     const o = q.own, beyond = Math.max(0, left + o[0] * W - x0) / wide + Math.max(0, x0 + wide - left - o[2] * W) / wide + Math.max(0, top + o[1] * H) + Math.max(0, 1 - top - o[3] * H); cost += margin * 10 * beyond
-    const u0 = (x0 - left) / W, u1 = (x0 + wide - left) / W, v0 = -top / H, v1 = (1 - top) / H, s = q.sums, dense = (a, b, c, e) => part(s, a, b, c, e) / Math.max(1e-6, (c - a) * (e - b) * COLS * ROWS * 99)
+    const u0 = (x0 - left) / W, u1 = (x0 + wide - left) / W, v0 = -top / H, v1 = (1 - top) / H, s = q.sums, dense = (a, b, c, e) => part(q.hard, a, b, c, e) / Math.max(1e-6, (c - a) * (e - b) * COLS * ROWS * 99)
     cost += dearer * (first ? PRICE.lost : PRICE.lostBlind) * (1 - part(s, u0, v0, u1, v1) / q.all)
+    if (!first) cost += PRICE.above * Math.max(0, v0)
     if (cost >= limit) return
     if (u0 > .012) cost += PRICE.through * dense(u0 - EDGE, v0, u0 + EDGE, v1); if (u1 < .988) cost += PRICE.through * dense(u1 - EDGE, v0, u1 + EDGE, v1)
     if (v0 > .012) cost += PRICE.through * dense(u0, v0 - EDGE, u1, v0 + EDGE); if (v1 < .988) cost += PRICE.through * dense(u0, v1 - EDGE, u1, v1 + EDGE)
@@ -49,7 +51,7 @@ export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10
     if (cost >= limit) return
     for (let k = 0; k < q.faces.length; k++) { const f = q.faces[k], l = left + f.x * W, w = (f.r - f.x) * W, t = top + f.y * H, h = (f.b - f.y) * H; let out = 0, gap = 9
       for (const [u, v] of RING) { const x = l + u * w, y = t + v * h, g = Math.min(y, 1 - y, x - L(y), E(y) - x); if (g < -.006) out++; if (g < gap) gap = g }
-      if (out) cost += out === 12 && k ? PRICE.away * dearer : (k ? PRICE.half : PRICE.face) * out ** .8
+      if (out) cost += out === 12 && k ? PRICE.away * dearer ** 2 : (k ? PRICE.half : PRICE.face) * out ** .8
       else { const own = f.y < .02 || f.b > .98 || f.x < .02 || f.r > .98; if (gap < .03 && !own) cost += k ? 2 : PRICE.near; cost += 2.5 * Math.max(0, .2 * h - t) } // hair
       if (cost >= limit) return }
     for (let k = 0; k < n; k++) { const b = q.words[k], l = left + b[0] * W, t = top + b[1] * H, r = left + b[2] * W, u = top + b[3] * H, t1 = Math.max(0, t), u1 = Math.min(1, u), o = PLATE * (u - t); inside[k] = 9; cut[k] = 0
@@ -61,7 +63,7 @@ export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10
     for (let j = 0; j < needs.length; j++) { const need = needs[j]; let c = cost
       for (let k = 0; k < n && c < best[j].cost; k++) { if (inside[k] >= need) continue
         const tiny = (q.words[k][3] - q.words[k][1]) * H < need * .57 // letters under 6 px are texture
-        c += (cut[k] || PRICE.room * (.25 + .75 * (need - inside[k]) / need)) * (tiny ? .12 : 1) }
+        c += dearer * (cut[k] || PRICE.room * (.25 + .75 * (need - inside[k]) / need)) * (tiny ? .12 : 1) }
       if (c < best[j].cost) best[j] = { cost: c, W, left, top }
       if (best[j].cost > worst) worst = best[j].cost }
     limit = worst }
@@ -87,7 +89,7 @@ export function price(q, w, h, sl, sr) { // read between two shapes; where the p
 
 // The crop of one real panel, in px: W is the width of the whole picture, left and top its corner from the corner of the panel.
 export function crop(q, w, h, sl, sr, near = null, light = false) { // light: the panel is lit, and a margin would show
-  const a = w / h, needs = [NEED / h], n = near && { W: near.W / h, left: near.left / h, top: near.top / h, hold: near.hold ?? 1 }, margin = light ? 9 * PRICE.margin : PRICE.margin, dearer = light ? 3 : 1 // the light never shows less of a picture than the dark did
+  const a = w / h, needs = [NEED / h], n = near && { W: near.W / h, left: near.left / h, top: near.top / h, hold: near.hold ?? 1 }, margin = light ? 9 * PRICE.margin : PRICE.margin, dearer = light ? 2 : 1 // the light never shows less of a picture than the dark did
   let c = search(q, a, sl, sr, needs, { zooms: 24, across: 24, down: 14, near: n, margin, dearer })[0]
   for (const s of [1, .3, .09]) { const next = search(q, a, sl, sr, needs, { near: n, margin, dearer, around: { W: c.W, left: c.left, top: c.top, dz: .05 * s, dx: .08 * s, dy: .08 * s } })[0]; if (next.cost <= c.cost) c = next }
   return { W: c.W * h, left: c.left * h, top: c.top * h, cost: c.cost, ...faults(q, w, h, sl, sr, c.W * h, c.left * h, c.top * h) } }

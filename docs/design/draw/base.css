@@ -28,8 +28,9 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .bead { position: absolute; left: 0; width: 100%; top: 0; background: linear-gradient(#0000 34%, var(--bone) 47%, var(--bone) 53%, #0000 66%); transition: transform var(--row) }
 .dawn { position: absolute; left: 0; width: 100%; background: linear-gradient(#0000, #f4f0e7d9 78%) }
 .tip { position: absolute; left: 0; top: 0; width: 180px; height: 180px; background: radial-gradient(closest-side, #f4e2c44d, #f4e2c41a 45%, #f4e2c400); transition: transform var(--row) }
-.foot { position: absolute; background: var(--night) } .tool { color: var(--third) } .tool.here { color: var(--bone) }
-.words { position: absolute; left: 0; top: 0; width: 100%; opacity: 0; pointer-events: none; transition: opacity 160ms linear }
+.foot { position: absolute; background: var(--night) } .mini { position: absolute; background: #57524a }
+.tool { color: var(--third) } .tool.here { color: var(--bone) }
+.words { position: absolute; left: 0; top: 0; width: 100%; opacity: 0; pointer-events: none; transition: opacity 80ms linear }
 .words.on { opacity: 1; pointer-events: auto; transition: transform var(--row), opacity 120ms linear }
 .plate { position: absolute; color: #000; cursor: pointer } .plate::before { content: ""; position: absolute; inset: 0; background: var(--bone); clip-path: var(--shape) }
 .plate > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center }

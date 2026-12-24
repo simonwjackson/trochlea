@@ -1,6 +1,6 @@
 // Make the pages that are looked at. node build.mjs MATERIAL OUT [only]
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync } from 'node:fs'
-import { page, stand, video } from '../layout/page.mjs'
+import { page, sideOf, stand, video } from '../layout/page.mjs'
 import { moments, watch } from '../layout/watch.mjs'
 import { list } from '../layout/list.mjs'
 import { look } from '../layout/crop.mjs'
@@ -25,7 +25,7 @@ const slim = S => ({ lit: S.lit, side: S.side, dir: S.dir, row: S.row, zone: S.z
 const compact = v => JSON.parse(JSON.stringify(v, (_, x) => round(x)))
 for (const size of chosen.firstSizes ?? Object.keys(SIZES)) for (const [state, o] of Object.entries(chosen.first)) { const name = `first-${state}-${size}`, view = { ...SIZES[size], ...o.view }; if (!name.match(only)) continue
   const day = DAYS[o.day ?? chosen.day].map((v, i) => video({ ...v, state: o.states?.[i + 1] }, P[v.id])), D = page(day, view), stands = day.map((_, i) => compact({ below: slim(stand(D, i, 'below')), above: slim(stand(D, i, 'above')) }))
-  save(name, html(`First page, ${state}, ${size}`, view, ['parts.js', 'intent.js', 'page.js'], `window.first = firstPage(view, ${J(compact({ type: D.T, w: D.W, h: D.H, window: D.window, long: D.long }))}, ${J(day.map(v => ({ id: v.id, size: P[v.id].size, state: v.state })))}, ${J(stands)}, ${J({ start: (o.light ?? 1) - 1, side: o.side, scrolled: o.scrolled })})`)); console.log(name) }
+  save(name, html(`First page, ${state}, ${size}`, view, ['parts.js', 'intent.js', 'page.js'], `window.first = firstPage(view, ${J(compact({ type: D.T, w: D.W, h: D.H, window: D.window, long: D.long }))}, ${J(day.map(v => ({ id: v.id, size: P[v.id].size, state: v.state })))}, ${J(stands)}, ${J({ start: (o.light ?? 1) - 1, side: o.light ? sideOf(D, o.light - 1, 0) : 'below', scrolled: o.scrolled })})`)); console.log(name) }
 const V = chosen.watch, known = read('strip.json'), video_ = { ...V, now: V.now }
 for (const [size, view] of Object.entries(SIZES)) for (const [state, o] of Object.entries(V.states)) { const name = `watch-${state}-${size}`; if (!name.match(only)) continue; if (o.sizes && !o.sizes.includes(size)) continue
   const v = { ...video_, ...o }, S = watch(view, v); S.cells = moments(S, known, V.step, v.now, V.offset ?? 0, V.nowMoment)

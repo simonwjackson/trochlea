@@ -25,7 +25,8 @@ function firstPage(view, P, day, stands, { start = 0, side: side0 = 'below', clo
   function place(before, now) { const lit = S.panels[S.lit], to = [lit.x + lit.w / 2, lit.y + lit.h / 2], old = before && S.panels[before.lit], from = old && [old.x + old.w / 2, old.y + old.h / 2]
     S.panels.forEach((p, i) => { const q = panels[i], on = i === S.lit, near = Math.hypot(Math.max(lit.x - p.x - p.w, 0, p.x - lit.x - lit.w), Math.max(lit.y - p.y - p.h, 0, p.y - lit.y - lit.h)) < .5 * T.reach
       put(q.el, { clipPath: poly(shape(p)), zIndex: on ? 2 : 1 }); for (const m of q.imgs) m.style.transform = image(p, i); q.el.classList.toggle('on', on)
-      if (q.sweep) { if (on && !now) { q.sweep.style.transition = 'none'; q.sweep.style.clipPath = poly(wipe(p, from)); q.sweep.offsetHeight; q.sweep.style.transition = '' } q.sweep.style.clipPath = poly(on ? shape(p) : wipe(p, to)) }
+      if (q.sweep) { const was = i === before?.lit, set = (p4, move) => { q.sweep.style.transition = move ? '' : 'none'; q.sweep.style.clipPath = poly(p4) } // only two pictures take part: the one that the light leaves, and the one that it reaches
+        if (on) { if (!now) { set(wipe(p, from), false); q.sweep.offsetHeight } set(shape(p), !now) } else set(wipe(p, to), was && !now) }
       q.shade.style.opacity = q.gone ? 0 : on ? 0 : 1 - (1 - T.shade) * (near ? 1 : 1 - SINK)
       put(q.film, { background: `url(ROOT/glow/${day[S.lit].id}.jpg) 0 0/100% 100%`, left: lit.x - .6 * T.reach, top: lit.y - .6 * T.reach, width: lit.w + 1.2 * T.reach, height: lit.h + 1.2 * T.reach, webkitMaskImage: falloff(lit.w, lit.h, .6 * T.reach), webkitMaskSize: '100% 100%', opacity: near && !on && !panels[S.lit].gone ? FILM : 0 })
       const t = p.title, label = t.lines.map(esc).join('<br>').replace(/\u00a0↗/, `<span class="away">${icon('away', T.title.size * .92, 1.5)}</span>`); if (q.name.innerHTML !== label) q.name.innerHTML = label
@@ -48,7 +49,7 @@ function firstPage(view, P, day, stands, { start = 0, side: side0 = 'below', clo
   root.addEventListener('click', e => { const n = panels.findIndex(q => q.el.contains(e.target) || q.name === e.target); if (n >= 0) look(n) }) // a second click or tap plays; this drawing does not
   addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); if (d[0]) return look(Math.max(0, Math.min(day.length - 1, S.lit + d[0]))); const p = S.panels[S.lit], near = S.panels.map((q, i) => [q.row === p.row + d[1] ? Math.abs(q.x + q.w / 2 - p.x - p.w / 2) : 1e9, i]).sort((a, b) => a[0] - b[0])[0]; if (near[0] < 1e9) look(near[1]) })
 
-  tools(view, T, W, P); if (T.clock) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
+  const strip = tools(view, T, W, P); if (P.long) finite(strip, scroll, P); if (T.clock) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
   look(start); if (scrolled) scroll.scrollTop = scrolled; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('still')))
   return { look, scroll, stands, get S() { return S }, aim } }
 
@@ -63,6 +64,10 @@ function falloff(w, h, e) { const key = [w, h, e].map(Math.round).join(); if (!m
 function drawCut(to, P) { const T = P.type, tip = P.h + T.foot * .62, [a, b] = [.9 + .3 * T.step, 3.4 + 1.2 * T.step], at = (S, y) => S.line.top + (S.line.end - S.line.top) * y / P.h
   const bar = add(to, '<div class="cut"></div>'), bead = add(bar, '<div class="bead"></div>', { height: 2 * P.h }); add(bar, '<div class="dawn"></div>', { top: P.h - 150, height: 150 + T.foot }); const end = add(to, '<div class="tip"></div>')
   return { move(S) { const p = S.panels[S.lit]; bar.style.clipPath = poly([[at(S, 0) - a, 0], [at(S, 0) + a, 0], [at(S, tip) + b, tip], [at(S, tip) - b, tip]]); bead.style.transform = `translateY(${(Math.min(p.y, S.zone.y) + Math.max(p.y + p.h, S.zone.y + S.zone.h)) / 2 - P.h}px)`; end.style.transform = `translate(${at(S, tip) - 90}px,${tip - 105}px)` } } }
+
+// A page that is longer than the window says at once that it has an end: the whole cut in small, at the foot on the left, with light on the part that is in the window
+function finite(strip, scroll, P) { const T = P.type, h = 26, x = T.pad + 4, y = T.foot / 2 - h / 2, d = SLOPE * h, all = add(strip, '<div class="mini"></div>', { left: x, top: y, width: d + 5, height: h, clipPath: poly([[d - .2, 0], [d + 1.4, 0], [4.4, h], [0, h]]) }), here = add(all, '<div class="abs" style="left:0;width:100%;background:var(--bone)"></div>', { height: h * P.window / P.h })
+  const tell = () => here.style.top = h * scroll.scrollTop / P.h + 'px'; scroll.addEventListener('scroll', tell); tell() }
 
 // The four ways out. Always here: at the foot of the window, on the right, in the same order, on every page
 function tools(view, T, W, P, here) { const strip = add(view, '<div class="foot"></div>', { left: 0, width: T.w, top: T.h - T.bottom - T.foot, height: T.foot + T.bottom })
