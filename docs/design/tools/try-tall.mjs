@@ -8,17 +8,18 @@ import { readFileSync } from 'node:fs'
 import { page, tier, video } from '../layout/page.mjs'
 import { stand } from '../layout/stand.mjs'
 import { rolls } from '../layout/tall.mjs'
+import { arrange, place } from '../layout/words.mjs'
 import { faults } from '../layout/crop.mjs'
 import { CAP, CUT, room } from '../layout/type.mjs'
 import { SIZES } from '../layout/sizes.mjs'
 const root = process.argv[2], read = f => JSON.parse(readFileSync(`${root}/${f}`)), P = read('pictures.json'), DAYS = read('days.json').map(d => d.map(v => video(v, P[v.id]))), loud = process.argv.includes('-v')
-const sizes = (process.argv[3] && !process.argv[3].startsWith('-') ? process.argv[3] : '486x1075,450x995,360x780,640x800,820x1180,486x1075@1.5,360x780@1.3,360x780@1.5,640x800@1.5,820x1180@1.5').split(','), broken = []
+const sizes = (process.argv[3] && !process.argv[3].startsWith('-') ? process.argv[3] : '486x1075,450x995,360x780,640x800,820x1180,486x1075@1.5,360x780@1.3,360x780@1.5,640x800@1.5,820x1180@1.5,1000x1500').split(','), broken = []
 for (const s of sizes) { const a = { lit: 0, face: 0, word: 0, across: 0, edge: 0, near: 0, place: 0, holes: [], over: [], larger: [], length: [], gives: [], still: 0, titles: 0, any: new Set(), one: 0, waitFace: 0, wait: 0, rank: new Set(), roll: 0, rolled: 0, ms: 0, tight: 0 }
-  for (let d = 0; d < 7; d++) { const t = performance.now(), [size, large] = s.split('@'), D = page(DAYS[d], { ...SIZES[size], ...(large && { large: +large }) }); a.ms += performance.now() - t; if (!D.alone) { console.log(s, 'is not tall'); break } const all = DAYS[d].map((_, i) => stand(D, i)), rest = all[0], notes = [], below = 1.5 * room(D.T.title.size)
+  for (let d = 0; d < 7; d++) { const t = performance.now(), [size, large] = s.split('@'), D = page(DAYS[d], { ...(SIZES[size] ?? { ...SIZES['820x1180'], w: +size.split('x')[0], h: +size.split('x')[1] }), ...(large && { large: +large }) }); a.ms += performance.now() - t; if (!D.alone) { console.log(s, 'is not tall'); break } const all = DAYS[d].map((_, i) => stand(D, i)), rest = all[0], notes = [], below = 1.5 * room(D.T.title.size)
     all.forEach((S, i) => { const p = S.panels[i], f = faults(DAYS[d][i].look, p.w, p.h, p.sl, p.sr, p.crop.W, p.crop.left, p.crop.top), w = S.words; a.lit++; if (f.faces) a.face++; if (f.words) a.word++; a.length.push(S.length / D.window)
       S.panels.forEach((q, j) => { if (!j || q.on) return; const e = faults(DAYS[d][j].look, q.w, q.h, q.sl, q.sr, q.crop.W, q.crop.left, q.crop.top); a.wait++; if (e.faces) a.waitFace++; if (q.title.step === 4) a.any.add(d * 12 + j); if (q.title.step > 1 && D.caps[q.row] < 2) a.one++; if (!i && q.title.step === 4) a.titles++ })
       S.panels.forEach(x => S.panels.forEach(y => { if (!x.on && !y.on && tier(x.i) < tier(y.i) && x.w * x.h < y.w * y.h * .995) a.rank.add(d + ',' + i) }))
-      if (!i) return
+      if (!i) { for (const state of [undefined, 'refused']) { const b = place(arrange({ ...DAYS[d][0], state }, D.T, D.W - 2 * D.T.pad), D.T, D.T.pad, 0, D.W - D.T.pad), end = Math.max(b.plate.x + b.plate.w, b.no ? b.no.x + b.no.w : 0); if (b.plate.x > D.W / 2 && Math.abs(end - D.W + D.T.pad) > 1) { a.edge++; notes.push(`past the edge or short of it 1${state ? ', refused' : ''}: ${(end - D.W + D.T.pad).toFixed(0)}`) } } return }
       const r = S.row, h = D.heights[r], wait = S.place, mates = S.panels.filter(q => q.row === r && !q.on), c = S.cut.parts[r - 1], cut = y => c.x0 + CUT * (y - c.top), low = Math.max(w.plate.y + w.plate.h, w.no ? w.no.y + 6 : 0), next = r + 1 < D.rows.length ? S.rows[r + 1] : S.length
       const b = D.words[i], from_ = S.rows[r] + (b.up ?? 0), starts = Math.min(w.title.y, w.plate.y), ends = Math.max(w.plate.y + w.plate.h, w.facts.y + b.facts.h, w.no ? w.no.y + CAP * w.no.size / 2 : 0)
       a.larger.push(p.w * p.h / (rest.panels[i].w * rest.panels[i].h))

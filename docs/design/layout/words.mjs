@@ -56,7 +56,7 @@ function cutShort(v, T, width, act) { const k = SIZES.at(-1), size = T.focus.siz
 
 // end: where the actions may end when they stand at the far end of the page, as on a phone under the first video
 export function place(b, T, x, y, end = null) {
-  const { act, title, facts: f, kind } = b, size = T.fact.size, h = act.plate.h, at = end !== null && kind !== 'stack', px = at ? end - (kind === 'row' ? act.plate.w + 24 + (act.no?.w ?? 0) : act.plate.w) : kind === 'stack' ? x : x + b.w - (kind === 'row' ? act.plate.w + (act.no ? 24 + act.no.w : 0) : b.column)
+  const { act, title, facts: f, kind } = b, size = T.fact.size, h = act.plate.h, at = end !== null && kind !== 'stack', px = at ? end - (kind === 'row' ? act.plate.w + (act.no ? 24 + act.no.w : 0) : act.plate.w) : kind === 'stack' ? x : x + b.w - (kind === 'row' ? act.plate.w + (act.no ? 24 + act.no.w : 0) : b.column)
   const text = kind === 'stack' ? f.y + f.h : b.h, py = Math.round(kind === 'stack' ? y + text + T.words.act : kind === 'row' ? y + b.h / 2 - h / 2 : y + (b.h - act.tall) / 2), lean = CUT * h // one side of Play is a piece of the cut: the side away from the words beside it
   const w = act.plate.w, poly = at ? [[px, py], [px + w, py], [px + w, py + h], [px + lean, py + h]] : [[px, py], [px + w - lean, py], [px + w, py + h], [px, py + h]]
   const plate = { ...act.plate, x: px, y: py, poly }, under = !(kind === 'row' || kind === 'stack' && b.fits), no = act.no && { ...act.no, x: under ? at ? end - act.no.w : px : px + w + (kind === 'row' ? 24 : 16), y: under ? py + h + 1.25 * room(size) + CAP * size / 2 : py + h / 2 }
