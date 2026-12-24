@@ -1,0 +1,119 @@
+# The contract between the parts
+
+One owner: the coordinator. A change starts with an example that fails, and lands before the code that needs it.
+
+The shared words are code: [`crates/core`](../crates/core). It has no network, no disk and no toolkit. Everything below uses its types.
+
+## Who owns what
+
+| Crate | Owner | Does | May use |
+|---|---|---|---|
+| `core` | coordinator | Shared words and the rules of a day | nothing of ours |
+| `library` | library | What he did: followed, watched, stopped at, refused, swiped away, saved. Import, undo, settings | core |
+| `youtube` | picks (player adds moments and captions) | Asks YouTube, reads the answers. One queue for all requests | core |
+| `picks` | picks | Chooses the twelve and the rest of the day | core, library, youtube |
+| `pictures` | picks | Finds faces and words, prepares the night copy and the lit copy | core |
+| `layout` | picks | Twelve videos and a window give one page. Pure | core |
+| `stream` | player | Finds a stream with yt-dlp, updates it, goes back when it fails | core |
+| `player` | player | Plays, jumps, skips, keeps the place. Reads a stream in pieces | core, stream, youtube, library |
+| `screens` | screens | Everything seen and touched, in Slint | core, layout, and the messages below |
+| `app` | joiner | Starts the parts, passes messages, does the night's work | everything |
+
+Nobody imports a crate that is not in the last column. A part that needs something new asks for a change here.
+
+## How the parts work together
+
+- **No async runtime.** Each part that waits has a thread of its own. Calls block, and `app` moves them off the screen's thread.
+- **Screens send a command and get events back.** They never call another part. They show what the last event said.
+- **Time and place come in from outside:** `now` as a `jiff::ZonedDateTime`, folders as paths, the network as a trait with one method. So every rule can be tested without a clock, a home folder or YouTube.
+- **Errors are `Trouble`.** Nobody writes a sentence for the user outside `screens`.
+- **Logs** go through `tracing`, without titles, names or ids above the level `debug`. Nothing is sent anywhere (R5).
+
+## library
+
+One SQLite file, `library.db`, in the data folder of the app. It has a version, and each new version brings its own step forward.
+
+```rust
+Library::open(folder: &Path, now: Timestamp) -> Result<(Library, Option<Trouble>), Trouble>
+
+// what he did
+follow(&Channel, now) -> Undo            unfollow(&ChannelId) -> Undo
+refuse_video(&Video) -> Undo             refuse_channel(&Channel) -> Undo
+swipe_away(&VideoId) -> Undo             undo(Undo) -> Result<(), Trouble>
+played_to(&Video, seconds: u32, now)     // 80 % makes it watched (D47)
+do_not_skip(&VideoId, from_ms, to_ms)    // R3, after "Go back"
+forget(&VideoId)                         // leaves no trace (D31)
+
+// what the parts ask
+followed() -> Vec<Followed { channel, since }>
+is_watched(&VideoId) -> bool             place(&VideoId) -> Option<u32>
+is_refused(&VideoId, &ChannelId) -> bool is_swiped(&VideoId) -> bool
+history(page: u32) -> Page<Seen>         // half-watched on top (D56), 20 at a time
+seeds(limit) -> Vec<Seen>                // the latest watched, for the picks
+kept_parts(&VideoId) -> Vec<(u32, u32)>
+settings() -> Settings                   change(Setting)
+
+import(files: &Path, now) -> Result<Imported { channels, watched, left_out }, Trouble>
+```
+
+- What is saved survives a killed app and a full disk. A damaged file is replaced by the last good copy, and `open` says so.
+- An `Undo` works once, and any time before the app closes. The screen shows it for a few seconds.
+- It never stores what he ignored. No table holds picks that were shown.
+
+## youtube
+
+[youtube.md](youtube.md) describes every request.
+
+```rust
+trait Net { fn send(&self, request: Request) -> Result<Answer, NetTrouble>; }
+
+YouTube::new(net, clock, visitor_file)
+search(words, date, length, next) -> Listed      channel(&ChannelId, next) -> ChannelPage
+new_videos(&ChannelId) -> Vec<Video>             related(&VideoId, next) -> Listed
+video(&VideoId) -> Known { video, playable, chapters, moments, captions, related }
+playlist(id, next) -> Listed                     meaning(link) -> Meaning
+parts_to_skip(&VideoId) -> Vec<Part>             // SponsorBlock, by hash prefix
+```
+
+- All requests go through one queue: one at a time, 2 seconds apart, captions 20 seconds apart. What he waits for goes before the night's work.
+- A refusal stops that kind of request for 15 minutes for everybody, and gives `Trouble::Refused`.
+- Thumbnails and moments come from picture servers and need no queue, at most four at a time.
+
+## picks
+
+```rust
+choose(day, now, &Library, &YouTube, progress) -> Result<DailySet, Trouble>
+```
+
+- D11, D12, D15, D16, D30, D43 and D49 are its rules. The same day, library and answers always give the same set.
+- It writes what it has after each step, so a killed night goes on where it stopped.
+- If YouTube refuses half-way, it finishes with what it has. Fewer than twelve is allowed, none is `Trouble`.
+
+## pictures and layout
+
+```rust
+prepare(picture: &Path, out: &Path) -> Known { size, faces, words, middle }
+page(videos: &[Shape], window: Window, light: usize) -> Page
+```
+
+`layout` is a port of `docs/design/layout`, which the design guide owns. It starts when the guide says that code is finished.
+
+## stream and player
+
+```rust
+find(&VideoId) -> Result<Stream { picture, sound, expires }, Trouble>
+update() -> Updated                               // checks, tries, keeps or goes back
+```
+
+- The player sends `Playing { at_ms }` once a second, `Skipped { from_ms, to_ms, kind }`, `Waiting`, `Ended`, and `Trouble`.
+- It takes `play`, `pause`, `jump`, `speed`, `quality`, `caption`, `go_back`, `sound_only` and `stop`.
+
+## The night's work
+
+Once after 04:00, only while charging (D48): new videos of followed channels, then the picks, then their pictures, then the page. No stream is looked up at night, because its address ends after 6 hours. The result replaces yesterday's in one step.
+
+## Tests
+
+- No test uses the network. Answers come from `tests/material`, pictures from `material`.
+- Every rule from the decisions has a test that names it, for example `d30_a_video_has_one_day_of_the_week`.
+- `nix flake check` runs everything.

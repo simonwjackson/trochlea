@@ -1,0 +1,42 @@
+//! What can go wrong, by name. A screen has one plain sentence for each (D25, R4).
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+/// Something outside the app that it can live without.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Helper {
+    SponsorBlock,
+    Ai,
+    DeArrow,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
+pub enum Trouble {
+    #[error("there is no network")]
+    Offline,
+    /// "Confirm you're not a bot", or too many requests. The app waits and never works around it.
+    #[error("YouTube refuses until {until}")]
+    Refused { until: Timestamp },
+    /// An answer had another shape than the reader knows.
+    #[error("YouTube changed: {what}")]
+    Changed { what: String },
+    /// The channel, video or playlist does not exist.
+    #[error("not found")]
+    NotFound,
+    #[error("this video only plays in the browser")]
+    OnlyInBrowser,
+    #[error("this video does not play: {why}")]
+    DoesNotPlay { why: String },
+    #[error("{0:?} does not answer")]
+    HelperMissing(Helper),
+    /// The file of what he did could not be read. The last good copy was used.
+    #[error("the library was damaged, and a copy from {copy} was used")]
+    LibraryRestored { copy: Timestamp },
+    #[error("the disk refused: {why}")]
+    Disk { why: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("not an id of YouTube: {0:?}")]
+pub struct BadId(pub String);
