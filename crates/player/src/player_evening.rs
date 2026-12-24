@@ -234,12 +234,15 @@ pub struct Seen {
     pub at_ms: u64,
     /// What its bars say.
     pub number: u32,
+    /// How many frames were replaced before the screen took this one: counted just before it, and just after.
+    pub missed: (u64, u64),
 }
 
-/// Whether the picture shows what its time says. After a jump into the middle of a frame its time is that of the jump.
+/// Whether the picture shows what its time says. After a jump into the middle of a frame its time is that of the jump,
+/// up to its last millisecond. WebM rounds, so a frame may begin one earlier.
 pub fn is_near(frame: Seen) -> bool {
-    let begins = u64::from(frame.number) * 1000 / 30;
-    (begins..begins + 34).contains(&(frame.at_ms + 1))
+    let begins = |number: u32| u64::from(number) * 1000 / 30;
+    (begins(frame.number).saturating_sub(1)..=begins(frame.number + 1)).contains(&frame.at_ms)
 }
 
 fn read_bars(frame: &Frame) -> u32 {
@@ -486,13 +489,6 @@ impl Evening {
         self.player.forget(&VideoId::new("nobodysfilm").unwrap());
     }
 
-    /// Sends an order and forgets everything until it was obeyed. What is seen after this comes after the order.
-    pub fn go(&self, command: Command) {
-        self.player.send(command);
-        self.orders_done();
-        self.forget();
-    }
-
     /// The screen takes no frame until it is `free` again. Comes back when one waits for it.
     pub fn screen_is_busy(&self) {
         self.busy.store(true, SeqCst);
@@ -508,6 +504,31 @@ impl Evening {
     /// How often the picture went away.
     pub fn went(&self) -> u32 {
         self.went.load(SeqCst)
+    }
+
+    /// The video went to this frame. Waits for the first one of the new place, and looks at everything that was seen:
+    /// after it nothing older came, and it was the right one. A busy screen may take a later one first. Then the right
+    /// one was there, and a newer one took its place. Between them some can be missing: a busy processor leaves late
+    /// frames out.
+    ///
+    /// The old place has to lie ten seconds away or more. Frames of it may stand before: the video played on until the
+    /// order arrived. That none comes after that, only a test can show that holds one back: `leaves_an_old_frame`.
+    pub fn begins_at(&self, number: u32) {
+        let is_new = |frame: &Seen| (number..number + 300).contains(&frame.number);
+        self.wait_until("a frame of the new place", || {
+            self.seen().iter().any(is_new)
+        });
+        let seen = self.seen();
+        let at = seen.iter().position(is_new).unwrap();
+        let first = seen[at];
+        let before = at.checked_sub(1).map_or(0, |before| seen[before].missed.0);
+        let missed = first.missed.1 - before;
+        assert!(
+            first.number == number || missed > 0,
+            "it should begin at frame {number}: {first:?}, and {missed} were missed"
+        );
+        let older = seen[at..].iter().find(|frame| frame.number < number);
+        assert_eq!(older, None, "after frame {}", first.number);
     }
 
     pub fn forget(&self) {
@@ -563,10 +584,12 @@ fn screen(seen: &Arc<Mutex<Vec<Seen>>>, went: &Arc<AtomicU32>, busy: &Arc<Atomic
             }
             // From the frame to the note without a gap, so that `forget` never misses one that is on its way.
             let mut seen = seen.lock().unwrap();
+            let before = taken.missed();
             match taken.take() {
                 Some(Next::Show(frame)) => seen.push(Seen {
                     at_ms: frame.at_ms,
                     number: read_bars(&frame),
+                    missed: (before, taken.missed()),
                 }),
                 Some(Next::Nothing) => {
                     went.fetch_add(1, SeqCst);
