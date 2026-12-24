@@ -4,6 +4,7 @@
 
 mod deeds;
 mod files;
+mod import;
 mod library;
 mod played;
 mod questions;
@@ -13,6 +14,7 @@ mod steps;
 mod store;
 
 pub use deeds::Undo;
+pub use import::{Imported, LeftOut};
 pub use library::Library;
 pub use questions::{Followed, How, PAGE, Page, Seen};
 pub use settings::{Setting, Settings, WatchLater};
