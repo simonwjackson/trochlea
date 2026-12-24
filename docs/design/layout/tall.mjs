@@ -43,9 +43,10 @@ export function wording(D, i) { const { T, videos } = D, r = rowOf(D, i), y = to
     const span = mates.length ? tall => ({ x0: side > 0 ? T.pad : cut(y + tall) + clear, x1: side > 0 ? cut(y + h + c) - clear : D.W - T.pad }) : null
     for (const b of settle(box, span, tall => { const { x0, x1 } = box(tall); return inPlace(videos[i], T, x1 - x0, span && { ...span(tall), x: x0, low: h + c - below + 14 }) })) { const more = Math.max(0, b.h + LOW - h - c), hole = more + below - h; found.push({ ...b, give: side * give, more, cost: b.price + LONGER * more + HOLE * Math.max(0, hole) + GIVES * give }) }
     if (found.some(b => b.more + below <= h) && give) break; if (found.length && side > 0 && !mates.length) break }
-  if (!found.length) { const { x0, x1 } = beneath(D, i, y, h + c), low = h + c - below + 14, b = inPlace(videos[i], T, x1 - x0, null)[0]; return { ...b, x: x0, up: low, h: low + b.h, give: 0, more: low + b.h + LOW - h - c } } // no word fits in the place: they stand under the whole side
+  if (!found.length) { const low = h + c - below + 14; let x0, x1, b, tall = 150; for (let k = 0; k < 8; k++) { ({ x0, x1 } = beneath(D, i, y, h + c, tall)); b = inPlace(videos[i], T, x1 - x0, null)[0] ?? b; if (b.h <= tall + .5) break; tall = b.h } return { ...b, x: x0, up: low, h: low + b.h, give: 0, more: low + b.h + LOW - h - c } } // no word fits in the place: they stand under the whole side
   return found.reduce((a, b) => b.cost < a.cost - .01 ? b : a) }
-const beneath = (D, i, y, low) => { const { T } = D, clear = room(T.fact.size) + 2 + T.cut / 2; return sideOf(D, i) > 0 ? { x0: T.pad, x1: lineAt(D, y + low) - clear } : { x0: lineAt(D, y + low + 150) + clear, x1: D.W - T.pad } }
+// tall: how high the words are. Right of the cut that says where they may begin, because the cut comes nearer the farther down they reach
+const beneath = (D, i, y, low, tall) => { const { T } = D, clear = room(T.fact.size) + 2 + T.cut / 2; return sideOf(D, i) > 0 ? { x0: T.pad, x1: lineAt(D, y + low) - clear } : { x0: lineAt(D, y + low + tall) + clear, x1: D.W - T.pad } }
 // Beside a leaning cut the width depends on the height, and the height on the width: try it with a guess, and again with what came out
 function settle(box, span, ways) { let out = []; for (const guess of [110, 150, 190, 230, 270]) for (const b of ways(guess)) if (b.h <= guess + .5) out.push({ ...b, x: box(b.h).x0 }); return out.length ? out : ways(330).map(b => ({ ...b, x: box(330).x0 })) }
 

@@ -235,7 +235,6 @@ node tools/build.mjs /tmp/day/material /tmp/day
 
 - At 360 x 780 empty places are up to 45 px higher than the picture beside them, and a page with a lit video is 1.8 windows long.
 - At 640 x 800 it is 2.2 windows long.
-- On a waiting picture faces and words may still be cut: 11 of 77 faces at 486 x 1075.
+- On a waiting picture faces and words may still be cut. Of 66 pictures with a face, 14 cut one at 486 x 1075 and 15 at 1280 x 800.
 - The rule knows faces and words, but no arrows or other marks in a picture.
-- In wide windows more waiting pictures cut a face than on a phone: 17 of 66 at 1280 x 800.
 - The movements were judged in still frames, not on a phone.
