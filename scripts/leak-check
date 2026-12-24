@@ -16,13 +16,24 @@ trap 'rm -f "$list"' EXIT
 grep -vE '^[[:space:]]*(#|$)' "$words" >"$list" || true
 [ -s "$list" ] || { echo "leak-check: the list has no words" >&2; exit 2; }
 
+# In pictures and other binary files, three letters turn up by chance. There only readable text counts:
+# runs of eight or more printable characters, such as a path or a comment in the metadata.
+holds_word() {
+  local data; data="$(mktemp)"; cat >"$data"
+  local hit=1
+  if [ ! -s "$data" ]; then hit=1
+  elif grep -qI '' "$data"; then grep -qiEf "$list" "$data" && hit=0
+  else grep -aoE '[[:print:]]{8,}' "$data" | grep -qiEf "$list" && hit=0; fi
+  rm -f "$data"; return "$hit"
+}
+
 found=0
 report() { echo "leak-check: $1" >&2; found=1; }
 
 # Tracked and new files in the working tree, names included.
 while IFS= read -r -d '' file; do
   [ -f "$file" ] || continue
-  if grep -aqiEf "$list" -- "$file"; then report "file: $file"; fi
+  if holds_word <"$file"; then report "file: $file"; fi
   if printf '%s\n' "$file" | grep -qiEf "$list"; then report "file name: $file"; fi
 done < <(git ls-files -z --cached --others --exclude-standard)
 
@@ -30,7 +41,7 @@ done < <(git ls-files -z --cached --others --exclude-standard)
 if git rev-parse -q --verify HEAD >/dev/null; then
   while read -r object path; do
     [ "$(git cat-file -t "$object")" = blob ] || continue
-    if git cat-file blob "$object" | grep -aqiEf "$list"; then report "history: $path ($object)"; fi
+    if git cat-file blob "$object" | holds_word; then report "history: $path ($object)"; fi
     if printf '%s\n' "$path" | grep -qiEf "$list"; then report "name in history: $path"; fi
   done < <(git rev-list --objects --all)
   if git log --all --format='%an %ae %cn %ce%n%B' | grep -qiEf "$list"; then report "commit message or author"; fi
