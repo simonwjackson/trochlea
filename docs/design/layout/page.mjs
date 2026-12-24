@@ -13,6 +13,8 @@ import { crop, look, price as cropPrice } from './crop.mjs'
 import { needs, price as titlePrice, set, shorten, STEPS } from './titles.mjs'
 import { arrange } from './words.mjs'
 import { beside, light } from './stand.mjs'
+import { slid } from './slide.mjs'
+import { lightTall } from './tall.mjs'
 
 // ---- rank. Size tells how strongly a video is recommended, in three tiers. No video is larger than one in a higher tier.
 export const tier = i => i === 0 ? 0 : i < 4 ? 1 : 2
@@ -33,7 +35,7 @@ export const sum = v => v.reduce((a, b) => a + b, 0)
 export function page(videos, view, want = {}) {
   const T = type(view), size = T.title.size; for (const v of videos) (v.needs ??= {})[size] ??= needs(v.short, size, 2)
   const window_ = T.h - T.top - T.bottom - T.foot, alone = T.w / WIDE <= ALONE * window_
-  if (alone) return light(best(under(videos.length - 1, T.w, want.rows).map(rows => start(videos, T, window_, rows, { alone, long: true }))))
+  if (alone) return lightTall(best(under(videos.length - 1, T.w, want.rows).map(rows => start(videos, T, window_, rows, { alone, long: true }))))
   const all = [...patterns(videos.length, most(T))], whole = best(all.map(rows => start(videos, T, window_, rows, {})))
   if (whole && (whole.total < 90 || videos.length < 12)) return light(whole)
   const long = best(all.map(rows => start(videos, T, window_, rows, { long: true }))); return light(whole && (!long || whole.total < long.total + AT_ONCE) ? whole : long) }
@@ -137,10 +139,10 @@ export function titles(D) { if (D.long) D.caps = lineCounts(D, leastRoom(D)); D.
 // The crop that a waiting picture keeps. The cut will pass over it, so the picture reaches as far as the cut ever goes, and faces and
 // words stand inside the part that always stays in sight. X is where the picture lies on the page; it never changes.
 export function held(D) { const { T, videos } = D, half = T.cut / 2, all = [], last = D.rows.length - 1
-  D.rows.forEach((_, r) => { const rest = tops(D, 0)[r], ys = [...new Set([rest, tops(D, r)[r], tops(D, r)[r] + extraOf(D, r), tops(D, last)[r]])], h = D.heights[r], at = lineAt(D, rest + h / 2), given = D.give.flatMap(g => [g.below, g.above]), gives = [Math.min(0, ...given), Math.max(0, ...given)], lines = ys.flatMap(y => gives.map(g => lineAt(D, y + h / 2, g))), low = Math.min(...lines), high = Math.max(...lines)
+  D.rows.forEach((_, r) => { const rest = tops(D, 0)[r], ys = [...new Set([rest, tops(D, r)[r], tops(D, r)[r] + extraOf(D, r), tops(D, last)[r]])], h = D.heights[r], at = lineAt(D, rest + h / 2), given = D.alone ? [] : D.give.flatMap(g => [g.below, g.above]), gives = [Math.min(0, ...given), Math.max(0, ...given)], lines = D.alone ? [at, at + Math.min(0, ...D.give), at + Math.max(0, ...D.give), at + CUT * Math.max(...D.more)] : ys.flatMap(y => gives.map(g => lineAt(D, y + h / 2, g))), low = Math.min(...lines), high = Math.max(...lines)
     for (const p of rowPanels(D, r, rest)) { if (D.alone && !r) { all[0] = first(D, p); continue } // the panel as he sees it first. The cut will stand up to low and high
       const lean = SLOPE * h / 2, side = (d, v) => [p.sl ? d : 0, p.sr ? d : 0, v], near = !r && p.i && sideOf(D, p.i) === sideOf(D, 0) ? beside(D, 0, sideOf(D, 0), 0, 0, h + captions(D)[0] + T.grow, (h + captions(D)[0] + T.grow) * WIDE, 0, 0).find(q => q.i === p.i) : null, seen = near ? [near.x - p.x, near.x + near.w - p.x - p.w] : null // beside the first video, which is in the light when he comes
-      const moves = [near ? [...seen, 1] : [0, 0, 1], ...(near ? [[0, 0, .5]] : []), ...(p.sl || p.sr ? [side(low - at, .3), side(high - at, .3)] : [])], reach = [p.sl ? low + half - lean - p.x : 0, p.sr ? high - half + lean - p.x : p.w], c = crop(videos[p.i].look, p.w, h, p.sl, p.sr, null, false, reach, moves); all[p.i] = { ...c, X: p.x + c.left } } })
+      const moves = [near ? [...seen, 1] : [0, 0, 1], ...(near ? [[0, 0, .5]] : []), ...(p.sl || p.sr ? [side(low - at, .3), side(high - at, .3)] : [])], reach = [p.sl ? low + half - lean - p.x : 0, p.sr ? high - half + lean - p.x : p.w], c = crop(videos[p.i].look, p.w, h, p.sl, p.sr, null, false, reach, moves), kept = D.alone ? slid(videos[p.i].look, p, c, reach) : c; all[p.i] = { ...kept, X: p.x + kept.left } } })
   D.held = all }
 // The first video that stands alone is whole, waiting and lit: exactly the picture as it was published, without the margin that small panels need
 function first(D, p) { const q = D.videos[0].look, [l, t, r] = q.own, W = p.w / (r - l); if (Math.abs(p.w / p.h - q.whole) < .02) return { W, X: -l * W, left: -l * W, top: -t * W / q.ratio, people: q.faces.length, told: 1, faces: 0, words: 0 }

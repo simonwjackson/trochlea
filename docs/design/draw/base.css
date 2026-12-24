@@ -15,7 +15,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .page { position: absolute; left: 0; right: 0; overflow: clip; /* light that falls past the end does not make the page longer */ transition: transform var(--row); touch-action: manipulation }
 .scroll { position: absolute; left: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none }
 .side { position: absolute; inset: 0; pointer-events: none }
-.panel { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; transition: clip-path var(--row) }
+.panel { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; transition: clip-path var(--row), opacity 160ms linear }
+.tall { --row: 360ms cubic-bezier(.32, 0, .16, 1) } .tall .words.on { transition: opacity 160ms linear 120ms } .tall .glow { transition: opacity 200ms linear 160ms } .tall .film { transition: opacity 200ms linear 160ms } /* one calm movement: what is above the row slides up, and the picture lies there */
 .panel img { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform var(--row) }
 .panel .shade { position: absolute; inset: 0; background: #000; transition: opacity var(--light-out) }
 .panel .film { position: absolute; opacity: 0; transition: opacity var(--light-out) }

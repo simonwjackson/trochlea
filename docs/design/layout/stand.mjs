@@ -5,6 +5,8 @@
 //   opens(before, next, ...)  which side a row opens to, so that the tapped picture stays under the finger
 import { SLOPE, clamp, room } from './type.mjs'
 import { lawful } from './crop.mjs'
+import { slid } from './slide.mjs'
+import { standTall } from './tall.mjs'
 import { set } from './titles.mjs'
 import { actions, arrange, place } from './words.mjs'
 import { captionBox, captions, sideOf, held, lengthOf, lineAt, rowPanels, sum, titles, tops } from './page.mjs'
@@ -59,9 +61,9 @@ export function beside(D, r, dir, i, y, h, aim, give, rowY = y) { const { T } = 
     const q = { ...p, x: a, w: own, ...(on && { y, h }) }; if (!on && (p.sl || p.sr)) { const edge = lineAt(D, rowY + p.h / 2, give) - dir * T.cut / 2; if (dir > 0) q.w = edge - q.x; else { q.w = q.x + q.w - edge; q.x = edge } } out.push(q) }
   return out }
 
-export function stand(D, i, side = 'below') { const { T, videos } = D, r = rowOf(D, i); if (D.alone && !r) side = 'below'; const dir = sideOf(D, i), e = D.open[i], Y = tops(D, r, e), S = D.slots[i][side], p = S.panel, alone = D.alone && !r, give = D.give[i][side], wait = side === 'above' && !alone ? Y[r] + e : Y[r]
+export function stand(D, i, side = 'below') { if (D.alone) return standTall(D, i); const { T, videos } = D, r = rowOf(D, i), dir = sideOf(D, i), e = D.open[i], Y = tops(D, r, e), S = D.slots[i][side], p = S.panel, alone = D.alone && !r, give = D.give[i][side], wait = side === 'above' && !alone ? Y[r] + e : Y[r]
   const row = alone ? [p] : [...rowPanels(D, r, wait, D.heights[r], give).filter(q => sideOf(D, q.i) !== dir), ...beside(D, r, dir, i, p.y, p.h, p.w, give, wait).map(q => q.i === i ? p : q)]
-  const panels = D.rows.flatMap((_, q) => q === r ? row : rowPanels(D, q, Y[q], D.heights[q], give)).sort((a, b) => a.i - b.i).map(q => ({ ...q, on: q.i === i, crop: q.i === i ? p.crop : { ...D.held[q.i], left: D.held[q.i].X - q.x } }))
+  const panels = D.rows.flatMap((_, q) => q === r ? row : rowPanels(D, q, Y[q], D.heights[q], give)).sort((a, b) => a.i - b.i).map(q => ({ ...q, on: q.i === i, crop: q.i === i ? p.crop : slid(videos[q.i].look, q, { ...D.held[q.i], left: D.held[q.i].X - q.x }) }))
   for (const q of panels) { const box = captionBox(D, q, give), wide = box.end - box.x; q.title = { x: box.x, y: q.y + q.h, ...(wide >= D.titleRoom[q.i] - 1 ? D.titles[q.i] : set(videos[q.i].short, T.title.size, Math.max(20, wide), D.caps[q.row])) } }
   const words = place(S.block, T, S.x, S.y, S.end), length = lengthOf(D, r, e), top = D.alone ? Y[1] : 0, line = y => lineAt(D, y, give)
   return { lit: i, side, dir, row: r, wait, length, panels, words, zone: side === 'above' && !alone ? { y: Y[r], h: p.y - Y[r] } : { y: p.y + p.h, h: Y[r] + D.heights[r] + captions(D)[r] + e - p.y - p.h },
