@@ -16,6 +16,10 @@ trap 'rm -f "$list"' EXIT
 grep -vE '^[[:space:]]*(#|$)' "$words" >"$list" || true
 [ -s "$list" ] || { echo "leak-check: the list has no words" >&2; exit 2; }
 
+# Whether a private word is in what it reads. Never `grep -q` here: it stops at the first word, the command in
+# front of it then ends with a broken pipe, and with `pipefail` that looks as if nothing had been found.
+names() { grep -iEf "$list" >/dev/null; }
+
 # In pictures and other binary files, three letters turn up by chance. There only readable text counts:
 # runs of eight or more printable characters, such as a path or a comment in the metadata.
 readable() { grep -aoE '[[:print:]]{8,}' || true; }
@@ -34,8 +38,8 @@ holds_word() {
   local data; data="$(mktemp)"; cat >"$data"
   local hit=1
   if [ ! -s "$data" ]; then hit=1
-  elif grep -qI '' "$data"; then as_text "$data" | grep -iEf "$list" >/dev/null && hit=0
-  else readable <"$data" | grep -iEf "$list" >/dev/null && hit=0; fi
+  elif grep -qI '' "$data"; then as_text "$data" | names && hit=0
+  else readable <"$data" | names && hit=0; fi
   rm -f "$data"; return "$hit"
 }
 
@@ -46,7 +50,7 @@ report() { echo "leak-check: $1" >&2; found=1; }
 while IFS= read -r -d '' file; do
   [ -f "$file" ] || continue
   if holds_word <"$file"; then report "file: $file"; fi
-  if printf '%s\n' "$file" | grep -qiEf "$list"; then report "file name: $file"; fi
+  if printf '%s\n' "$file" | names; then report "file name: $file"; fi
 done < <(git ls-files -z --cached --others --exclude-standard)
 
 # Every version of every file in the history, then messages, authors and refs.
@@ -54,10 +58,10 @@ if git rev-parse -q --verify HEAD >/dev/null; then
   while read -r object path; do
     [ "$(git cat-file -t "$object")" = blob ] || continue
     if git cat-file blob "$object" | holds_word; then report "history: $path ($object)"; fi
-    if printf '%s\n' "$path" | grep -qiEf "$list"; then report "name in history: $path"; fi
+    if printf '%s\n' "$path" | names; then report "name in history: $path"; fi
   done < <(git rev-list --objects --all)
-  if git log --all --format='%an %ae %cn %ce%n%B' | grep -qiEf "$list"; then report "commit message or author"; fi
-  if git for-each-ref --format='%(refname)' | grep -qiEf "$list"; then report "branch or tag name"; fi
+  if git log --all --format='%an %ae %cn %ce%n%B' | names; then report "commit message or author"; fi
+  if git for-each-ref --format='%(refname)' | names; then report "branch or tag name"; fi
 fi
 
 [ "$found" -eq 0 ] && echo "leak-check: clean"
