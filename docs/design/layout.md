@@ -1,0 +1,134 @@
+# The layout rule, for the port
+
+Pure functions: videos and a window go in, positions in px come out. Nothing is random and nothing is remembered.
+
+```
+page(videos, window)      -> rows, heights, where the cut runs, the crop of every waiting picture
+stand(page, light, side)  -> one state: every panel, crop, title, the words, the cut
+```
+
+Port exactly first, with the same steps, and compare with `golden.json` (made by `tools/golden.mjs`; numbers are rounded to 0.01 px). Make it faster after that.
+
+## Files, in the order to port
+
+| File | Holds | Needs |
+|---|---|---|
+| `type.mjs` | Every size from the window, `CUT`, the room around letters | |
+| `titles.mjs`, `letters.json` | The width of text, breaking lines, shortening | type |
+| `crop.mjs` | Which part of a picture a panel shows | type |
+| `slide.mjs` | A narrowed picture slides until a face is whole | crop |
+| `words.mjs` | How title, reason, Play and "Not for me" stand in a width | titles |
+| `page.mjs` | Rows, heights, the cut, and the crops that waiting pictures keep | all above |
+| `stand.mjs` | The light in the wide form, and `opens`: which side a row opens to | page |
+| `tall.mjs` | The light in the tall form, and `rolls`: how far the page rolls | page |
+| `asleep.mjs` | A page without light, for endless mode | page |
+
+Break lines with the widths in `letters.json`, not with those of the toolkit, or lines break differently from the golden file.
+
+## The two forms
+
+The **tall form** is for windows where the first video, over the full width and whole, takes at most half of the height. Else it is the **wide form**.
+
+| | Tall | Wide |
+|---|---|---|
+| The first video | Alone, whole. The cut begins under it | Shares its row. The cut begins at the top |
+| Rows under it | Each picture at least 170 px wide: pairs on a phone, one row of three at the end when the number is odd | Two or more in a row, never fewer than in the row above |
+| The page | Longer than the window, and it rolls | All twelve at once where they fit |
+| A lit video | Its picture opens above its row, over the full width. Its words stand where it waited | Its row opens by the same height for every video. The picture grows, the words stand under it, or over it when the light came from above |
+
+Three tiers: number 1, numbers 2 to 4, and the rest. At rest no video is larger than one in a higher tier.
+
+## How a page is found
+
+1. List every pattern of rows, and for each how many stand left of the cut.
+2. Guess heights and the cut from the wanted areas, and drop patterns where one straight cut fits badly (more than 16 % of the width off).
+3. Price each page, then move the cut, the heights and the upright edges by 24, 9, 6, 2 and 1 px for as long as that lowers the price.
+4. Take the cheapest.
+
+| Price | Value |
+|---|---|
+| A broken tier | 3600 / 3 for each of three states, times (0.05 + log of the excess) |
+| A title that loses words | 2.6 times its step: 0, Tight 0.8, a whole sentence 3.5 or 4, "…" 14 |
+| Each time the page doubles its length | 90 x log 2 |
+| Not all twelve at once (wide) | 250 |
+| The cut more than 8 % off the middle (wide, over 900 px) | 1500 for each further part of the width |
+| A lit picture alone on its side that cannot be whole (wide) | 2.5 for each px that is missing |
+| The crop of each picture | see below, at its narrowest and at its usual width |
+
+In the tall form the words are chosen by what they leave empty: 3 for each px that an empty place is higher than the picture beside it, 0.25 for each px that the page gets longer, 0.9 for each px that the cut gives way.
+
+## The crop search
+
+**What it answers.** For a panel w wide and h high, with a leaning side left, right or nowhere: how large is the picture drawn, and where does it lie, so that faces and words are whole and have room, or are not there?
+
+**What it knows of a picture.** Up to four faces (those at least 60 % as tall as the tallest), boxes around words, a grid of 32 x 18 with how much each part matters, and where the picture lies without its added margin. The grid is summed once, plain and squared, so that any rectangle costs four reads.
+
+**What it tries.** Everything is counted in panel heights, so one search serves every panel of the same shape. The smallest picture covers the panel; the largest is 2.2 times that.
+
+| Search | Zooms | Places across | Places down | Crops, at most |
+|---|---|---|---|---|
+| For the table | 17 | 19 | 11 | 3,553 |
+| The last crop of a real panel | 25 | 25 | 15 | 9,375 |
+| Then three closer looks around the best one, each finer (1, 0.3, 0.09) | 9 | 9 | 9 | 729 each |
+
+**What it scores.** Lowest wins. These are the values in `PRICE`.
+
+| It costs | Points |
+|---|---|
+| A cut first face | 13 x (outside twelfths of its outline) ^ 0.8. A second face 8, and 50 when it is left out |
+| People, but nobody in sight | 260 |
+| A face that cannot be whole and shows no eyes | up to 60 for each panel height that the eyes are off |
+| A cut word | 44 x (0.6 + 8 x its height in the picture) |
+| A word nearer than 10.5 px to an edge | 10 to 40 |
+| Large letters with less room than they are high | up to 12 |
+| An edge through something that stands out | 26 x how much, each side |
+| The added margin in sight | 5 for each tenth, 45 in the light |
+| What matters and is left out | 4 for all of it, 9 without a face |
+| Top of a picture without a face | 14 for all of it, because of heads that nobody found |
+| Size, middle, eye level | 0 to 3 each |
+
+In the light the losses count double. Letters under 6 px count 0.12.
+
+**The table.** While pages are compared, no crop is needed, only its price. So each picture gets a table once for each leaning side: 36 shapes (0.78 to 6.4, each 6.2 % wider) x 12 heights (60 to 600 px). The heights share one search, because only the room around words depends on them. A price between two shapes is a straight line, but where they differ by 3 or more the worse one counts.
+
+## Making it fast
+
+Measured in JavaScript, the mean of seven days. "Again" is the same page with its tables ready.
+
+| Window | First time | Again | Tables for a page |
+|---|---|---|---|
+| 486 x 1075 | 1.37 s | 0.21 s | 14 |
+| 360 x 780 | 1.63 s | 0.31 s | 14 |
+| 1280 x 800 | 5.8 s | 2.8 s | 34 |
+
+1. **Make the tables at night.** They depend on the picture and the leaning side only, not on the window, the order or the light. That is 3 x 432 numbers for a picture. On a phone it saves 85 % of the time, and a turned or resized window needs no new table.
+2. **Give up early.** Keep the order of the tests: size and margin, what matters, edges, faces, words. Stop a crop as soon as it costs more than the worst of the best so far.
+3. **Keep last crops.** In the wide form one is searched for each slot of a lit picture. The slot often comes back while the heights settle: remember it by picture, width and height in whole px. In the tall form a lit picture is whole and needs no search.
+4. **One thread for each picture.** Tables and last crops do not know each other.
+5. `f32` is enough.
+
+What may be left out, tried on 21 pages. A lit picture was never cut in any of them, and the titles stayed within two of each other.
+
+| Left out | Time, 486 / 1280 | Waiting faces cut, 486 / 360 / 1280 (of 77) | Verdict |
+|---|---|---|---|
+| Nothing | 1.37 / 5.8 s | 11 / 29 / 11 | |
+| Half of the zooms and places in the table | 0.58 / 3.0 s | 11 / 30 / 10 | Yes |
+| The same, and half of them in the last crop | 0.40 / 1.9 s | 10 / 30 / 10 | **Yes, the best trade** |
+| The third closer look as well | 0.34 / 1.4 s | 10 / 30 / 10 | Yes |
+| Every second shape in the table | 0.86 / 3.1 s | 10 / 27 / 12 | Not needed |
+| Every second height in the table | 1.37 / 5.3 s | 11 / 28 / 14 | No: it saves nothing |
+
+With fewer steps a row or the cut moves by 9 px on average and 40 at most, and one page of 21 got other rows. So change the steps only after the port agrees with `golden.json`, and then make a new golden file from the changed JavaScript.
+
+## What must hold
+
+| Test, over all days, sizes and lights | Value |
+|---|---|
+| Lit pictures with a cut face or cut words | 0 |
+| Play, "Not for me" or a title across the cut | 0 |
+| A title shortened while its row has one line | 0 |
+| Broken tiers at rest | 0 |
+| The page rolls past its last title | 0 px |
+| Waiting pictures that zoom | 0 |
+
+A face counts as cut when a point of its outline lies more than 1.5 px outside. What the photograph itself cuts does not count.
