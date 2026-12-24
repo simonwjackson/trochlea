@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Makes a minute of video in every codec, cut as YouTube cuts it: make-videos OUT. Needs ffmpeg. Nix runs it.
+#
+# A test can read where it is. The upper part of each picture shows the number of the frame as 16 bars, white for 1,
+# the lowest bit at the left. The sound of second N has the pitch 300 + 20 x N hertz.
+set -euo pipefail
+out="$1"; mkdir -p "$out"
+rate=30 seconds=60
+picture="nullsrc=s=320x180:r=$rate:d=$seconds,geq=lum='if(gt(Y,120),80+random(1)*60,if(mod(floor(N/pow(2,floor(X/20))),2),220,30))':cb=128:cr=128,format=yuv420p"
+sound="aevalsrc='0.5*sin(2*PI*(300+20*floor(t))*t)':s=48000:d=$seconds"
+make() { ffmpeg -hide_banner -loglevel error -nostdin -y "$@"; }
+
+make -f lavfi -i "$picture" -c:v libx264 -preset ultrafast -qp 0 "$out/raw.mkv"
+# AV1 must not mix a frame with its neighbours (enable-tf), or the bars cannot be read.
+# The index stands in front, in the box `sidx`. A part has four seconds.
+cut=(-g $((rate * 4)) -keyint_min $((rate * 4)) -b:v 1M)
+front=(-movflags +frag_keyframe+empty_moov+default_base_moof+dash+global_sidx)
+# Without B-frames, because ffmpeg would let the film begin two frames late and not say so.
+make -i "$out/raw.mkv" -c:v libx264 -preset veryfast -bf 0 "${cut[@]}" "${front[@]}" "$out/h264.mp4"
+make -i "$out/raw.mkv" -c:v libsvtav1 -preset 10 -svtav1-params enable-tf=0 "${cut[@]}" "${front[@]}" "$out/av1.mp4"
+make -i "$out/raw.mkv" -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -row-mt 1 "${cut[@]}" -cues_to_front 1 "$out/vp9.webm"
+make -f lavfi -i "$sound" -c:a libopus -b:a 96k -cues_to_front 1 "$out/opus.webm"
+make -f lavfi -i "$sound" -c:a aac -b:a 128k "${front[@]}" -frag_duration 5000000 "$out/aac.mp4"
+# An old video: small, with both in one file.
+make -i "$out/raw.mkv" -f lavfi -i "$sound" -c:v libx264 -preset veryfast -bf 0 -b:v 300k -c:a aac -b:a 96k -movflags +faststart -shortest "$out/both.mp4"
+rm "$out/raw.mkv"
+ls -l "$out"

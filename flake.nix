@@ -54,14 +54,80 @@
                 (lib.fileset.fileFilter (file: file.hasExt "onnx" || file.hasExt "ttf" || file.hasExt "json") ./crates)
                 # library: files that earlier versions wrote.
                 (lib.fileset.fileFilter (file: file.hasExt "db") ./crates/library/tests)
+                # stream: how it starts yt-dlp, whose key it trusts, and one real signed list.
+                ./crates/stream/src
+                ./crates/stream/tests
               ];
             };
+          };
+          # stream: the version of yt-dlp that comes with the app. The file names it for Nix and for Rust.
+          yt-dlp = lib.importJSON ./crates/stream/yt-dlp.json;
+          yt-dlp-file = pkgs.fetchurl {
+            url = "https://github.com/yt-dlp/yt-dlp/releases/download/${yt-dlp.version}/yt-dlp";
+            inherit (yt-dlp) sha256;
+          };
+          # player: every decoder and parser it names. dav1d alone, because the whole package has 200 MB.
+          plugins = [
+            gst.gstreamer.out
+            gst.gst-plugins-base
+            gst.gst-plugins-good
+            gst.gst-plugins-bad
+            gst.gst-libav
+            (gst.gst-plugins-rs.override { plugins = [ "dav1d" ]; })
+          ];
+          # What the programs find through their environment, in the checks, in the shell and in the tools.
+          runtime = {
+            GST_PLUGIN_SYSTEM_PATH_1_0 = lib.makeSearchPath "lib/gstreamer-1.0" plugins;
+            GST_PLUGIN_SCANNER = "${gst.gstreamer.out}/libexec/gstreamer-1.0/gst-plugin-scanner";
+            # NixOS cannot start the Python that the app ships elsewhere.
+            TROCHLEA_PYTHON = "${pkgs.python3}/bin/python3";
+            TROCHLEA_QUICKJS = lib.getExe pkgs.quickjs-ng;
+            TROCHLEA_YT_DLP = "${yt-dlp-file}";
+          };
+          # Only for tests. None of it is in the repository, because Nix can make it at any time.
+          material = {
+            # stream: releases of a small program in place of yt-dlp, good ones and bad ones.
+            TROCHLEA_RELEASES =
+              let
+                source = lib.fileset.toSource {
+                  root = ./crates/stream/tests;
+                  fileset = lib.fileset.unions [
+                    ./crates/stream/tests/make-releases
+                    ./crates/stream/tests/invented
+                  ];
+                };
+              in
+              pkgs.runCommand "trochlea-releases" {
+                nativeBuildInputs = [
+                  pkgs.gnupg
+                  pkgs.python3
+                ];
+              } "bash ${source}/make-releases $out";
+            # player: a minute of video in every codec, cut as YouTube cuts it.
+            TROCHLEA_VIDEOS = pkgs.runCommand "trochlea-videos" {
+              nativeBuildInputs = [ pkgs.ffmpeg-headless ];
+            } "bash ${./crates/player/tests/make-videos} $out";
+            # frame: a graphics driver without a chip and without a screen.
+            LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.libGL ];
+            __EGL_VENDOR_LIBRARY_FILENAMES = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
+            EGL_PLATFORM = "surfaceless";
+            LIBGL_ALWAYS_SOFTWARE = "1";
           };
           # The dependencies are built once, apart from our own code.
           cargoArtifacts = craneLib.buildDepsOnly common;
         in
         {
-          inherit craneLib;
+          shell = craneLib.devShell (
+            runtime
+            // material
+            // {
+              inherit (common) buildInputs nativeBuildInputs;
+              packages = [
+                pkgs.rust-analyzer
+                pkgs.strace # for the tests of library, see below
+              ];
+            }
+          );
           # Small programs for checks by hand: ask YouTube once for everything, run a night, prepare pictures.
           tools = craneLib.mkCargoDerivation (
             common
@@ -79,6 +145,8 @@
           checks = {
             test = craneLib.cargoTest (
               common
+              // runtime
+              // material
               // {
                 inherit cargoArtifacts;
                 # One run shows every failure, also those of the crates behind the first one.
@@ -102,12 +170,7 @@
       checks = each (pkgs: (build pkgs).checks);
       packages = each (pkgs: { inherit (build pkgs) tools; });
       devShells = each (pkgs: {
-        default = (build pkgs).craneLib.devShell {
-          packages = [
-            pkgs.rust-analyzer
-            pkgs.strace # for the tests of library, see above
-          ];
-        };
+        default = (build pkgs).shell;
       });
       formatter = each (pkgs: pkgs.nixfmt-rfc-style);
     };

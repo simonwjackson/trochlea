@@ -1,0 +1,2 @@
+class EJSBaseJCP:
+    _ENABLE_PREPROCESSED_PLAYER_CACHE = False

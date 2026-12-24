@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Makes releases of the small program in `invented`, one folder for each way an update can go wrong, signed with a key
+# that is made here and thrown away. Nix runs it before the tests: make-releases OUT. Needs gpg and python3.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)" out="$1"
+mkdir -p "$out"; cd "$out"
+export GNUPGHOME; GNUPGHOME="$(mktemp -d)"
+trap 'gpgconf --kill all || true; rm -rf "$GNUPGHOME"' EXIT
+key() { gpg --batch --quiet --passphrase '' --quick-gen-key "$1 <$1@example.invalid>" rsa2048 sign never; }
+key trusted; key other
+gpg --armor --export trusted@example.invalid >key.asc
+
+# pack CASE VERSION KIND: the program as one zip, as yt-dlp comes
+pack() {
+  mkdir -p "$1/$2"; echo "$2" >"$1/latest"
+  python3 - "$here/invented" "$1/$2/yt-dlp" "$2" "$3" <<'PY'
+import pathlib, sys, zipfile
+source, out, version, kind = pathlib.Path(sys.argv[1]), *sys.argv[2:]
+with open(out, 'wb') as file:
+    file.write(b'#!/usr/bin/env python3\n')
+    with zipfile.ZipFile(file, 'a', zipfile.ZIP_DEFLATED) as packed:
+        for path in sorted(source.rglob('*.py')):
+            text = path.read_text().replace("'0.0.0'", repr(version)).replace("KIND = 'works'", f'KIND = {kind!r}')
+            packed.writestr(str(path.relative_to(source)), text)
+PY
+  (cd "$1/$2" && sha256sum yt-dlp >SHA2-256SUMS)
+}
+sign() { gpg --batch --yes --quiet --local-user "${3:-trusted}@example.invalid" --detach-sign -o "$1/$2/SHA2-256SUMS.sig" "$1/$2/SHA2-256SUMS"; }
+
+pack start 2026.1.1 works; sign start 2026.1.1
+for kind in works does-not-start finds-nothing breaks-off; do pack "$kind" 2026.2.1 "$kind"; sign "$kind" 2026.2.1; done
+pack later 2026.3.1 works; sign later 2026.3.1
+pack changed-file 2026.2.1 works; sign changed-file 2026.2.1; printf 'x' >>changed-file/2026.2.1/yt-dlp
+pack changed-list 2026.2.1 works; sign changed-list 2026.2.1; printf '# more\n' >>changed-list/2026.2.1/SHA2-256SUMS
+pack other-key 2026.2.1 works; sign other-key 2026.2.1 other
+pack no-signature 2026.2.1 works
+pack half-a-file 2026.2.1 works; sign half-a-file 2026.2.1; truncate -s 300 half-a-file/2026.2.1/yt-dlp
+pack not-in-list 2026.2.1 works; sed -i 's/yt-dlp$/yt-dlp.exe/' not-in-list/2026.2.1/SHA2-256SUMS; sign not-in-list 2026.2.1
+pack old-as-new 2026.1.1 works; sign old-as-new 2026.1.1; mv old-as-new/2026.1.1 old-as-new/2026.9.9; echo 2026.9.9 >old-as-new/latest
+pack older 2025.12.1 works; sign older 2025.12.1
+mkdir -p odd-name; echo '../../evil' >odd-name/latest
