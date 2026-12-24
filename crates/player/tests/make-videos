@@ -11,9 +11,10 @@ sound="aevalsrc='0.5*sin(2*PI*(300+20*floor(t))*t)':s=48000:d=$seconds"
 make() { ffmpeg -hide_banner -loglevel error -nostdin -y "$@"; }
 
 make -f lavfi -i "$picture" -c:v libx264 -preset ultrafast -qp 0 "$out/raw.mkv"
-# The index stands in front, in the box `sidx`. A part has four seconds.
+# The index stands in front, in the box `sidx`. A part has four seconds. ffmpeg would write the index that GStreamer
+# likes at the end too (skip_trailer). YouTube does not, and then a jump without our own index looks fine.
 cut=(-g $((rate * 4)) -keyint_min $((rate * 4)) -b:v 1M)
-front=(-movflags +frag_keyframe+empty_moov+default_base_moof+dash+global_sidx)
+front=(-movflags +frag_keyframe+empty_moov+default_base_moof+dash+global_sidx+skip_trailer)
 # Without B-frames, because ffmpeg would let the film begin two frames late and not say so.
 make -i "$out/raw.mkv" -c:v libx264 -preset veryfast -bf 0 "${cut[@]}" "${front[@]}" "$out/h264.mp4"
 make -i "$out/raw.mkv" -c:v libaom-av1 -usage realtime -cpu-used 8 -row-mt 1 "${cut[@]}" "${front[@]}" "$out/av1.mp4"
