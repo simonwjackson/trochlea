@@ -45,7 +45,8 @@ def main(arguments):
     short = 'player_skip=webpage' in ' '.join(arguments)
     if 'error' in say and (short or not say.get('only_short')):
         sys.exit(say['error'])
-    print(json.dumps(formats(say['server'], say['expires'])))
+    # Whoever plays what comes out of this says which files the server has.
+    print(json.dumps(say.get('formats') or formats(say['server'], say['expires'])))
 
 
 if KIND == 'does-not-start':
