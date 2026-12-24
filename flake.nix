@@ -128,16 +128,24 @@
               ];
             }
           );
-          # Small programs for checks by hand: ask YouTube once for everything, run a night, prepare pictures.
+          # Small programs for checks by hand: ask YouTube once for everything, run a night, prepare pictures, find a
+          # stream, show a video in a plain window.
           tools = craneLib.mkCargoDerivation (
             common
             // {
               inherit cargoArtifacts;
               pname = "trochlea-tools";
+              nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.makeWrapper ];
               buildPhaseCargoCommand = "cargo build --release --locked --examples";
               installPhaseCommand = ''
                 mkdir -p $out/bin
-                for program in ask replay night person prepare pages; do cp target/release/examples/$program $out/bin/; done
+                for program in ask replay night person prepare pages find show; do cp target/release/examples/$program $out/bin/; done
+                for program in find show; do
+                  wrapProgram $out/bin/$program \
+                    --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath window} \
+                    --set-default SSL_CERT_FILE ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt \
+                    ${lib.concatStringsSep " " (lib.mapAttrsToList (name: value: "--set-default ${name} ${value}") runtime)}
+                done
               '';
               doInstallCargoArtifacts = false;
             }
