@@ -197,7 +197,7 @@ player.forget(&VideoId)                           // D31, before that of library
 - After a refusal every lookup gives `Trouble::Refused` for 15 minutes, then for 30 and 60 when YouTube goes on refusing. This survives a new start of the app. No part of the app asks in another way.
 - `Trouble::Changed` from a lookup means that yt-dlp finds nothing: call `update(.., LookupsFail, ..)` once, and `find` again.
 - The player takes `Play`, `Pause`, `Jump { to_ms }`, `Speed`, `Quality { lines }`, `Captions(track or none)`, `GoBack`, `SoundOnly(bool)` and `Stop`. No call waits.
-- It sends `Opened { length_ms, lines, now }` when something new is on the screen, `Playing { at_ms }` once a second and after every change, `Paused { at_ms }`, `Waiting { at_ms }`, `Skipped { from_ms, to_ms, kind }`, `Caption(text or none)` and `Ended`.
+- It sends `Opened { length_ms, lines, now }` when something new is on the screen, `Playing { at_ms }` once a second and after every change, `Paused { at_ms }`, `Waiting { at_ms }`, `WillSkip(parts)` once it knows them and after `GoBack`, `Skipped { from_ms, to_ms, kind }`, `Caption(text or none)` and `Ended`.
 - `Trouble` ends the video, and `Play` tries again from the same place. `Without { what, why }` is one small line: the video goes on without skipping, without captions, without the other quality, or without being saved (R4).
 - `sources` is `Web { streams, youtube }`, and `kept` is `InLibrary { library, clock }`. The player calls `played_to` every ten seconds and at every stop.
 - A jump by hand into a part plays that part (R1). Only playing into it skips it.

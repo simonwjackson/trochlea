@@ -280,6 +280,8 @@ fn d40_a_sponsor_is_skipped_and_go_back_brings_it_back_for_ever() {
             kind: PartKind::Sponsor
         }
     );
+    let sponsor = part(2000, 30_000, PartKind::Sponsor);
+    assert!(evening.heard(|event| *event == Event::WillSkip(vec![sponsor])));
     evening.wait_for_place("after it", 30_400);
     let inside = evening
         .seen()
@@ -293,6 +295,7 @@ fn d40_a_sponsor_is_skipped_and_go_back_brings_it_back_for_ever() {
     evening.player.send(Command::GoBack);
     evening.wait_for_place("the sponsor", 3500);
     evening.begins_at(60);
+    assert!(evening.heard(|event| *event == Event::WillSkip(Vec::new())));
     assert_eq!(evening.kept.parts(), [(2000, 30_000)], "R3");
     assert!(!evening.heard(|event| matches!(event, Event::Skipped { .. })));
 

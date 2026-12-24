@@ -1,7 +1,7 @@
 //! What the screen says to the player, and what it hears.
 
 use trochlea_core::{Trouble, Video};
-use trochlea_youtube::{CaptionTrack, PartKind};
+use trochlea_youtube::{CaptionTrack, Part, PartKind};
 
 /// How fast a video plays, in hundredths. The pitch of voices stays as it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -122,6 +122,9 @@ pub enum Event {
     Paused { at_ms: u32 },
     /// The stream is late. It goes on by itself.
     Waiting { at_ms: u32 },
+    /// The parts that are skipped when the video plays into them, in order: once they are known, and again after
+    /// [`Command::GoBack`]. Nothing comes when nobody marked any.
+    WillSkip(Vec<Part>),
     /// [`Command::GoBack`] undoes this.
     Skipped {
         from_ms: u32,

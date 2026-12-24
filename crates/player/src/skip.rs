@@ -46,6 +46,12 @@ impl Skipper {
         most.saturating_mul(2) >= part.to_ms - part.from_ms
     }
 
+    /// What is skipped when the video plays into it, for whoever draws the whole video.
+    pub fn will_skip(&self) -> Vec<Part> {
+        let parts = self.parts.iter().flatten();
+        parts.filter(|part| !self.is_kept(part)).copied().collect()
+    }
+
     fn at(&self, at_ms: u32) -> Option<&Part> {
         self.parts
             .iter()

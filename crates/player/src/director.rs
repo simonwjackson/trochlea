@@ -501,7 +501,9 @@ impl Director {
             return;
         };
         showing.wants = Wants::Play;
+        let left = showing.skipper.will_skip();
         let id = showing.open.video.id.clone();
+        self.tell(Event::WillSkip(left));
         if let Err(why) = self.hands.kept.do_not_skip(&id, part.from_ms, part.to_ms) {
             self.tell(Event::Without {
                 what: Extra::Saving,
@@ -694,6 +696,10 @@ impl Director {
             && let Some(parts) = showing.parts.take()
         {
             showing.skipper.know(usable_parts(&parts, seconds));
+            let parts = showing.skipper.will_skip();
+            if !parts.is_empty() {
+                self.tell(Event::WillSkip(parts));
+            }
         }
     }
 
