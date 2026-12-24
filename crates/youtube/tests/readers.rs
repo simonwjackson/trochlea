@@ -314,6 +314,14 @@ fn a_playlist_goes_on_with_its_other_kind_of_mark() {
 }
 
 #[test]
+fn d46_a_playlist_has_a_name() {
+    let id = ListId::new("PLinventedlist000000000000000000001").unwrap();
+    let (listed, name) = youtube().youtube.playlist_with_name(&id, None).unwrap();
+    assert!(!listed.cards.is_empty());
+    assert_eq!(name.as_deref(), Some("Slow repairs"));
+}
+
+#[test]
 fn links_with_a_name_are_asked_for() {
     let at = youtube();
     assert_eq!(

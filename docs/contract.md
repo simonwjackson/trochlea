@@ -89,6 +89,7 @@ new_videos(&ChannelId) -> Vec<Card>              finished_streams(&ChannelId) ->
 feed(&ChannelId) -> Vec<Card>                    newest_in_list(&ChannelId) -> Vec<Card>
 stream_feed(&ChannelId) -> Vec<Signal>           // also what runs or is still to come
 related(&VideoId, next) -> Listed                playlist(&ListId, next) -> Listed
+playlist_with_name(&ListId, next) -> (Listed, Option<String>)            // the page of a link needs its name (D46)
 video(&VideoId) -> Known { video, playable, chapters, moments, captions, related }
 meaning(link) -> Meaning                         is_short(&VideoId) -> bool
 parts_to_skip(&VideoId) -> Vec<Part>             // SponsorBlock, by hash prefix
