@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 trochlea-core = { path = "crates/core" }
+trochlea-library = { path = "crates/library" }
 trochlea-picks = { path = "crates/picks" }
 trochlea-pictures = { path = "crates/pictures" }
 trochlea-youtube = { path = "crates/youtube" }

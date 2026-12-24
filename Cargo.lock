@@ -1037,6 +1037,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "trochlea-core",
+ "trochlea-library",
  "trochlea-youtube",
  "unicode-script",
 ]
