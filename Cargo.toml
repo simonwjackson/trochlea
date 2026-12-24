@@ -11,11 +11,23 @@ publish = false
 
 [workspace.dependencies]
 trochlea-core = { path = "crates/core" }
+trochlea-picks = { path = "crates/picks" }
+trochlea-youtube = { path = "crates/youtube" }
+base64 = "0.23"
 jiff = { version = "1", features = ["serde"] }
+percent-encoding = "2"
+quick-xml = "0.43"
+# With ring instead of aws-lc, which needs CMake and minutes on ARM.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+tempfile = "3"
 thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+unicode-script = "0.5"
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
