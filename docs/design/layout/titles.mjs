@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs'
 const LETTERS = JSON.parse(readFileSync(new URL('letters.json', import.meta.url)))
 export const measure = (text, size, font = 'text') => { let x = 0; for (const c of text) x += LETTERS[font][c] ?? (c === '↗' ? 1.05 : undefined) ?? (c > '\u2e80' ? 1 : .55); return x * size }
 
-// YouTube titles carry the name of the show behind a bar or a dash. The first part is the title.
-export const shorten = title => title.split(/ \| | - | – | — | \(/)[0].trim() || title
+// YouTube titles carry the name of the show behind a bar or a dash. The first part is the title, unless it says too little: a part of one
+// or two words is mostly the name of a guest, and then the next part stays with it.
+const SAYS = 3 // words
+export function shorten(title) { for (const mark of title.matchAll(/ \| | - | – | — | \(/g)) { const first = title.slice(0, mark.index).trim(); if (first.split(' ').length >= SAYS) return first } return title }
 
 // The balanced break into n lines: the widest line is as narrow as it can be. Gives [lines, width of the widest].
 export function lines(text, n, wide) {
@@ -23,16 +25,19 @@ export function sentences(text) { const out = [], words = text.split(' ')
 
 // The ladder. Each step is worse than the one before it, and an ellipsis is the last way out.
 export const STEPS = [{ font: 'text', price: 0 }, { font: 'tight', price: .8 }, { font: 'text', whole: true, price: 3.5 }, { font: 'tight', whole: true, price: 4 }, { price: 14 }]
+export const LAST = STEPS.at(-1).price // of the ellipsis
 export function needs(text, size, most = 3) { // needs[step][n - 1]: the width that n lines ask for
   return STEPS.slice(0, 4).map(({ font, whole }) => Array.from({ length: most }, (_, k) => { let low = Infinity
     for (const t of whole ? sentences(text) : [text]) for (let n = 1; n <= k + 1; n++) { const l = lines(t, n, s => measure(s, size, font)); if (l) low = Math.min(low, l[1]) }
     return low + .5 })) }
 export function price(need, width, n) { for (let s = 0; s < 4; s++) if (width >= need[s][n - 1]) return STEPS[s].price; return STEPS[4].price }
 
+const bare = line => line.replace(/ [|–—-]$/, '') // where a line breaks at a bar or a dash, the break says the same
+
 // The lines that are drawn, and how the title got there.
 export function set(text, size, width, n) {
   for (let s = 0; s < 4; s++) { const { font, whole } = STEPS[s], wide = t => measure(t, size, font)
-    for (const t of whole ? sentences(text) : [text]) for (let k = 1; k <= n; k++) { const l = lines(t, k, wide); if (l && l[1] + .5 <= width) return { lines: l[0], font, step: s } } }
+    for (const t of whole ? sentences(text) : [text]) for (let k = 1; k <= n; k++) { const l = lines(t, k, wide); if (l && l[1] + .5 <= width) return { lines: l[0].map(bare), font, step: s } } }
   const words = text.split(' '), wide = t => measure(t, size, 'tight')
-  while (words.length > 1) { words.pop(); const t = words.join(' ').replace(/[\s,:;&.–-]+$/, '') + '…'; for (let k = 1; k <= n; k++) { const l = lines(t, k, wide); if (l && l[1] <= width) return { lines: l[0], font: 'tight', step: 4 } } }
+  while (words.length > 1) { words.pop(); const t = words.join(' ').replace(/[\s,:;&.–-]+$/, '') + '…'; for (let k = 1; k <= n; k++) { const l = lines(t, k, wide); if (l && l[1] <= width) return { lines: l[0].map(bare), font: 'tight', step: 4 } } }
   let t = words[0]; while (t.length > 1 && wide(t + '…') > width) t = t.slice(0, -1); return { lines: [t === words[0] ? t : t + '…'], font: 'tight', step: 4 } }

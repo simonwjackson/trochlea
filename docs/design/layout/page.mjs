@@ -9,7 +9,7 @@
 // it is, so the page never changes its length.
 import { CAP, CUT, SLOPE, room, slot, type } from './type.mjs'
 import { crop, look, price as cropPrice } from './crop.mjs'
-import { needs, price as titlePrice, set, shorten } from './titles.mjs'
+import { LAST, needs, price as titlePrice, set, shorten } from './titles.mjs'
 import { words } from './words.mjs'
 
 // ---- rank. Size tells how strongly a video is recommended, in three tiers. No video is larger than one in a higher tier.
@@ -22,6 +22,7 @@ const WIDE = 16 / 9, FLAT = 2.45, TALL = 1.3 // a picture that is flatter or tal
 const RANK = 400, SPREAD = 40         // a broken tier; a tier that is not close
 const LONGER = 45, AT_ONCE = 220       // what it costs to put the end farther away; what it is worth to see all twelve at once
 const OFF_CENTRE = 340                // on a wide window the cut runs near the middle, so that both sides hold pictures and Play is near every one of them
+const SECOND_LINE = 120               // a title that would end in an ellipsis takes its second line first
 const THREE = 5                       // a row of three on a narrow window: two are larger, and their titles are whole
 
 export const video = (v, picture) => ({ ...v, short: shorten(v.title) + (v.state === 'browser' ? '\u00a0↗' : ''), look: look(picture) })
@@ -87,7 +88,7 @@ function cost(D) { const { T, videos } = D, last = D.rows.length - 1, a = waitin
     list.forEach((p, i) => { if (p.w < 40 || p.h < 40) { c += 1e6; return } c += .5 * cropPrice(videos[i].look, p.w, p.h, p.sl, p.sr) + .5 * shape(D, i, p.w, p.h) })
     for (const t of [1, 2]) { const own = area.filter((_, i) => tier(i) === t); if (own.length > 1) c += SPREAD * Math.max(0, Math.log(Math.max(...own) / Math.min(...own) / CLOSE)) } }
   for (const [list] of all) { const area = list.map(p => p.w * p.h); for (const t of [0, 1]) { const low = Math.min(...area.filter((_, i) => tier(i) === t)), high = Math.max(0, ...area.filter((_, i) => tier(i) > t)); if (high * 1.05 > low) c += RANK * (.05 + Math.log(high * 1.05 / low)) } }
-  D.rows.forEach((row, r) => { for (let i = row.from; i < row.from + row.n; i++) c += 1.7 * titlePrice(videos[i].needs[T.title.size], D.titleRoom[i], D.caps[r]); if (r && D.heights[r] > D.heights[r - 1] * 1.02) c += 30 * Math.log(D.heights[r] / D.heights[r - 1]) })
+  D.rows.forEach((row, r) => { for (let i = row.from; i < row.from + row.n; i++) { const p = titlePrice(videos[i].needs[T.title.size], D.titleRoom[i], D.caps[r]); c += 1.7 * p + (p >= LAST && D.caps[r] === 1 ? SECOND_LINE : 0) } if (r && D.heights[r] > D.heights[r - 1] * 1.02) c += 30 * Math.log(D.heights[r] / D.heights[r - 1]) })
   D.total = c + balance(D) + (D.W > 900 ? OFF_CENTRE * Math.max(0, Math.abs(D.c / D.W - .5) - .07) : 0) + (D.long ? 120 * Math.max(0, Math.log((D.heights[0] + extra(T) + 60) / (.76 * D.window))) : 0) + (D.long ? LONGER * Math.log(Math.max(1, D.H / D.window)) : 0); return D.total }
 function shape(D, i, w, h) { const off = Math.log(w * h / D.want[i]), r = w / h; return 3 * Math.abs(off) + 1.6 * Math.abs(Math.log(r / WIDE)) ** 1.5 + 150 * Math.max(0, Math.log(r / FLAT)) + 34 * Math.max(0, Math.log(TALL / r)) + 30 * Math.max(0, Math.log(D.minW / w)) + 60 * Math.max(0, Math.log((72 + 40 * D.T.step) / h)) }
 
@@ -109,10 +110,15 @@ function polish(D, steps) { let now = cost(D); const R = D.rows.length, attempt 
 function finish(D) { const { T, videos } = D; D.type = T; D.titles = videos.map((v, i) => set(v.short, T.title.size, D.titleRoom[i], D.caps[D.rows.findIndex(r => i >= r.from && i < r.from + r.n)]))
   D.base = waiting(D, 1, 0).map(p => crop(videos[p.i].look, p.w, p.h, p.sl, p.sr)); return D }
 
+// The lit picture is as high as it may be, unless a lower one shows more: nobody and no word that was there in the dark goes missing in the light.
+function litHeight(D, r, dir, lit, y, most) { const look = D.videos[lit].look, was = D.base[lit]; let best = null
+  for (const part of [1, .93, .86, .79]) { const h = most * part, p = rowPanels(D, r, dir, y, D.heights[r], lit, y, h).find(q => q.i === lit), c = crop(look, p.w, h, p.sl, p.sr, { ...was, hold: .12 }, true), lost = Math.max(0, was.people - c.people) * 10 + Math.max(0, was.told - c.told) * 6; if (!best || lost < best.lost - .5) best = { h, lost }; if (!lost) break }
+  return best.h }
+
 // side: 'below' when the words stand under the lit picture, 'above' when they stand over it. The tapped picture never leaves the finger:
 // when the light comes from a row above, the row opens upwards, and when it comes from below, downwards.
 export function stand(D, lit, side = 'below') { const { T, videos } = D, r = D.rows.findIndex(q => lit >= q.from && lit < q.from + q.n), Y = tops(D, r), c = captions(T, D.caps), g = extra(T), under = side === 'below', left = lit < D.rows[r].from + D.rows[r].k, dir = left ? 1 : -1
-  const reach = D.heights[r] + c[r] + T.grow - (under ? 0 : T.gut + 2), litY = under ? Y[r] : Y[r] + T.open // the lit picture takes the place of its own title too
+  const litY = under ? Y[r] : Y[r] + T.open, reach = litHeight(D, r, dir, lit, litY, D.heights[r] + c[r] + T.grow - (under ? 0 : T.gut + 2)) // the lit picture takes the place of its own title too
   const panels = D.rows.flatMap((_, q) => q === r ? rowPanels(D, r, dir, under ? Y[r] : Y[r] + g, D.heights[r], lit, litY, reach) : rowPanels(D, q, dir, Y[q], D.heights[q], -1)).sort((a, b) => a.i - b.i)
   for (const p of panels) { const on = p.i === lit, near = { ...D.base[p.i], hold: on ? .12 : .4 }; p.crop = crop(videos[p.i].look, p.w, p.h, p.sl, p.sr, near, on); p.on = on
     const box = captionBox(D, p, dir), t = D.titles[p.i], wide = box.end - box.x; p.title = { x: box.x, y: p.y + p.h, ...(wide >= D.titleRoom[p.i] - 1 ? t : set(videos[p.i].short, T.title.size, wide, D.caps[p.row])) } }

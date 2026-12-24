@@ -96,9 +96,9 @@ export function crop(q, w, h, sl, sr, near = null, light = false) { // light: th
 
 // An independent look at a finished panel, in px: what is cut, and what stands too near an edge.
 export function faults(q, w, h, sl, sr, W, left, top) {
-  const H = W / q.ratio, L = y => sl ? CUT * (y - h / 2) : 0, E = y => w + (sr ? CUT * (y - h / 2) : 0); let faces = 0, words = 0, close = 0, least = 99
-  q.faces.forEach((f, k) => { let out = 0; for (const [u, v] of RING) { const x = left + (f.x + (f.r - f.x) * u) * W, y = top + (f.y + (f.b - f.y) * v) * H; if (Math.min(y, h - y, x - L(y), E(y) - x) < -1.5) out++ } if (out && !(k && out === 12)) faces++ })
+  const H = W / q.ratio, L = y => sl ? CUT * (y - h / 2) : 0, E = y => w + (sr ? CUT * (y - h / 2) : 0); let faces = 0, words = 0, close = 0, least = 99, people = 0, told = 0
+  q.faces.forEach((f, k) => { let out = 0; for (const [u, v] of RING) { const x = left + (f.x + (f.r - f.x) * u) * W, y = top + (f.y + (f.b - f.y) * v) * H; if (Math.min(y, h - y, x - L(y), E(y) - x) < -1.5) out++ } if (out < 4) people++; if (out && !(k && out === 12)) faces++ })
   for (const b of q.words) { const l = left + b[0] * W, t = top + b[1] * H, r = left + b[2] * W, u = top + b[3] * H, t1 = Math.max(0, t), u1 = Math.min(h, u); if (u - t < 6) continue
     if (u <= .5 || t >= h - .5 || r <= Math.min(L(t1), L(u1)) + .5 || l >= Math.max(E(t1), E(u1)) - .5) continue
-    const g = Math.min(t, h - u, l - Math.max(L(t1), L(u1)), Math.min(E(t1), E(u1)) - r); if (g < -1) words++; else if (g < 9.5) { close++; least = Math.min(least, g) } }
-  return { faces, words, close, least } }
+    const g = Math.min(t, h - u, l - Math.max(L(t1), L(u1)), Math.min(E(t1), E(u1)) - r); if (g >= -1) told += (b[2] - b[0]) * (b[3] - b[1]) / q.mass; if (g < -1) words++; else if (g < 9.5) { close++; least = Math.min(least, g) } }
+  return { faces, words, close, least, people, told } } // people and told: who is in the picture, and how much of its words

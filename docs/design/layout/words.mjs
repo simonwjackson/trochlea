@@ -10,13 +10,13 @@ export function words(video, D, S) {
   const title = headline(v.short, to - from, T), channel = measure(v.channel, fact), why = v.why ? measure(v.why, fact) : 0, gap = v.why ? .85 * fact : 0, wide = Math.max(title.w, Math.min(channel + gap + why, to - from)), x = clamp(from, foot + (left && lit.x === 0 ? T.pad : lit.sl ? clear : T.pad), Math.max(from, to - wide))
   const block = CAP * title.size + (title.lines.length - 1) * title.lead, between = A.facts - A.top - CAP * T.focus.size - (A.lines - 1) * T.focus.lead, up = S.side === 'below' ? 0 : tall - block - between - CAP * fact // fewer lines, or more, end at the same distance from the picture
   const ty = y0 + up, fy = ty + block + between
-  // whose it is and why he sees it share one line. When they do not fit, the reason is said shorter; when that does not fit, it takes a line of its own
-  const fits = t => channel + gap + measure(t, fact) <= to - x, why_ = !why || fits(v.why) ? v.why : shorter(v.why), own = why > 0 && !fits(why_), text_ = own ? measure(v.why, fact) <= to - x ? v.why : cut_(shorter(v.why), to - x, fact) : why_, whyW = text_ ? measure(text_, fact) : 0, up2 = own && S.side === 'above' ? T.fact.lead : 0
+  // Whose it is and why he sees it share one line. When they do not fit, the reason takes a line of its own, and there the name in it
+  // gives way. "Because" always stays: without it the reason reads like a statement about the channel beside it.
+  const own = why > 0 && channel + gap + why > to - x, text_ = own ? fitted(v.why, to - x, fact) : v.why, up2 = own && S.side === 'above' ? T.fact.lead : 0
   return { title: { ...title, x, y: ty - up2 }, facts: { x, y: fy - up2, size: fact, channel: { text: v.channel, w: Math.min(channel, to - x) }, why: text_, whyX: own ? x : x + channel + gap, whyY: fy - up2 + (own ? T.fact.lead : 0) }, ...actions(v, D, S, line, left, y0, tall) } }
 
 const said = v => v.state === 'refused' ? { ...v, act: 'Undo', mark: '', channel: `Nothing more from ${v.channel}`, why: '' } : v.state === 'browser' ? { ...v, act: v.length, mark: 'away', why: 'Opens in the browser' } : v.fresh ? { ...v, act: v.length, channel: `New from ${v.channel}`, why: '' } : { ...v, act: v.length }
-const cut_ = (t, w, size) => { if (measure(t, size) <= w) return t; while (t && measure(t + '…', size) > w) t = t.slice(0, -1).trimEnd(); return t + '…' }
-const shorter = why => why.replace(/^Because you follow /, 'You follow ')
+const fitted = (t, w, size) => { if (measure(t, size) <= w) return t; while (t && measure(t + '…', size) > w) t = t.slice(0, -1).trimEnd(); return t + '…' }
 
 // The title in as large a type as its side of the cut allows; the size steps down before a word is lost
 function headline(text, width, T) { const n = T.words.lines, steps = n === 1 ? [[1, 1], [.84, 1], [.68, 2]] : [[1, 2], [.93, 2], [.86, 2], [.76, 3]]
