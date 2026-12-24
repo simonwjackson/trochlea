@@ -101,6 +101,8 @@ more_like_this(&VideoId, &Reads, &impl Past, &YouTube) -> Vec<Video>            
 - `Reads::of_language("de_DE.UTF-8")` says which scripts he reads (D15). The app takes it from the system.
 - D11, D12, D15, D16, D30, D43 and D49 are its rules. The same day, library and answers always give the same set, at whatever hour.
 - `progress` is a folder for this night. It writes there after each step, so a killed night goes on where it stopped. The folder names videos he watched: the app deletes it when the page is in place, and also after `forget` (D31).
+- A night sends fewer than 150 requests and takes about 5 minutes. Up to 36 followed channels are asked every night. More of them take turns, and then a new video has its one chance on the first morning on which its channel is asked.
+- Nobody followed and nothing watched gives `Trouble::NotFound`: there is nothing to start from (D44).
 - `look_for_new` is the first step of `choose` and shares its progress, so the New page can be shown before the picks are ready.
 - If YouTube refuses half-way, it finishes with what it has. Fewer than twelve is allowed, none is `Trouble`. `Trouble::Offline` ends it at once, and the next call goes on from there. `Trouble::Changed` means that yesterday's page is better.
 
