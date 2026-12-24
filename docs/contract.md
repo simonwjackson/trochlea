@@ -124,7 +124,7 @@ forget(&VideoId, progress: &Path, Option<&mut DailySet>)                        
 - `Reads::of_language("de_DE.UTF-8")` says which scripts he reads (D15). The app takes it from the system.
 - D11, D12, D15, D16, D30, D43 and D49 are its rules. The same day, library and answers always give the same set, at whatever hour.
 - `progress` is a folder for this night. It writes there after each step, so a killed night goes on where it stopped. The folder names videos he watched: the app deletes it when the page is in place.
-- When he deletes a video from his history, call `forget` of `library` and then `forget` of `picks`, also while a night runs. The second one cleans the folder of the night and the finished set, and may be called again. The app saves the set. A pick that he watched and deleted stays on the page: it is an offer, and the page stays the same all day (D11, D31).
+- When he deletes a video from his history, call `forget` of `player`, then `forget` of `library`, and then `forget` of `picks`, also while a night runs. The second one cleans the folder of the night and the finished set, and may be called again. The app saves the set. A pick that he watched and deleted stays on the page: it is an offer, and the page stays the same all day (D11, D31).
 - The feed of every followed channel is asked every night, so that a new video has its one chance the next morning (D30). That is one small request for each, up to 300 channels, with a limit of its own. More than 300 take turns.
 - All other requests of a night are fewer than 150. A night takes about 5 minutes, and with 300 followed channels about 20.
 - When feeds do not answer, up to 36 of their channels are asked for their lists, in turns, within the limit of the others. The log says how many.
@@ -182,6 +182,7 @@ go_back() -> Version
 
 Player::new(Setup, sources, kept, Frames, tell) -> Player
 player.open(Open { video, from_ms, skip, once_more })                player.send(Command)
+player.forget(&VideoId)                           // D31, before that of library. The only call that waits
 ```
 
 - Every call of `Streams` gives `Result<_, Trouble>`. A `Stream` has all pictures, because another quality must not cost another lookup. It is kept in memory until its addresses end, and never on the disk (D31).
