@@ -1,1 +1,18 @@
 //! Keeps what he did, and never what he ignored.
+//!
+//! [`Library`] is the only way in. `docs/contract.md` lists its calls.
+
+mod deeds;
+mod files;
+mod library;
+mod played;
+mod questions;
+mod rows;
+mod settings;
+mod steps;
+mod store;
+
+pub use deeds::Undo;
+pub use library::Library;
+pub use questions::{Followed, How, PAGE, Page, Seen};
+pub use settings::{Setting, Settings, WatchLater};
