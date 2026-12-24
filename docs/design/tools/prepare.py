@@ -36,6 +36,8 @@ GONE, SEEN = 5.5, 36.                  # a watched picture: its mean lightness i
 # ---- room for the words that a picture brings
 SMALL = .025                           # letters under this part of the height are texture, not words
 ASIDE, ABOVE, MOST = .11, .10, .11     # words stand this far inside; a picture is continued by at most MOST on a side
+STEADY = 10.                           # and only past an edge that is calm: no place in it is further than this from a soft gradient, in levels of 255
+LINE, FRAME = 16., .75                 # and that has no frame: a line beside the edge, a step of LINE levels along FRAME of its length
 
 
 def lightness(y): return np.where(y > .008856, 116 * np.cbrt(np.maximum(y, 0)) - 16, 903.3 * y) # L* of linear light
@@ -171,11 +173,29 @@ def words(model, bgr):
 
 
 def margin(found, people):
-    """Words that stand too near the edge of their own picture get room: the picture is continued there, but never beside a face that touches the edge."""
+    """Words that stand too near the edge of their own picture want room: the picture would be continued there, but never beside a face that touches the edge."""
     tallest = max((f[3] for f in people), default=0); people = [f for f in people if f[3] >= .6 * tallest]
     near = [min([1.] + [b[0] for b in found]), min([1.] + [b[1] for b in found]), min([1.] + [1 - b[2] for b in found]), min([1.] + [1 - b[3] for b in found])]
     held = [any(f[0] < .02 for f in people), any(f[1] < .02 for f in people), any(f[0] + f[2] > .98 for f in people), any(f[1] + f[3] > .98 for f in people)]
     return [0 if h else min(MOST, max(0, want - n)) for n, want, h in zip(near, (ASIDE, ABOVE, ASIDE, ABOVE), held)]
+
+
+def calm(bgr, side, deep):
+    """May the picture be continued past this edge (0 left, 1 top, 2 right, 3 bottom)? Only where nobody can see it: the part that the mirror
+    repeats, `deep` px and at least 2 % of the height, is one colour or a soft gradient along the whole edge, and no frame runs beside it.
+    Letters, a logo or a thing in that part make it not calm. Then the picture stays as its maker made it, also when its words touch its edge."""
+    h, w = bgr.shape[:2]; edge = np.ascontiguousarray([np.rot90(bgr, -1), bgr, np.rot90(bgr), bgr[::-1]][side]).astype(np.float32) # the edge is the first line now
+    still = lambda part, much: cv2.GaussianBlur(part, (0, 0), much * h, borderType=cv2.BORDER_REPLICATE) # past its end a line goes on as it ends
+    strip = still(edge[:max(deep, round(.02 * h))], .002)
+    if np.abs(strip - still(strip, .08)).max() >= STEADY: return False
+    near = still(edge[:round(.14 * edge.shape[0])], .002); step = max(2, round(.008 * h))
+    return (np.abs(near[step:] - near[:-step]).max(2) > LINE).mean(1).max() < FRAME
+
+
+def room_for(bgr, found, people):
+    """The margin that the words want, where the edge allows it."""
+    h, w = bgr.shape[:2]; free = [min([1.] + [x[0] for x in found]), min([1.] + [x[1] for x in found]), min([1.] + [1 - x[2] for x in found]), min([1.] + [1 - x[3] for x in found])]
+    return [m if m and calm(bgr, side, min(round(m * k), max(2, int(f * k) - 8))) else 0 for side, (m, f, k) in enumerate(zip(margin(found, people), free, (w, h, w, h)))]
 
 
 def continued(bgr, room, found):
@@ -208,7 +228,7 @@ def picture(root, models, path):
     cv2.setNumThreads(1)
     bgr = bars(cv2.imread(str(path)))
     found, people = words(models / "words.onnx", bgr), faces(models / "faces.onnx", bgr)
-    room = margin(found, [f["box"] for f in people]); l, t, r, b = room; W, H = 1 + l + r, 1 + t + b
+    room = room_for(bgr, found, [f["box"] for f in people]); l, t, r, b = room; W, H = 1 + l + r, 1 + t + b
     image = continued(bgr, room, found); mx, my = detail(bgr)
     known = dict(size=[image.shape[1], image.shape[0]], faces=[dict(box=[(f["box"][0] + l) / W, (f["box"][1] + t) / H, f["box"][2] / W, f["box"][3] / H], eye=(f["eye"] + t) / H) for f in people],
                  words=[[(x0 + l) / W, (y0 + t) / H, (x1 + l) / W, (y1 + t) / H] for x0, y0, x1, y1 in found], detail=[(mx + l) / W, (my + t) / H], own=[l / W, t / H, (1 + l) / W, (1 + t) / H]) # own: where the picture itself lies, without its margin

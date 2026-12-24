@@ -30,6 +30,7 @@ function table2(grid) { const s = new Float64Array((COLS + 1) * (ROWS + 1)); for
 function corner(s, x, y) { x = Math.min(COLS, Math.max(0, x * COLS)); y = Math.min(ROWS, Math.max(0, y * ROWS)); const i = Math.min(COLS - 1, x | 0), j = Math.min(ROWS - 1, y | 0), f = x - i, g = y - j, a = j * (COLS + 1) + i, b = a + COLS + 1; return (s[a] * (1 - f) + s[a + 1] * f) * (1 - g) + (s[b] * (1 - f) + s[b + 1] * f) * g }
 const part = (s, x0, y0, x1, y1) => corner(s, x1, y1) - corner(s, x0, y1) - corner(s, x1, y0) + corner(s, x0, y0)
 const STILL = [[0, 0, 1]] // no edge moves
+const ENDS = .002 // so near to an edge of the panel, in panel heights, the picture ends there
 const EDGE = .03 // an edge is felt this far on both sides, as a part of the picture
 
 const RING = Array.from({ length: 12 }, (_, k) => [.5 + Math.cos(k * Math.PI / 6) / 2, .5 + Math.sin(k * Math.PI / 6) / 2])
@@ -61,10 +62,10 @@ export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10
       if (worst && !k) cost += PRICE.eyes * Math.max(0, Math.abs(t + .42 * h - .48) - .12); else if (!worst) cost += 2.5 * Math.max(0, .2 * h - t) // a face that cannot be whole still shows its eyes; a whole one its hair
       if (cost >= limit) return }
     if (nobody) cost += PRICE.nobody
-    let crammed = 0; for (let z = 0; z < S; z++) { const [dl, dr, weight] = shifts[z]
+    let crammed = 0; for (let z = 0; z < S; z++) { const [dl, dr, weight] = shifts[z], endT = top > -ENDS, endB = top + H < 1 + ENDS, endL = !sl && left > dl - ENDS, endR = !sr && left + W < a + dr + ENDS // where the picture itself ends, its words stand as its maker put them: only an edge that we cut asks for room
       for (let k = 0; k < n; k++) { const b = q.words[k], l = left + b[0] * W, t = top + b[1] * H, r = left + b[2] * W, u = top + b[3] * H, t1 = Math.max(0, t), u1 = Math.min(1, u), o = PLATE * (u - t), m = z * n + k, low = Math.max(L(t1), L(u1)) + dl, high = Math.min(E(t1), E(u1)) + dr; inside[m] = 9; cut[m] = 0
         if (u + o <= 0 || t - o >= 1 || r + o <= Math.min(L(t1), L(u1)) + dl || l - o >= Math.max(E(t1), E(u1)) + dr) { cost += weight * dearer * (first ? 1.5 : 7) * (b[2] - b[0]) * (b[3] - b[1]) / q.mass; continue } // left out: a small loss, or a large one when the words are the picture
-        inside[m] = Math.min(t, 1 - u, l - low, high - r); cut[m] = inside[m] < -.004 ? PRICE.words * (.6 + 8 * (b[3] - b[1])) : 0; const tall = Math.min(.2, u - t); if (!z && inside[m] < tall) crammed = Math.max(crammed, (tall - inside[m]) / .2) } } // large letters want more room, as much as they are high
+        inside[m] = Math.min(endT ? 9 : t, endB ? 9 : 1 - u, endL ? 9 : l - low, endR ? 9 : high - r); cut[m] = inside[m] < -.004 ? PRICE.words * (.6 + 8 * (b[3] - b[1])) : 0; const tall = Math.min(.2, u - t); if (!z && inside[m] < tall) crammed = Math.max(crammed, (tall - inside[m]) / .2) } } // large letters want more room, as much as they are high
     cost += PRICE.tight * Math.min(1, crammed)
     let worst = 0
     for (let j = 0; j < needs.length; j++) { const need = needs[j]; let c = cost
@@ -103,10 +104,12 @@ export function crop(q, w, h, sl, sr, near = null, light = false, reach = null, 
 
 // THE LAW OF THE LIGHT: a lit picture cuts no face and none of its own words. `shapes` are the slots that it may take, the best first.
 // The first one that keeps the law and shows everybody and every word is taken; else the one that leaves out the least.
+// But a picture that would lose somebody, or more than a third of its words, is shown whole and a little smaller, as its maker made it.
+const LOSS = 2.7 // see `missing`: a third of the words is 8 / 3
 export function lawful(q, shapes, sl, sr, was) { let best = null
   const missing = c => 100 * (c.faces + c.words) + 10 * Math.max(0, Math.max(was?.people ?? 0, q.faces.length) - c.people) + 8 * Math.max(0, 1 - c.told) * (q.words.length ? 1 : 0) + (c.close ? .9 * Math.max(0, 9.5 - c.least) : 0) // words that nearly touch an edge are as bad as words left out
   for (const [w, h] of shapes) for (const c of [crop(q, w, h, sl, sr, was && { ...was, hold: .12 }, true), ...full(q, w, h, sl, sr)]) { const lost = missing(c); if (!best || lost < best.lost - .5) best = { w, h, crop: c, lost }; if (lost < .5) return best }
-  if (best.lost >= 100) { const [w, h0] = shapes[0], lean = (sl + sr) * SLOPE * h0 / 2, h = Math.max(h0, (w - lean) / q.ratio), c = inside(q, w, h, sl, sr); if (!c.faces && !c.words) best = { w, h, crop: c, lost: 0, inside: true } }
+  if (best.lost >= LOSS) { const [w, h0] = shapes[0], lean = (sl + sr) * SLOPE * h0 / 2, h = Math.max(h0, Math.min((w - lean) / q.ratio, Math.max(...shapes.map(s => s[1])))), c = inside(q, w, h, sl, sr), lost = missing(c); if (!c.faces && !c.words && lost < best.lost - .5) best = { w, h, crop: c, lost, inside: true } }
   return best }
 // As much of the picture as the slot can hold: it touches the slot on two sides, and lies left, in the middle or right in it
 function full(q, w, h, sl, sr) { const lean = SLOPE * h / 2, x0 = -sl * lean, wide = w + (sl + sr) * lean, W = Math.max(wide, h * q.ratio), H = W / q.ratio; return [.5, 0, 1].map(k => { const left = x0 - (W - wide) * k, top = -(H - h) * k; return { W, left, top, cost: 0, ...faults(q, w, h, sl, sr, W, left, top) } }) }
@@ -119,5 +122,5 @@ export function faults(q, w, h, sl, sr, W, left, top) {
   q.faces.forEach((f, k) => { let out = 0; for (const [u, v] of RING) { const x = left + (f.x + (f.r - f.x) * u) * W, y = top + (f.y + (f.b - f.y) * v) * H; if (Math.min(y, h - y, x - L(y), E(y) - x) < -1.5) out++ } if (out < 4) people++; if (out && !(k && out === 12)) faces++ })
   for (const b of q.words) { const l = left + b[0] * W, t = top + b[1] * H, r = left + b[2] * W, u = top + b[3] * H, t1 = Math.max(0, t), u1 = Math.min(h, u); if (u - t < 6) continue
     if (u <= .5 || t >= h - .5 || r <= Math.min(L(t1), L(u1)) + .5 || l >= Math.max(E(t1), E(u1)) - .5) continue
-    const g = Math.min(t, h - u, l - Math.max(L(t1), L(u1)), Math.min(E(t1), E(u1)) - r); if (g >= -1) told += (b[2] - b[0]) * (b[3] - b[1]) / q.mass; if (g < -1) words++; else if (g < 9.5) { close++; least = Math.min(least, g) } }
+    const g = Math.min(top > -.5 ? h : t, top + H < h + .5 ? h : h - u, !sl && left > -.5 ? h : l - Math.max(L(t1), L(u1)), !sr && left + W < w + .5 ? h : Math.min(E(t1), E(u1)) - r); if (g >= -1) told += (b[2] - b[0]) * (b[3] - b[1]) / q.mass; if (g < -1) words++; else if (g < 9.5) { close++; least = Math.min(least, g) } }
   return { faces, words, close, least, people, told } } // people and told: who is in the picture, and how much of its words

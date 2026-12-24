@@ -79,13 +79,22 @@ In the tall form the words are chosen by what they leave empty: 3 for each px th
 | People, but nobody in sight | 260 |
 | A face that cannot be whole and shows no eyes | up to 60 for each panel height that the eyes are off |
 | A cut word | 44 x (0.6 + 8 x its height in the picture) |
-| A word nearer than 10.5 px to an edge | 10 to 40 |
+| A word nearer than 10.5 px to an edge that we cut. Where the picture itself ends at the edge of the panel (within 0.002 of its height), nothing | 10 to 40 |
 | Large letters with less room than they are high | up to 12 |
 | An edge through something that stands out | 26 x how much, each side |
 | The added margin in sight | 5 for each tenth, 45 in the light |
 | What matters and is left out | 4 for all of it, 9 without a face |
 | Top of a picture without a face | 14 for all of it, because of heads that nobody found |
 | Size, middle, eye level | 0 to 3 each |
+
+**The light.** `lawful` tries the slots, the best first, and takes the first in which nobody and no word is cut, left out, or too near to an edge that we cut. When none is free of that, it takes the one that loses least. If that still loses somebody or more than a third of the words (`LOSS`), the picture is shown whole and smaller (`inside`): its corner touches the cut, and it is never higher than the highest slot.
+
+**The added margin** comes from `tools/prepare.py`, and only few pictures have one: 11 of 124 in seven days and the lists. `calm` allows it for an edge when
+
+1. the part that is repeated (at least 2 % of the height), softened by 0.002 of the height, stays within `STEADY` = 10 levels of itself softened by 0.08 of the height, and
+2. no line runs beside the edge: within 14 % of the way in, no step of more than `LINE` = 16 levels over 0.008 of the height along `FRAME` = 75 % of the edge.
+
+Both blurs repeat the last value past the end. Of 218 edges that asked for room, the calm ones measured up to 8.2 and the next one 12.0.
 
 In the light the losses count double. Letters under 6 px count 0.12.
 

@@ -69,7 +69,11 @@ Sizes lie on a line between two windows: `step = clamp(0, min((w - 450) / 830, (
 | Play, height | 40 | 44 |
 | The strip with the tools | 48 | 48 |
 
-Words inside a picture keep 10.5 px to its edges, or they are not there. Two edges either touch, or stand clearly apart.
+Words inside a picture keep 10.5 px to an edge that we cut, or they are not there. At the picture's own edge they stand as its maker put them.
+
+A picture gets painted room beside its words only where nobody can see it: the edge must be calm, one colour or a soft gradient (nothing in it further than 10 of 255 levels from that), and without a frame. Else it is shown as it is. A lit picture that would lose a person, or more than a third of its words, to the cut is shown whole and a little smaller, with the dark of the cut beside it.
+
+Two edges either touch, or stand clearly apart.
 
 ## The cut
 
