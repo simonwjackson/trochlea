@@ -1,6 +1,6 @@
 # README pictures
 
-These pictures show the design, not a running app. They were drawn by the layout and drawing code of the design guide, with the [invented day](../../material/README.md). Once the app runs, pictures of the real app replace them.
+These pictures show the design, not a running app. They were drawn by the layout and drawing code of the design guide, with an earlier set of generated pictures. The [invented day](../../material/README.md) of real photographs replaces them with the next README. Once the app runs, pictures of the real app replace them.
 
 | File | What it is |
 | --- | --- |

@@ -135,8 +135,9 @@ turn down won't be added.
 - There is no support promise.
 - The code is licensed under [GPL-3.0-or-later](LICENSE).
 - The trochlea is a small pulley in the eye socket. It helps the eye turn.
-- The videos, channels and people in these pictures are invented.
-  [material](material/README.md) says how they were made.
+- The videos and channels in these pictures are invented, and the pictures were
+  made by a computer. New ones, from [real photographs](material/README.md),
+  replace them soon.
 - Trochlea is not connected to YouTube or Google.
 
 </details>
