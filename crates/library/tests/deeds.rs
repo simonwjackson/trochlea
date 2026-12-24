@@ -377,6 +377,25 @@ fn d58_nobody_else_on_the_computer_can_read_it() {
 }
 
 #[test]
+fn d47_one_video_says_the_same_as_the_history() {
+    let folder = tempdir().unwrap();
+    let library = quiet(folder.path());
+    library.played_to(&video(1), 400, at(1)).unwrap();
+    library.played_to(&video(2), 850, at(2)).unwrap();
+    // Watched, and now he is in the middle of it once more.
+    library.played_to(&video(3), 995, at(3)).unwrap();
+    library.played_to(&video(3), 200, at(4)).unwrap();
+    let how = |number| library.seen(&id(number)).unwrap().map(|seen| seen.how);
+    assert_eq!(how(1), Some(How::Halfway { place: 400 }));
+    assert_eq!(how(2), Some(How::Watched));
+    assert_eq!(how(3), Some(How::Halfway { place: 200 }));
+    assert_eq!(how(4), None);
+    for seen in library.history(0).unwrap().items {
+        assert_eq!(library.seen(&seen.id).unwrap(), Some(seen));
+    }
+}
+
+#[test]
 fn several_threads_share_one_library() {
     let folder = tempdir().unwrap();
     let library = quiet(folder.path());

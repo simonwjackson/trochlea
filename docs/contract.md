@@ -53,6 +53,7 @@ forget(&VideoId)                         // leaves no trace (D31)
 // what the parts ask
 followed() -> Vec<Followed { channel, since }>
 is_watched(&VideoId) -> bool             place(&VideoId) -> Option<u32>
+seen(&VideoId) -> Option<Seen>           // one video as the history has it, for the rows of other lists
 is_refused(&VideoId, &ChannelId) -> bool is_swiped(&VideoId) -> bool
 refused(page: u32) -> Page<Refused { refusal, at }>       // newest first, 20 at a time, from page 0
 history(page: u32) -> Page<Seen>         // half-watched on top (D56), 20 at a time, from page 0

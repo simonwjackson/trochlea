@@ -129,6 +129,14 @@ impl Library {
         self.ask(|truth| Ok(rows::record_of(truth, video)?.and_then(|record| record.place)))
     }
 
+    /// What he did with one video, as his history says it. `None` when it is not in there.
+    ///
+    /// # Errors
+    /// [`Trouble::Disk`] when the file cannot be read.
+    pub fn seen(&self, video: &VideoId) -> Result<Option<Seen>, Trouble> {
+        self.ask(|truth| Ok(rows::record_of(truth, video)?.map(Seen::from)))
+    }
+
     /// Whether he said "Not for me" to the video or to its channel.
     ///
     /// # Errors
