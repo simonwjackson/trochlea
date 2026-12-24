@@ -36,6 +36,8 @@
                 (lib.fileset.maybeMissing ./material)
                 # pictures: its two models, and what its tests compare with.
                 (lib.fileset.fileFilter (file: file.hasExt "onnx" || file.hasExt "json") ./crates)
+                # library: files that earlier versions wrote.
+                (lib.fileset.fileFilter (file: file.hasExt "db") ./crates/library/tests)
               ];
             };
           };
