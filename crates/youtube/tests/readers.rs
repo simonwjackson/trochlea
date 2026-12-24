@@ -250,6 +250,24 @@ fn when_the_feeds_are_down_the_list_answers_and_the_feeds_rest() {
 }
 
 #[test]
+fn a_feed_alone_is_one_request_and_says_what_is_missing() {
+    let at = youtube();
+    assert_eq!(at.youtube.feed(&kiln()).unwrap().len(), 15);
+    let down = with(vec![("/feeds/", Says::Status(503))]);
+    for _ in 0..2 {
+        // One failure says nothing about the next channel. Whoever asks many decides when to stop.
+        assert_eq!(
+            down.youtube.feed(&kiln()).unwrap_err(),
+            Trouble::NotAnswering
+        );
+    }
+    assert_eq!(down.youtube.asked(), 2);
+    assert!(down.youtube.newest_in_list(&kiln()).unwrap().len() > 15);
+    let none = with(vec![("/feeds/", Says::Status(404))]);
+    assert_eq!(none.youtube.feed(&kiln()).unwrap_err(), Trouble::NotFound);
+}
+
+#[test]
 fn d15_related_videos_leave_shorts_out_and_know_a_finished_stream() {
     let at = youtube();
     let beside = at.youtube.related(&clock_video(), None).unwrap();

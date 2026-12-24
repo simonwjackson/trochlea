@@ -216,23 +216,34 @@ impl Queue {
         (now < until && until.duration_since(now) <= REFUSED_FOR).then_some(until)
     }
 
-    /// YouTube refused. Everybody who asks for this kind now hears so without a request.
+    /// YouTube refused. Everybody who asks for this kind now hears so without a request, and later goes slower.
     pub fn refused(&self, kind: Kind) -> Trouble {
         let now = self.clock.now();
-        let gap_seconds = (self.gap(kind, now) * 2).min(SLOWEST);
-        let until = now.checked_add(REFUSED_FOR).unwrap_or(Timestamp::MAX);
         let slower_until = now.checked_add(SLOWER_FOR).unwrap_or(Timestamp::MAX);
+        let trouble = self.pause(kind, slower_until, (self.gap(kind, now) * 2).min(SLOWEST));
+        tracing::warn!(?kind, %trouble, "a pause");
+        trouble
+    }
+
+    /// The server is down. Asking again at once is of no use, but nobody asked too fast.
+    pub fn down(&self, kind: Kind) -> Trouble {
+        let now = self.clock.now();
+        let trouble = self.pause(kind, now, self.gap(kind, now));
+        tracing::warn!(?kind, "the server is down");
+        trouble
+    }
+
+    fn pause(&self, kind: Kind, slower_until: Timestamp, gap_seconds: u32) -> Trouble {
+        let until = self.clock.now().checked_add(REFUSED_FOR);
+        let until = until.unwrap_or(Timestamp::MAX);
+        let pause = Pause {
+            until,
+            slower_until,
+            gap_seconds,
+        };
         self.memory.change(|kept| {
-            kept.pauses.insert(
-                kind,
-                Pause {
-                    until,
-                    slower_until,
-                    gap_seconds,
-                },
-            );
+            kept.pauses.insert(kind, pause);
         });
-        tracing::warn!(?kind, %until, "YouTube refuses");
         self.moved.notify_all();
         Trouble::Refused { until }
     }

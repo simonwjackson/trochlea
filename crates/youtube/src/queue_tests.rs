@@ -242,3 +242,22 @@ fn a_thread_that_wakes_late_tells_whoever_is_first_by_then() {
         );
     });
 }
+
+#[test]
+fn a_server_that_is_down_rests_and_does_not_get_slower() {
+    in_time(|| {
+        let folder = tempfile::tempdir().unwrap();
+        let (clock, queue) = queue(&folder.path().join("v"));
+        let until = start().checked_add(REFUSED_FOR).unwrap();
+        assert_eq!(queue.down(Kind::Feed), Trouble::Refused { until });
+        assert!(queue.turn(Kind::Feed, Urgency::Night).is_err());
+        clock.set(until);
+        drop(queue.turn(Kind::Feed, Urgency::Night).unwrap());
+        drop(queue.turn(Kind::Feed, Urgency::Night).unwrap());
+        assert_eq!(
+            clock.now().duration_since(until).as_secs(),
+            2,
+            "the usual gap"
+        );
+    });
+}

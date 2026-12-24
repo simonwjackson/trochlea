@@ -23,8 +23,18 @@ impl YouTube {
         match self.feed(channel) {
             Ok(cards) => return Ok(cards),
             Err(Trouble::Offline) => return Err(Trouble::Offline),
+            // The server is down for a while, and the next channel would run into it again.
+            Err(Trouble::NotAnswering) => drop(self.shared.queue.down(Kind::Feed)),
             Err(trouble) => tracing::info!(%trouble, "no feed, asking for the list"),
         }
+        self.newest_in_list(channel)
+    }
+
+    /// The same from the list alone, for whoever knows that the feeds are down.
+    ///
+    /// # Errors
+    /// See [`Trouble`]. A channel without long videos has none, which is no error.
+    pub fn newest_in_list(&self, channel: &ChannelId) -> Result<Vec<Card>, Trouble> {
         none_when_missing(self.uploads(channel, "UULF").map(|listed| listed.cards))
     }
 
@@ -42,14 +52,15 @@ impl YouTube {
         Ok(cards)
     }
 
-    fn feed(&self, channel: &ChannelId) -> Result<Vec<Card>, Trouble> {
+    /// The same from the feed alone, for whoever asks many channels. One request, whatever happens.
+    ///
+    /// # Errors
+    /// [`Trouble::NotFound`] when the channel has no such feed: it is gone, or has no long videos.
+    /// [`Trouble::NotAnswering`] when the server is down, which says nothing about the rest of YouTube.
+    pub fn feed(&self, channel: &ChannelId) -> Result<Vec<Card>, Trouble> {
         let list = channel.as_str().trim_start_matches("UC");
         let url = format!("https://www.youtube.com/feeds/videos.xml?playlist_id=UULF{list}");
-        let answer = match self.fetch(Kind::Feed, Request::get(url)) {
-            // The server is down for a while, and every channel would run into it again.
-            Err(Trouble::NotAnswering) => return Err(self.refused(Kind::Feed)),
-            other => other?,
-        };
+        let answer = self.fetch(Kind::Feed, Request::get(url))?;
         match answer.status {
             200 => read(&answer.body).ok_or_else(|| changed("feed", "no entries")),
             404 => Err(Trouble::NotFound),
