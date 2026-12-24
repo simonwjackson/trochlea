@@ -7,6 +7,8 @@
 MATERIAL holds stills/ID.jpg and more/ID.jpg, and for a video that plays moments/NNN.jpg. Writes
   night/ID.jpg   the waiting picture, a photograph taken at night
   lit/ID.jpg     the picture under the light
+  gone/ID.jpg    the picture of a watched video: no colour, and darker than anything that waits
+  glow/ID.jpg    a small, very soft copy: the light that this picture throws on what is around it
   pictures.json  what the layout must know: size, faces, words, and the middle of a picture without a face
   strip.json     the face and the detail of every moment
 MODELS is a folder for the two small models (YuNet finds faces, PP-OCRv3 finds words). They are fetched when missing.
@@ -26,10 +28,18 @@ CALM, BURN, BRUSH = .10, .74, .11      # an area brighter than CALM is burned; t
 LAMP = .8                              # the most a lamp may change a face, in natural log
 FALL = .62                             # how much darker a bright wall is in the far corner
 COLOUR, MOON = .74, np.array([1.42, 1.0, .74], np.float32)
+FLOOR, ROOF = 15., 21.                 # the mean lightness (L*, 0 to 100) of every waiting picture lies between these two
+WHITE = .68                            # how much of its light a large white area loses on top of that
+BRIGHT = 78.                           # raising a dark picture never makes its brightest parts lighter than this
+GONE, SEEN = 7.5, 36.                  # a watched picture: its mean lightness is never above GONE, and its brightest parts come up to SEEN, so that it is still recognised
 
 # ---- room for the words that a picture brings
 SMALL = .025                           # letters under this part of the height are texture, not words
 ASIDE, ABOVE, MOST = .11, .10, .11     # words stand this far inside; a picture is continued by at most MOST on a side
+
+
+def lightness(y): return np.where(y > .008856, 116 * np.cbrt(np.maximum(y, 0)) - 16, 903.3 * y) # L* of linear light
+def light_of(l): return ((l + 16) / 116) ** 3 if l > 8 else l / 903.3
 
 
 def night(bgr, faces, middle):
@@ -54,8 +64,39 @@ def night(bgr, faces, middle):
         gain = np.clip(np.log(FACE / np.median(out[d < .8])), -LAMP, LAMP) * np.exp(-(d / 1.45) ** 3)
         lamp = np.where(np.abs(gain) > np.abs(lamp), gain, lamp)
     out = out * np.exp(cv2.GaussianBlur(lamp, (0, 0), h * .02))
+    # 6 every picture waits at about the same brightness: white slabs are held down, then the whole is brought between FLOOR and ROOF
+    pale = np.clip((area - .28) / .3, 0, 1) * np.clip(1.6 - 4 * (linear.max(2) - linear.min(2)), 0, 1) # a white slab, not a bright face or a sky
+    out = out * (1 - WHITE * cv2.GaussianBlur(pale.astype(np.float32), (0, 0), h * .03))
+    for _ in range(6):
+        mean, top = float(lightness(out).mean()), max(1e-3, float(np.percentile(out, 98.5))); goal = min(ROOF, max(FLOOR, mean))
+        gain = light_of(goal + 2) / light_of(mean + 2); out = out * (min(gain, max(1, light_of(BRIGHT) / top)) if gain > 1 else gain) # a picture that is black by nature stays black
     colour = out[..., None] * (linear / light[..., None] * COLOUR + MOON * (1 - COLOUR))
     return (np.clip(colour, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)
+
+
+def gone(dark):
+    """A watched picture is spent: the night copy without its colour, flat, and at one low level."""
+    grey = (dark.astype(np.float32) / 255) ** 2.2 @ LUMA
+    grey = grey * light_of(SEEN) / max(1e-4, float(np.percentile(grey, 98.5)))
+    for _ in range(6): mean = float(lightness(grey).mean()); grey = grey * (light_of(GONE) / light_of(mean) if mean > GONE else 1)
+    grey = np.minimum(grey, light_of(SEEN + 4)); return cv2.merge([(np.clip(grey, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)] * 3)
+
+
+def glow(bright):
+    """What a lit picture throws on the wall beside it: its own colours, spread out and a little stronger."""
+    small = cv2.resize(bright, (32, 18), interpolation=cv2.INTER_AREA).astype(np.float32) / 255; small = cv2.GaussianBlur(small, (0, 0), 3.2)
+    grey = (small @ LUMA)[..., None]; small = np.clip(grey + (small - grey) * 1.35, 0, 1); top = float(np.percentile(small.max(2), 90)); return (np.clip(small * (.86 / max(top, .12)), 0, 1) * 255).astype(np.uint8)
+
+
+def matters(bgr, people, found):
+    """Where the picture says something, on a grid of 32 x 18, 0 to 99: what stands out from the whole picture in colour or
+    lightness, faces, and words. A crop is judged by how much of this it keeps, and by what its edges cut through."""
+    lab = cv2.cvtColor(cv2.resize(bgr, (320, 180), interpolation=cv2.INTER_AREA).astype(np.float32) / 255, cv2.COLOR_BGR2LAB)
+    out = np.linalg.norm(cv2.GaussianBlur(lab, (0, 0), 2) - np.median(lab.reshape(-1, 3), axis=0), axis=2); fine = cv2.GaussianBlur(np.abs(lab[..., 0] - cv2.GaussianBlur(lab[..., 0], (0, 0), 5)), (0, 0), 5)
+    out = np.clip(out / max(1e-3, np.percentile(out, 97)), 0, 1) * .6 + np.clip(fine / max(1e-3, np.percentile(fine, 97)), 0, 1) * .4
+    for x, y, w, h in people: out[max(0, int((y - .15 * h) * 180)):int((y + 1.1 * h) * 180), max(0, int(x * 320)):int((x + w) * 320)] = 1.6
+    for l, t, r, b in found: out[int(t * 180):int(np.ceil(b * 180)), int(l * 320):int(np.ceil(r * 320))] = 1.2
+    grid = cv2.resize(out, (32, 18), interpolation=cv2.INTER_AREA) ** 1.6; return [int(v) for v in np.clip(grid / max(1e-3, grid.max()) * 99, 0, 99).reshape(-1)]
 
 
 def lit(bgr):
@@ -165,8 +206,8 @@ def picture(root, models, path):
     image = continued(bgr, room, found); mx, my = detail(bgr)
     known = dict(size=[image.shape[1], image.shape[0]], faces=[dict(box=[(f["box"][0] + l) / W, (f["box"][1] + t) / H, f["box"][2] / W, f["box"][3] / H], eye=(f["eye"] + t) / H) for f in people],
                  words=[[(x0 + l) / W, (y0 + t) / H, (x1 + l) / W, (y1 + t) / H] for x0, y0, x1, y1 in found], detail=[(mx + l) / W, (my + t) / H], own=[l / W, t / H, (1 + l) / W, (1 + t) / H]) # own: where the picture itself lies, without its margin
-    cv2.imwrite(str(root / "night" / path.name), night(image, [f["box"] for f in known["faces"]], known["detail"]), [cv2.IMWRITE_JPEG_QUALITY, 90])
-    cv2.imwrite(str(root / "lit" / path.name), lit(image), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    dark, bright = night(image, [f["box"] for f in known["faces"]], known["detail"]), lit(image); known["matters"] = matters(image, [f["box"] for f in known["faces"]], known["words"])
+    for folder, copy in (("night", dark), ("lit", bright), ("gone", gone(dark)), ("glow", glow(bright))): cv2.imwrite(str(root / folder / path.name), copy, [cv2.IMWRITE_JPEG_QUALITY, 90])
     return path.stem, short(known)
 
 
@@ -180,7 +221,7 @@ def moment(root, models, path):
 
 if __name__ == "__main__":
     root = pathlib.Path(sys.argv[1]).resolve(); models = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else root / "models").resolve()
-    for folder in (models, root / "night", root / "lit"): folder.mkdir(parents=True, exist_ok=True)
+    for folder in (models, root / "night", root / "lit", root / "gone", root / "glow"): folder.mkdir(parents=True, exist_ok=True)
     for name, url in MODEL.items():
         if not (models / name).exists(): (models / name).write_bytes(urllib.request.urlopen(url, timeout=60).read())
     os.nice(10); stills = sorted([*(root / "stills").glob("*.jpg"), *(root / "more").glob("*.jpg")])

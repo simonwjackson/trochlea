@@ -30,14 +30,14 @@ def photo(css):
     js("(()=>{let s=document.getElementById('chk')||document.head.appendChild(Object.assign(document.createElement('style'),{id:'chk'}));s.textContent=" + json.dumps(css) + ";return 1})()")
     time.sleep(.12); f = pathlib.Path("/tmp") / f"{session}.png"; browse("screenshot", str(f)); im = np.asarray(Image.open(f).convert("RGB")).astype(np.int16); f.unlink(); return im
 STILL = "*,*::before,*::after{transition:none!important}"
-LETTERS = STILL + "*,*::before{background:transparent!important;color:#fff!important}html,body{background:#000!important}img,.panel,.glow,.fade,.dark,.play svg{visibility:hidden!important}.words.on{opacity:1!important}"
-THINGS = STILL + ":root{--bone:#00f!important}*{color:transparent!important}.glow,.fade{display:none!important}.panel{background:#f00!important}.panel>*{visibility:hidden!important}.frame,.strip img{filter:brightness(0) invert(1)}.strip>*{opacity:1!important}svg{visibility:hidden!important}.play svg{visibility:visible!important}.play svg path{fill:#00f}"
+LETTERS = STILL + "*,*::before{background:transparent!important;color:#fff!important}html,body{background:#000!important}img,.panel,.glow,.fade,.dark,.cut,.tip,.film,.door,.chosen,.play svg{visibility:hidden!important}.words.on{opacity:1!important}"
+THINGS = STILL + ":root{--bone:#00f!important}*{color:transparent!important}.glow,.fade,.film,.tip,.bead,.dawn{display:none!important}.panel{background:var(--tag)!important}.panel>*{visibility:hidden!important}.cut,.door{background:#fff!important}.words{z-index:9}.frame,.strip img{filter:brightness(0) invert(1)}.strip>*{opacity:1!important}svg{visibility:hidden!important}.play svg{visibility:visible!important}.play svg path{fill:#00f}"
 ITEMS = """(()=>{const out=[],v=document.getElementById('view'),shown=e=>{for(let o=e;o&&o!==v;o=o.parentElement)if(getComputedStyle(o).opacity==='0')return false;return true};
  const add=(kind,name,r,size,more)=>r.width&&r.height&&out.push({kind,name,box:[r.left,r.top,r.right,r.bottom],size,...more});
  for(const t of v.querySelectorAll('.t')){if(!shown(t))continue;const g=document.createRange();g.selectNodeContents(t);const cut=getComputedStyle(t).overflow==='hidden'?t:g;add(t.classList.contains('short')?'title':t.classList.contains('title')?'big title':'text',t.textContent,cut.getBoundingClientRect(),parseFloat(getComputedStyle(t).fontSize),{rolls:!!t.closest('.scroll'),lines:t.querySelectorAll('br').length+1})}
  for(const t of v.querySelectorAll('.strong,.no span,.plain')){if(t.classList.contains('t')||!shown(t))continue;const g=document.createRange();g.selectNodeContents(t.querySelector('b')||t);add('text',t.textContent,g.getBoundingClientRect(),parseFloat(getComputedStyle(t).fontSize),{rolls:!!t.closest('.scroll'),ten:t.classList.contains('ten'),lines:t.querySelectorAll('br').length+1})}
  v.querySelectorAll('svg').forEach(s=>{if(!shown(s)||s.closest('.play')||s.closest('.plate'))return;add('icon',s.dataset.name||'icon',s.getBoundingClientRect(),0,{rolls:!!s.closest('.scroll'),ring:!!s.parentElement.querySelector('.ten')})});
- v.querySelectorAll('.panel').forEach(p=>{const r=p.getBoundingClientRect(),on=p.classList.contains('on'),im=p.querySelector(on?'img.lit':'img.night'),q=im.getBoundingClientRect();out.push({kind:'panel',on,mid:p.dataset.mid*1+v.getBoundingClientRect().left,name:decodeURIComponent(im.src.split('/').pop().replace('.jpg','')),box:[r.left,r.top,r.right,r.bottom],pic:[q.left,q.top,q.width,q.height]})});
+ if(window.first&&first.S){const o=v.querySelector('.scroll'),dy=o.offsetTop-o.scrollTop,dx=o.offsetLeft;first.S.panels.forEach((p,i)=>{const el=v.querySelectorAll('.panel')[i],on=i===first.S.lit,im=el.querySelector(on&&el.querySelector('.sweep')?'.sweep img':'img'),q=im.getBoundingClientRect();el.style.setProperty('--tag',`rgb(255,${i*16},0)`);out.push({kind:'panel',on,i,mid:p.x+p.w/2+dx,name:decodeURIComponent(im.src.split('/').pop().replace('.jpg','')),box:[p.x+dx,p.y+dy,p.x+p.w+dx,p.y+p.h+dy],pic:[q.left,q.top,q.width,q.height]})})}
  return JSON.stringify(out)})()"""
 
 def measure(letters, things, items, fold, roof):
@@ -87,14 +87,15 @@ def measure(letters, things, items, fold, roof):
             foot = max([n["box"][3] for n in items if n["kind"] == "text" and 5 < n["box"][3] - it["box"][3] < 60] or [it["box"][3]]) - 5; under = lit[3] < t / S + 2; near = t / S - lit[3] if under else lit[1] - foot
             others = [p["box"] for p in items if p["kind"] == "panel" and not p["on"]]; far = min([p[1] - foot for p in others if p[1] > foot] or [999]) if under else min([t / S - p[3] for p in others if p[3] < t / S] or [999])
             if far < near - .6: (joined if under else bad).append(f"{label}: {near:.1f} px from its own picture, {far:.1f} px from the next one")
-    red, words = (things[:, :, 0] > 200) & (things[:, :, 1] < 60), []
+    words = []
     for p in items: # words inside the pictures, against the panel as it was drawn
         if p["kind"] != "panel": continue
+        red = (things[:, :, 0] > 250) & (np.abs(things[:, :, 1] - 16 * p["i"]) < 3) & (things[:, :, 2] < 3)
         x, y, w, h = p["pic"]; top, bottom = max(0, int(round(p["box"][1] * S))), min(int(round(p["box"][3] * S)), fold)
         for a, b_, c, d in KNOWN[p["name"]]["words"]:
             X0, Y0, X1, Y1 = [int(round(v * S)) for v in (x + a * w, y + b_ * h, x + c * w, y + d * h)]; tall = (Y1 - Y0) / S
             if tall < 6 or Y1 <= top or Y0 >= bottom or int(round(p["box"][3] * S)) > fold: continue
-            spans, x_, w_ = [], max(0, int(p["box"][0] * S)), int(p["box"][2] * S); mid = int(p["mid"] * S)
+            spans, x_, w_ = [], max(0, int((p["box"][0] - 40) * S)), int((p["box"][2] + 40) * S); mid = int(p["mid"] * S)
             for yy in range(max(Y0, top + 1), min(Y1, bottom - 1), 3):
                 on = np.nonzero(red[yy, x_:w_])[0]
                 if not len(on): continue

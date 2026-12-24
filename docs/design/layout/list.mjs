@@ -7,16 +7,16 @@
 //
 //   beside   wide windows: the words left of the cut, the picture right of it. It slides along the cut to stay level with its row
 //   inline   narrow windows: the row in the light opens and holds its picture. The play plate is what the cut leaves over of it
-import { CAP, CUT, DOWN, UP, clamp, room, type } from './type.mjs'
+import { CAP, CUT, DOWN, SLOPE, clamp, room, type } from './type.mjs'
 import { crop } from './crop.mjs'
 import { lines, measure } from './titles.mjs'
 
-const LEVEL = .54         // where the cut stands at half the height of a wide window
+const LEVEL = .53         // where the cut stands at half the height of a wide window
 const PIECE = .70         // how much of a narrow window the picture takes, at half its height. The rest is for the plate
 const FADE = 40           // the height over which a list that goes on sinks into the dark
 
 export function list(view, content, lit = 0) {
-  const T = type(view), beside = T.beside && view.h >= 420, L = { T, kind: beside ? 'beside' : 'inline', w: view.w, h: view.h, top: T.top, bottom: view.h - T.bottom, lit }
+  const T = type(view), beside = T.beside && view.h >= 420, L = { T, kind: beside ? 'beside' : 'inline', w: view.w, h: view.h, top: T.top, bottom: view.h - T.bottom - T.foot, lit }
   L.size = (T.fact.size + .8 * T.large); L.lead = L.size * 1.26
   L.gap = Math.max(T.touch - 4 - L.lead, 1.9 * room(L.size)) // between two rows, so that each row is at least 44 px to a finger
   L.head = head(L, content.head, content.rows)
@@ -54,26 +54,26 @@ function fit(text, width, size, most, font = 'text') { // as few lines as possib
 
 // ---- wide: words | picture
 function placeBeside(L, { rows, more }) {
-  const { T, head } = L, g = T.gut / 2; L.cut = { x: L.w * LEVEL, y: L.h / 2 }; const cut = y => L.cut.x + CUT * (y - L.cut.y)
-  const width = cut(head.bottom) - g - 1.6 * room(L.size) - head.x; let y = head.bottom; L.rows = []
+  const { T, head } = L, g = T.cut / 2; L.cut = { x: L.w * LEVEL, y: L.h / 2, top: L.w * LEVEL - CUT * L.h / 2, end: L.w * LEVEL + CUT * L.h / 2 }; const cut = y => L.cut.x + CUT * (y - L.cut.y)
+  const width = cut(L.bottom) - g - 1.6 * room(L.size) - head.x; let y = head.bottom; L.rows = []
   rows.forEach((r, i) => { if (r.apart) y += 1.6 * L.gap; const on = i === L.lit, words = on ? { ...lit(r, width, L.size + .5), on } : run(r, width, L.size, 2), h = CAP * L.size + (words.lines - 1) * L.lead
     L.rows.push({ i, y, h, x: head.x, when: r.when && (i === 0 || r.when !== rows[i - 1].when ) ? { x: T.pad, text: r.when } : null, ...words }); y += h + L.lead - CAP * L.size + L.gap })
   L.more = more ? { x: head.x, y, text: 'More' } : null; L.length = y + (more ? CAP * L.size : -L.gap) + 2 * room(L.size)
   if (L.lit < 0) return L
   const v = rows[L.lit], q = L.rows[L.lit], w0 = L.w - cut(L.h * .3), ph = clamp(180, w0 / (16 / 9), L.h * .58), under = 1.5 * room(T.fact.size), plate = plateOf(v, T), block = ph + under + plate.h + under
-  const first = L.rows[0].y, last = Math.min(L.rows.at(-1).y, L.h - 60), part = last > first ? clamp(0, (q.y - first) / (last - first), 1) : 0, py = Math.round(part * (L.h - block)) // level with its row
+  const first = L.rows[0].y, last = Math.min(L.rows.at(-1).y, L.bottom - 30), part = last > first ? clamp(0, (q.y - first) / (last - first), 1) : 0, py = Math.round(part * (L.bottom - block)) // level with its row
   const x = cut(py + ph / 2) + g, w = L.w - x; L.panel = { x, y: py, w, h: ph, sl: 1, sr: 0, crop: shot(v, w, ph, 1, 0), part: v.left }
-  const foot = x + CUT * ph / 2 + T.pad, mid = py + ph + under + plate.h / 2; L.plate = { ...plate, x: foot, y: mid - plate.h / 2, slant: 'right' }
+  const foot = cut(py + ph + under) + g + room(T.fact.size) + 4, mid = py + ph + under + plate.h / 2; L.plate = { ...plate, x: foot, y: mid - plate.h / 2, slant: 'right' }
   acts(L, v, foot + plate.w + 26, L.w - T.pad, mid); return L }
 
 // ---- narrow: the row opens. Its picture ends at the cut, and the plate is the piece beyond it
 function placeInline(L, { rows, more, grouped }) {
-  const { T, head } = L, x = T.pad, width = L.w - 2 * T.pad, big = T.focus.size, g = T.gut; let y = head.bottom, before = null; L.rows = []; L.marks = []
+  const { T, head } = L, x = T.pad, width = L.w - 2 * T.pad, big = T.focus.size, g = T.cut; let y = head.bottom, before = null; L.rows = []; L.marks = []
   rows.forEach((r, i) => { const mark = grouped && !r.left && r.when !== before; if (mark) { if (i) y += .5 * L.gap; L.marks.push({ text: r.when, x, y }); y += CAP * L.size + .8 * L.gap } before = r.left ? null : r.when; if (r.apart && !mark) y += .8 * L.gap
     if (i === L.lit) { const on = lit(r, width, big), tall = CAP * big + (on.lines - 1) * on.lead; L.rows.push({ i, y, h: tall, x, ...on, on: true }); y += tall + 1.25 * room(big) + DOWN * big
       const pw = L.w * PIECE, ph = Math.round(pw / (16 / 9)), plate = plateOf(r, T), edge = yy => pw + CUT * (yy - ph / 2), high = Math.max(plate.h, 48), py = y + ph - high
       L.panel = { x: 0, y, w: pw, h: ph, sl: 0, sr: 1, crop: shot(r, pw, ph, 0, 1), part: r.left }
-      const px = edge(ph - high) + g, slant = CUT * high; L.plate = { ...plate, h: high, x: px, y: py, w: L.w - px, slant: 'left', shift: slant }
+      const px = edge(ph) + g, slant = SLOPE * high; L.blade = { x: pw + g / 2, y, h: ph }; L.plate = { ...plate, h: high, x: px, y: py, w: L.w - px, slant: 'left', shift: slant }
       const line = y + ph + 1.35 * room(T.fact.size) + CAP * T.fact.size / 2; acts(L, r, x, L.w - T.pad, line); y = line + CAP * T.fact.size / 2 + DOWN * T.fact.size + 1.55 * L.gap; return }
     const words = run(r, width, L.size, 2, !grouped || r.left), h = CAP * L.size + (words.lines - 1) * L.lead; L.rows.push({ i, y, h, x, ...words }); y += h + L.lead - CAP * L.size + L.gap })
   L.more = more ? { x, y, text: 'More' } : null; L.length = y + (more ? CAP * L.size : -L.gap) + 2 * room(L.size); return L }

@@ -1,7 +1,7 @@
 @font-face { font-family: Page; src: url(FONTS/AsapPage-Text.ttf); font-weight: 500 }
 @font-face { font-family: Page; src: url(FONTS/AsapPage-Strong.ttf); font-weight: 700 }
 @font-face { font-family: Tight; src: url(FONTS/AsapPageTight-Text.ttf); font-weight: 500 }
-:root { --night: #000; --bone: #f4f0e7; --second: #c2bcb0; --third: #958f84; --gone: #7c766b;
+:root { --night: #000; --bone: #f4f0e7; --second: #c2bcb0; --third: #958f84; --wait: #a39d91; --gone: #7c766b; --cut: #5c574e; --sweep: 260ms cubic-bezier(.3, 0, .2, 1);
   --light-in: 180ms cubic-bezier(.2, 0, 0, 1); --light-out: 240ms cubic-bezier(.3, 0, .3, 1); --row: 320ms cubic-bezier(.3, 0, .1, 1) }
 * { box-sizing: border-box; margin: 0 }
 html, body { background: var(--night) }
@@ -15,16 +15,21 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .page { position: absolute; left: 0; right: 0; touch-action: manipulation }
 .scroll { position: absolute; left: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none }
 .side { position: absolute; inset: 0; pointer-events: none }
-.panel { position: absolute; overflow: hidden; pointer-events: auto; cursor: pointer; transition: transform var(--row), height var(--row) }
-.panel > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform var(--row), opacity var(--light-out) }
-.panel .lit { opacity: 0 } .panel.on .lit { opacity: 1 }
-.panel.on .lit, .panel .spill.on { transition: transform var(--row), opacity var(--light-in) }
-.shade { inset: 0; background: #000 }
-.glow { position: absolute; opacity: 0; transition: opacity var(--light-out); pointer-events: none }
-.glow.on { opacity: 1; transition: opacity var(--light-in) }
-.short { position: absolute; left: 0; top: 0; color: var(--second); cursor: pointer; white-space: nowrap; transition: transform var(--row), opacity 120ms linear }
-.short.gone { color: var(--gone) }
-.words { position: absolute; left: 0; width: 100%; opacity: 0; pointer-events: none; transition: opacity 160ms linear }
+.panel { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; transition: clip-path var(--row) }
+.panel img { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform var(--row) }
+.panel .shade { position: absolute; inset: 0; background: #000; transition: opacity var(--light-out) }
+.panel .film { position: absolute; opacity: 0; transition: opacity var(--light-out) }
+.panel .sweep { position: absolute; inset: 0; transition: clip-path var(--sweep) }
+.panel .spent { opacity: 0; transition: transform var(--row), opacity var(--light-out) } .panel.on .spent { opacity: 1 }
+.glow { position: absolute; opacity: 0; transition: transform var(--row), opacity var(--light-out); pointer-events: none }
+.names { pointer-events: none } .short { left: 0; top: 0; color: var(--wait); cursor: pointer; pointer-events: auto; transition: transform var(--row), opacity 120ms linear } .short.gone { color: var(--gone) }
+.cut { position: absolute; inset: 0; background: var(--cut); transition: clip-path var(--row) }
+.cut.lit { background: var(--bone) }
+.bead { position: absolute; left: 0; width: 100%; top: 0; background: linear-gradient(#0000 34%, var(--bone) 47%, var(--bone) 53%, #0000 66%); transition: transform var(--row) }
+.dawn { position: absolute; left: 0; width: 100%; background: linear-gradient(#0000, #f4f0e7d9 78%) }
+.tip { position: absolute; left: 0; top: 0; width: 180px; height: 180px; background: radial-gradient(closest-side, #f4e2c44d, #f4e2c41a 45%, #f4e2c400); transition: transform var(--row) }
+.foot { position: absolute; background: var(--night) } .tool { color: var(--third) } .tool.here { color: var(--bone) }
+.words { position: absolute; left: 0; top: 0; width: 100%; opacity: 0; pointer-events: none; transition: opacity 160ms linear }
 .words.on { opacity: 1; pointer-events: auto; transition: transform var(--row), opacity 120ms linear }
 .plate { position: absolute; color: #000; cursor: pointer } .plate::before { content: ""; position: absolute; inset: 0; background: var(--bone); clip-path: var(--shape) }
 .plate > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center }
