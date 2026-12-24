@@ -73,7 +73,7 @@ function falloff(w, h, e) { const key = [w, h, e].map(Math.round).join(); if (!m
 // The one cut: a thin, quiet line in its own dark. It begins under a first video that stands alone, else at the top, and it runs unbroken
 // through pictures and titles to the end of the page. It catches light only where the lit picture touches it.
 function drawCut(to, T, long) { const bar = add(to, '<div class="cut"></div>', { height: long + 40 }), bead = add(bar, '<div class="bead"></div>'), half = T.line / 2
-  return { move({ cut: c }) { bar.style.clipPath = poly([[c.x0 - half, c.top], [c.x0 + half, c.top], [c.x1 + half, c.end], [c.x1 - half, c.end]]); put(bead, c.light ? { opacity: 1, transform: `translateY(${c.light[0]}px)`, height: c.light[1] - c.light[0] } : { opacity: 0 }) } } }
+  return { move({ cut: c }) { if (!c) return void bar.remove(); bar.style.clipPath = poly([[c.x0 - half, c.top], [c.x0 + half, c.top], [c.x1 + half, c.end], [c.x1 - half, c.end]]); put(bead, c.light ? { opacity: 1, transform: `translateY(${c.light[0]}px)`, height: c.light[1] - c.light[0] } : { opacity: 0 }) } } }
 
 // The four ways out. Always here: at the foot of the window, on the right, in the same order, on every page
 function tools(view, T, W, long, here, back) { const strip = add(view, '<div class="foot"></div>', { left: 0, width: T.w, top: T.h - T.bottom - T.foot, height: T.foot + T.bottom })

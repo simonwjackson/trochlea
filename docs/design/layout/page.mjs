@@ -32,7 +32,7 @@ export const sum = v => v.reduce((a, b) => a + b, 0)
 
 export function page(videos, view, want = {}) {
   const T = type(view), size = T.title.size; for (const v of videos) (v.needs ??= {})[size] ??= needs(v.short, size, 2)
-  const window_ = T.h - T.top - T.bottom - T.foot, alone = videos.length > 1 && T.w / WIDE <= ALONE * window_
+  const window_ = T.h - T.top - T.bottom - T.foot, alone = T.w / WIDE <= ALONE * window_
   if (alone) return light(best(under(videos.length - 1, T.w, want.rows).map(rows => start(videos, T, window_, rows, { alone, long: true }))))
   const all = [...patterns(videos.length, most(T))], whole = best(all.map(rows => start(videos, T, window_, rows, {})))
   if (whole && (whole.total < 90 || videos.length < 12)) return light(whole)
@@ -48,7 +48,8 @@ export function* patterns(N, most) { const go = function* (left, low, rows) { if
 // the page fit the window, but then 21 of 77 titles end in "…" and pictures shrink to 117 x 66. Pairs need 1.25 windows, and it is 7 titles
 // and 145 x 82. `only` asks for other rows, to measure that again.
 const LEAST = 170
-export function under(M, W, only) { const widest = Math.max(2, Math.floor(W / LEAST)), all = only ? [[...only].slice(1).map(Number)] : widest > 2 ? [...counts(M, 2, widest)] : [M < 2 ? [M] : [...Array((M - (M % 2 ? 3 : 0)) / 2).fill(2), ...(M % 2 ? [3] : [])]]
+export function under(M, W, only) { if (!M) return [[{ from: 0, n: 1, k: 1 }]] // one video: nothing to part, so no cut
+  const widest = Math.max(2, Math.floor(W / LEAST)), all = only ? [[...only].slice(1).map(Number)] : widest > 2 && M > 1 ? [...counts(M, 2, widest)] : [M < 2 ? [M] : [...Array((M - (M % 2 ? 3 : 0)) / 2).fill(2), ...(M % 2 ? [3] : [])]]
   return all.flatMap(list => { let out = [[{ from: 0, n: 1, k: 1 }]], from = 1; for (const n of list) { const f = from; out = out.flatMap(rows => Array.from({ length: Math.max(1, n - 1) }, (_, k) => [...rows, { from: f, n, k: k + 1 }])); from += n } return out }) }
 function* counts(M, low, most) { if (!M) { yield []; return } for (let n = low; n <= Math.min(most, M); n++) for (const rest of counts(M - n, n, most)) yield [n, ...rest] }
 
@@ -59,16 +60,16 @@ function start(videos, T, window_, rows, { alone = false, long = false }) { cons
   if (!long && !fit(D)) return null
   D.want = wanted(D); D.c = middle(D); D.walls = rows.map((r, i) => walls(D, r, i)); D.off = askew(D); return D.off < .16 ? D : null }
 // What the row in the light gets on top of its own height, before it is known exactly: the words of the video that asks for the most
-function estimate(D) { const { T, W, videos } = D, side = W / 2 - 2 * T.pad - 4; return T.words.top + T.words.low + Math.max(...videos.slice(D.alone ? 1 : 0).map(v => (v.blocks ??= {})[Math.round(side)] ??= arrange(v, T, side).h)) }
+function estimate(D) { const { T, W, videos } = D, side = W / 2 - 2 * T.pad - 4; return T.words.top + T.words.low + Math.max(0, ...videos.slice(D.alone ? 1 : 0).map(v => (v.blocks ??= {})[Math.round(side)] ??= arrange(v, T, side).h)) }
 // A page that is seen at once: its rows share what the words leave. With few videos it ends before the window does.
-function fit(D) { const free = D.window - sum(captions(D)) - D.extra, now = sum(D.heights), lowest = sum(D.rows.map(r => D.W / r.n / 2.75)), highest = sum(D.rows.map(r => D.W / r.n / 1.5)); if (free < lowest || D.N === 12 && free > highest * 1.05) return false
+function fit(D) { const free = D.window - sum(captions(D)) - D.extra, now = sum(D.heights), lowest = sum(D.rows.map(r => D.W / r.n / 2.75)), highest = sum(D.rows.map(r => D.W * (r.n === 1 ? .6 : 1 / r.n) / (D.N < 12 ? WIDE : 1.5))); if (free < lowest || D.N === 12 && free > highest * 1.05) return false
   D.heights = D.heights.map(h => h * Math.min(free, highest) / now); return true }
 const wanted = D => { const at = ([a, b]) => a + (b - a) * D.T.step, first = D.alone ? 1 : 0, w = D.videos.map((_, i) => at(WANT[tier(i)]) * (tier(i) ? .985 ** i : 1)), area = sum(D.heights.slice(first)) * D.W, all = sum(w.slice(first)); return w.map((v, i) => i < first ? D.heights[0] * D.W : area * v / all) }
 // Where the cut would stand if every row had its own, and how far one straight line is from that
 const cutRows = D => D.rows.map((_, r) => r).filter(r => !(D.alone && !r))
 const own = (D, r, y) => { const { from, n, k } = D.rows[r], w = D.want.slice(from, from + n).map(v => v ** .5); return n === 1 ? D.W * .6 : D.W * sum(w.slice(0, k)) / sum(w) - CUT * (y - D.mid) }
-const middle = D => { const y = tops(D, 0), rows = cutRows(D); return sum(rows.map(r => own(D, r, y[r] + D.heights[r] / 2))) / rows.length }
-const askew = D => { const y = tops(D, 0), rows = cutRows(D); return Math.sqrt(sum(rows.map(r => (own(D, r, y[r] + D.heights[r] / 2) - D.c) ** 2)) / rows.length) / D.W }
+const middle = D => { const y = tops(D, 0), rows = cutRows(D); if (!rows.length) return D.W / 2; return sum(rows.map(r => own(D, r, y[r] + D.heights[r] / 2))) / rows.length }
+const askew = D => { const y = tops(D, 0), rows = cutRows(D); if (!rows.length) return 0; return Math.sqrt(sum(rows.map(r => (own(D, r, y[r] + D.heights[r] / 2) - D.c) ** 2)) / rows.length) / D.W }
 // The upright edges of a row: x of each gap between two pictures on the same side
 function walls(D, { from, n, k }, r) { const y = tops(D, 0)[r] + D.heights[r] / 2, at = D.c + CUT * (y - D.mid), even = (a, b, m) => Array.from({ length: m - 1 }, (_, j) => a + (b - a) * (j + 1) / m); return D.alone && !r ? [[], []] : [even(0, at, k), even(at, D.W, n - k)] }
 
@@ -123,7 +124,7 @@ const lineCounts = (D, least) => D.rows.map(({ from, n }, r) => !D.two?.has(r) &
 // ---- 5. try every pattern, and let the good ones move for as long as that helps: first in large steps, then in small ones
 function best(found) { const list = found.filter(Boolean).sort((a, b) => a.off - b.off).slice(0, 34); if (!list.length) return null
   const rough = list.map(D => { cost(D); return polish(D, [24, 9]) }).sort((a, b) => a.total - b.total).slice(0, 5), D = rough.map(D => polish(D, [6, 2, 1])).sort((a, b) => a.total - b.total)[0]; return D.total < 1e8 ? D : null }
-function polish(D, steps) { let now = cost(D); const rows = cutRows(D)
+function polish(D, steps) { let now = cost(D); const rows = cutRows(D); if (!rows.length) return D
   const attempt = go => { const { c, heights, walls } = D, keep = [c, [...heights], walls.map(s => s.map(v => [...v]))]; go(); const next = cost(D); if (next < now - .01) { now = next; return true } [D.c, D.heights, D.walls] = keep; return false }
   for (const s of steps) for (let turn = 0, moved = true; moved && turn < 6; turn++) { moved = false; const go = f => { moved = attempt(f) || moved }
     for (const d of [-s, s]) { go(() => D.c += d); for (const r of rows) { if (D.long) go(() => D.heights[r] += d / 2); for (const q of rows) if (q !== r && d > 0) go(() => { D.heights[r] += d; D.heights[q] -= d }) } if (D.long) go(() => rows.forEach(r => D.heights[r] += d / 2))

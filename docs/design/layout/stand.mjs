@@ -16,7 +16,8 @@ const rowOf = (D, i) => D.rows.findIndex(q => i >= q.from && i < q.from + q.n)
 // The extra height follows from the words, and the width of the words from where the row stands. So it is worked out until it holds.
 export function light(D) { D.slots = []; D.memo ??= new Map(); D.open = []; D.give = D.videos.map(() => ({ below: 0, above: 0 })); const all = D.videos.map((_, i) => i), below = all.filter(i => rowOf(D, i) || !D.alone)
   if (D.alone) D.first = Math.max(20, D.T.words.top + arrange(D.videos[0], D.T, D.W - 2 * D.T.pad).h + D.T.words.low - captions(D)[0])
-  for (let turn = 0; turn < 5; turn++) { titles(D); held(D); for (const i of below) D.open[i] = settled(D, i); if (D.long) even(D, below); const most = Math.max(...below.map(i => D.open[i])), more = D.extra - most, now = sum(D.heights); D.extra = most; if (Math.abs(more) < .5) break
+  if (!below.length) { titles(D); held(D); D.extra = 0 } // one video alone
+  for (let turn = 0; turn < 5 && below.length; turn++) { titles(D); held(D); for (const i of below) D.open[i] = settled(D, i); if (D.long) even(D, below); const most = Math.max(...below.map(i => D.open[i])), more = D.extra - most, now = sum(D.heights); D.extra = most; if (Math.abs(more) < .5) break
     if (!D.long && now + sum(captions(D)) + most > D.window - 40) D.heights = D.heights.map(h => h * (now + more) / now) }
   if (!D.long) for (const i of below) D.open[i] = D.extra; if (D.alone) D.open[0] = D.first
   for (const i of all) D.slots[i] = { below: slot(D, i, 'below', D.open[i]), above: slot(D, i, 'above', D.open[i]) }
@@ -64,7 +65,7 @@ export function stand(D, i, side = 'below') { const { T, videos } = D, r = rowOf
   for (const q of panels) { const box = captionBox(D, q, give), wide = box.end - box.x; q.title = { x: box.x, y: q.y + q.h, ...(wide >= D.titleRoom[q.i] - 1 ? D.titles[q.i] : set(videos[q.i].short, T.title.size, Math.max(20, wide), D.caps[q.row])) } }
   const words = place(S.block, T, S.x, S.y, S.end), length = lengthOf(D, r, e), top = D.alone ? Y[1] : 0, line = y => lineAt(D, y, give)
   return { lit: i, side, dir, row: r, wait, length, panels, words, zone: side === 'above' && !alone ? { y: Y[r], h: p.y - Y[r] } : { y: p.y + p.h, h: Y[r] + D.heights[r] + captions(D)[r] + e - p.y - p.h },
-    cut: { top, end: length, x0: line(top), x1: line(length), light: p.sl || p.sr ? [p.y, p.y + p.h] : null } } }
+    cut: D.rows.length > 1 || !D.alone ? { top, end: length, x0: line(top), x1: line(length), light: p.sl || p.sr ? [p.y, p.y + p.h] : null } : null } }
 
 // Which side does the row open to? The tapped picture must stay under the finger. The page may be longer than the window, so it can also
 // roll: `scroll` and `window` say what is in sight. before: the state that is left. next: { below, above }. Gives the side and the new scroll.
