@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Fails when a private word is in the files, the history, a commit message or a ref name.
+#
+#   TROCHLEA_PRIVATE_WORDS=/path/to/words scripts/leak-check
+#
+# The list holds one extended regular expression per line. It is never committed,
+# because the list itself is private. An empty or missing list is a failure.
+set -euo pipefail
+
+words="${TROCHLEA_PRIVATE_WORDS:-}"
+[ -n "$words" ] && [ -s "$words" ] || { echo "leak-check: TROCHLEA_PRIVATE_WORDS names no list" >&2; exit 2; }
+cd "$(git rev-parse --show-toplevel)"
+
+list="$(mktemp)"
+trap 'rm -f "$list"' EXIT
+grep -vE '^[[:space:]]*(#|$)' "$words" >"$list" || true
+[ -s "$list" ] || { echo "leak-check: the list has no words" >&2; exit 2; }
+
+found=0
+report() { echo "leak-check: $1" >&2; found=1; }
+
+# Tracked and new files in the working tree, names included.
+while IFS= read -r -d '' file; do
+  [ -f "$file" ] || continue
+  if grep -aqiEf "$list" -- "$file"; then report "file: $file"; fi
+  if printf '%s\n' "$file" | grep -qiEf "$list"; then report "file name: $file"; fi
+done < <(git ls-files -z --cached --others --exclude-standard)
+
+# Every version of every file in the history, then messages, authors and refs.
+if git rev-parse -q --verify HEAD >/dev/null; then
+  while read -r object path; do
+    [ "$(git cat-file -t "$object")" = blob ] || continue
+    if git cat-file blob "$object" | grep -aqiEf "$list"; then report "history: $path ($object)"; fi
+    if printf '%s\n' "$path" | grep -qiEf "$list"; then report "name in history: $path"; fi
+  done < <(git rev-list --objects --all)
+  if git log --all --format='%an %ae %cn %ce%n%B' | grep -qiEf "$list"; then report "commit message or author"; fi
+  if git for-each-ref --format='%(refname)' | grep -qiEf "$list"; then report "branch or tag name"; fi
+fi
+
+[ "$found" -eq 0 ] && echo "leak-check: clean"
+exit "$found"
