@@ -22,7 +22,8 @@ export function type({ w, h, large = 1, top = 0, bottom = 0, notice = false }) {
   const beside = w >= 900 * large // the words in focus stand in one row, with what he can do beside them
   // foot: the strip with the four tools. cut: the dark on both sides of the one cut, with its thin line in the middle; line: how thick that is; gut: the upright gap between two pictures
   const T = { w, h, top, bottom, clock, step, large, beside,
-    pad: at(13, 20), right: at(10, 14), gut: at(3, 4),
+    pad: Math.max(at(13, 20), CAP * focus), right: at(10, 14), // pad: the side margin. With large text it grows, so that the lit title keeps the height of its capitals to the edge
+    gut: at(3, 4),
     title: { size: title, lead: title * 1.155 }, focus: { size: focus, lead: focus * (beside ? 1.18 : 1.11) }, fact: { size: fact, lead: fact * 1.25 },
     icon: at(22, 24), touch: 48, foot: 48, cut: at(6, 7), line: 1.5, reach: at(130, 210), shade: at(0, .11) }
   // the words of the video in the light. All distances run from capital to capital

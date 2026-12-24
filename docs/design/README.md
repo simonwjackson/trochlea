@@ -14,7 +14,7 @@ The pictures show the invented day from [/material](../../material/README.md), w
 | [layout.md](layout.md) | The port of the layout rule, and how to make the crop search fast |
 | `layout/` | The rule itself, as pure functions with their reasons. Where a text and the code differ, the code is right |
 | `draw/` | How the drawings use it. `base.css` holds every colour and time |
-| `golden.json` | The invented day at three sizes: what goes in, and what the port must give back |
+| `golden.json` | The invented day at three sizes, and at 486 x 1075 with text at 1.5: what goes in, and what the port must give back |
 
 ## Five rules
 
@@ -61,7 +61,7 @@ Sizes lie on a line between two windows: `step = clamp(0, min((w - 450) / 830, (
 
 | What | Step 0 | Step 1 |
 |---|---|---|
-| Edge of the window to text | 13 | 20 |
+| Edge of the window to text. With large text it grows to the height of the capitals of the lit title | 13 | 20 |
 | Between two pictures | 3 | 4 |
 | The dark around the cut, with its line in the middle | 6 | 7 |
 | Lit picture to its title | 15 | 22 |
@@ -207,5 +207,4 @@ node tools/build.mjs /tmp/day/material /tmp/day
 - At 640 x 800 it is 2.2 windows long.
 - On a waiting picture faces and words may still be cut: 11 of 77 faces at 486 x 1075.
 - The rule knows faces and words, but no arrows or other marks in a picture.
-- With text at 1.5 the edge of the window keeps its 13 px, 1 to 4 px less than rule 5 asks.
 - The movements were judged in still frames, not on a phone.
