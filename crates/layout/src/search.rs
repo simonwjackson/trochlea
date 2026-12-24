@@ -117,6 +117,8 @@ pub(crate) struct Panel<'a> {
 pub(crate) struct Best {
     pub cost: f64,
     pub place: Place,
+    /// Where on the grid. Of two places with the same cost the first one is taken, in whatever order they were tried.
+    number: u32,
 }
 
 /// Points around a face.
@@ -145,27 +147,46 @@ fn outside_price(out: usize) -> f64 {
     PRICES[out]
 }
 
-/// Everything about one distance of the picture to the left.
+/// One distance of the picture to the left. What takes time is worked out when somebody needs it.
+#[derive(Clone, Copy)]
 struct Column {
+    /// Its place on the grid.
+    number: u32,
     left: f64,
     cost: f64,
-    /// What matters between the two sides of the panel, and what stands out there.
-    seen: Strip,
-    hard: Strip,
-    /// What stands out around the left and the right side, and how wide that is. Nothing where the picture ends.
+    /// The sides of the panel, as parts of the picture.
+    from: f64,
+    to: f64,
+}
+
+/// What a column leaves out and cuts through.
+struct Seen {
+    /// What matters between the two sides of the panel, from the top of the picture down.
+    matters: Strip,
+    /// What the column loses of it, however high the picture lies.
+    lost: f64,
+    edges: Option<Edges>,
+}
+
+/// What stands out between the sides, and around each of them with how wide that is. Nothing where the picture ends.
+struct Edges {
+    between: Strip,
     sides: [Option<(Strip, f64)>; 2],
-    /// How much of the picture lies between the sides.
-    wide: f64,
 }
 
 /// Everything about one height of the picture.
+#[derive(Clone, Copy)]
 struct Row {
+    /// Its place on the grid.
+    number: u32,
     top: f64,
     cost: f64,
+    /// What it loses of the picture, however far left that lies.
+    lost: f64,
     from: Level,
     to: Level,
     high: f64,
-    /// The same as `Column::sides`, for the upper and the lower edge.
+    /// What stands out around the upper and the lower edge.
     edges: [Option<(Level, Level, f64)>; 2],
 }
 
@@ -180,6 +201,17 @@ struct FaceRow {
     lowest: f64,
     highest: f64,
     closest: f64,
+}
+
+impl FaceRow {
+    const NONE: Self = Self {
+        low: [0.0; RING_POINTS],
+        high: [0.0; RING_POINTS],
+        level: [0.0; RING_POINTS],
+        lowest: 0.0,
+        highest: 0.0,
+        closest: 0.0,
+    };
 }
 
 /// A word at one height, for one shift.
@@ -199,11 +231,26 @@ struct WordRow {
 /// Room for the numbers of a search, so that thousands of searches ask for memory once.
 #[derive(Default)]
 pub(crate) struct Scratch {
+    sizes: Vec<Size>,
+    lefts: Vec<f64>,
+    tops: Vec<f64>,
     columns: Vec<Column>,
+    seen: Vec<Option<Seen>>,
     rows: Vec<Row>,
+    /// For each row whether its faces and words are worked out.
+    known: Vec<bool>,
     faces: Vec<FaceRow>,
     words: Vec<Option<WordRow>>,
-    near_edge: Vec<Cramped>,
+    cramped: Vec<Cramped>,
+}
+
+/// One size of the picture, with its columns and rows, the cheapest first.
+struct Size {
+    number: u32,
+    width: f64,
+    cost: f64,
+    columns: std::ops::Range<usize>,
+    rows: std::ops::Range<usize>,
 }
 
 /// A word that has less room than the largest need, or is cut.
@@ -306,7 +353,7 @@ impl<'a> Search<'a> {
             + near
     }
 
-    fn column(&self, width: f64, left: f64) -> Column {
+    fn column(&self, width: f64, left: f64, number: u32) -> Column {
         let (look, panel) = (self.look, self.panel);
         let end = self.start + self.wide;
         let beyond = (left + look.own.left * width - self.start).max(0.0) / self.wide
@@ -315,29 +362,39 @@ impl<'a> Search<'a> {
             let was = near.place.left + look.x * near.place.width;
             near.hold * 3.0 * (left + look.x * width - was).abs() / panel.aspect
         });
-        let (from, to) = ((self.start - left) / width, (end - left) / width);
-        let side = |at: f64| {
-            (
-                look.hard.strip(at - EDGE, at + EDGE),
-                (at + EDGE) - (at - EDGE),
-            )
-        };
         Column {
+            number,
             left,
             cost: 1.5 * ((left + look.x * width) / panel.aspect - 0.5).abs()
                 + panel.margin * 10.0 * beyond
                 + near,
-            seen: look.sums.strip(from, to),
-            hard: look.hard.strip(from, to),
-            sides: [
-                (from > 0.012).then(|| side(from)),
-                (to < 0.988).then(|| side(to)),
-            ],
-            wide: to - from,
+            from: (self.start - left) / width,
+            to: (end - left) / width,
         }
     }
 
-    fn row(&self, width: f64, top: f64) -> Row {
+    fn seen(&self, column: &Column) -> Seen {
+        let matters = self.look.sums.strip(column.from, column.to);
+        Seen {
+            lost: self.lost * (1.0 - matters[ROWS] / self.look.all),
+            matters,
+            edges: None,
+        }
+    }
+
+    fn edges(&self, column: &Column) -> Edges {
+        let hard = &self.look.hard;
+        let side = |at: f64| (hard.strip(at - EDGE, at + EDGE), (at + EDGE) - (at - EDGE));
+        Edges {
+            between: hard.strip(column.from, column.to),
+            sides: [
+                (column.from > 0.012).then(|| side(column.from)),
+                (column.to < 0.988).then(|| side(column.to)),
+            ],
+        }
+    }
+
+    fn row(&self, width: f64, top: f64, number: u32) -> Row {
         let (look, panel) = (self.look, self.panel);
         let height = width / look.ratio;
         let beyond = (top + look.own.top * height).max(0.0)
@@ -353,20 +410,21 @@ impl<'a> Search<'a> {
             price::ABOVE * from.max(0.0)
         };
         let edge = |at: f64| {
-            (
-                Level::at(at - EDGE),
-                Level::at(at + EDGE),
-                (at + EDGE) - (at - EDGE),
-            )
+            let (from, to) = (at - EDGE, at + EDGE);
+            (Level::at(from), Level::at(to), to - from)
         };
+        let levels = (Level::at(from), Level::at(to));
+        let seen = levels.1.of(&look.whole_strip) - levels.0.of(&look.whole_strip);
         Row {
+            number,
             top,
             cost: (top + look.y * height - self.eye).abs()
                 + panel.margin * 10.0 * beyond
                 + near
                 + above,
-            from: Level::at(from),
-            to: Level::at(to),
+            lost: self.lost * (1.0 - seen / look.all),
+            from: levels.0,
+            to: levels.1,
             high: to - from,
             edges: [
                 (from > 0.012).then(|| edge(from)),
@@ -423,21 +481,16 @@ impl<'a> Search<'a> {
         })
     }
 
-    /// What the four sides of the panel cut through, and how much of what matters they leave out.
-    fn matter(&self, column: &Column, row: &Row, limit: f64, mut cost: f64) -> f64 {
-        let seen = row.to.of(&column.seen) - row.from.of(&column.seen);
-        cost += self.lost * (1.0 - seen / self.look.all);
-        if cost >= limit {
-            return cost;
-        }
+    /// What the four sides of the panel cut through.
+    fn through(column: &Column, edges: &Edges, row: &Row, mut cost: f64) -> f64 {
         const WHOLE: f64 = (COLUMNS * ROWS) as f64 * 99.0;
-        for (strip, wide) in column.sides.iter().flatten() {
+        for (strip, wide) in edges.sides.iter().flatten() {
             let through = row.to.of(strip) - row.from.of(strip);
             cost += price::THROUGH * through / (wide * row.high * WHOLE).max(1e-6);
         }
         for (from, to, high) in row.edges.iter().flatten() {
-            let through = to.of(&column.hard) - from.of(&column.hard);
-            cost += price::THROUGH * through / (column.wide * high * WHOLE).max(1e-6);
+            let through = to.of(&edges.between) - from.of(&edges.between);
+            cost += price::THROUGH * through / ((column.to - column.from) * high * WHOLE).max(1e-6);
         }
         cost
     }
@@ -505,7 +558,7 @@ impl<'a> Search<'a> {
             } else if worst == 0 {
                 cost += 2.5 * (0.2 * high - start).max(0.0);
             }
-            if cost >= limit {
+            if cost > limit {
                 return cost;
             }
         }
@@ -572,16 +625,14 @@ pub(crate) fn search(
     grid: Grid,
     scratch: &mut Scratch,
 ) -> Vec<Best> {
-    let search = Search::new(look, panel, needs);
-    let nowhere = Best {
-        cost: f64::INFINITY,
-        place: Place {
-            width: 0.0,
-            left: 0.0,
-            top: 0.0,
-        },
+    // Without words it does not matter what words need.
+    let asked = if look.words.is_empty() {
+        &needs[..1]
+    } else {
+        needs
     };
-    let mut best = vec![nowhere; needs.len()];
+    let search = Search::new(look, panel, asked);
+    scratch.clear();
     match grid {
         Grid::Steps {
             zooms,
@@ -593,146 +644,225 @@ pub(crate) fn search(
                     search.base() * (1.0 + (MOST - 1.0) * f64::from(zoom) / f64::from(zooms));
                 let (free_x, free_y) = (width - search.cover, width / look.ratio - 1.0);
                 let steps = |free: f64, most: u32| if free < 0.004 { 0 } else { most };
-                let lefts = (0..=steps(free_x, across))
-                    .map(|i| search.from - free_x * f64::from(i) / f64::from(across));
-                let tops =
-                    (0..=steps(free_y, down)).map(|j| -free_y * f64::from(j) / f64::from(down));
-                try_all(&search, width, lefts, tops, &mut best, scratch);
+                let left = |n: u32| search.from - free_x * f64::from(n) / f64::from(across);
+                let top = |n: u32| -free_y * f64::from(n) / f64::from(down);
+                scratch.lefts.extend((0..=steps(free_x, across)).map(left));
+                scratch.tops.extend((0..=steps(free_y, down)).map(top));
+                scratch.add(&search, zoom, width);
             }
         }
         Grid::Around(around) => {
             let was = around.place;
-            for i in -4..=4 {
+            for i in -4i32..=4 {
                 let step = |much: f64, n: i32| much * f64::from(n) / 4.0;
                 let width = search.base().max(was.width * (1.0 + step(around.zoom, i)));
                 let grown = width / was.width;
                 let left = was.left - look.x * was.width * (grown - 1.0);
                 let top = was.top - look.y * was.width / look.ratio * (grown - 1.0);
-                let furthest = search.from + search.cover - width;
-                let lefts =
-                    (-4..=4).map(|j| search.from.min(furthest.max(left + step(around.across, j))));
-                let tops = (-4..=4)
-                    .map(|k| 0f64.min((1.0 - width / look.ratio).max(top + step(around.down, k))));
-                try_all(&search, width, lefts, tops, &mut best, scratch);
+                let (furthest, lowest) =
+                    (search.from + search.cover - width, 1.0 - width / look.ratio);
+                let left = |n: i32| search.from.min(furthest.max(left + step(around.across, n)));
+                let top = |n: i32| 0f64.min(lowest.max(top + step(around.down, n)));
+                scratch.lefts.extend((-4..=4).map(left));
+                scratch.tops.extend((-4..=4).map(top));
+                scratch.add(&search, (i + 4).unsigned_abs(), width);
             }
         }
     }
+    let nowhere = Best {
+        cost: f64::INFINITY,
+        place: Place {
+            width: 0.0,
+            left: 0.0,
+            top: 0.0,
+        },
+        number: u32::MAX,
+    };
+    let mut best = vec![nowhere; asked.len()];
+    // A few places of every size first, so that most of the others can be given up at once.
+    search.try_all(scratch, 5, &mut best);
+    search.try_all(scratch, 1, &mut best);
+    best.resize(needs.len(), best[0]);
     best
 }
 
-/// Tries one size of the picture at all these places, column by column.
-fn try_all(
-    search: &Search,
-    width: f64,
-    lefts: impl Iterator<Item = f64>,
-    tops: impl Iterator<Item = f64>,
-    best: &mut [Best],
-    scratch: &mut Scratch,
-) {
-    let worst = |best: &[Best]| {
-        best.iter()
-            .map(|best| best.cost)
-            .fold(f64::NEG_INFINITY, f64::max)
-    };
-    let mut limit = worst(best);
-    let whole = search.zoom_cost(width);
-    if whole >= limit {
-        return;
+impl Scratch {
+    fn clear(&mut self) {
+        self.sizes.clear();
+        self.lefts.clear();
+        self.tops.clear();
+        self.columns.clear();
+        self.seen.clear();
+        self.rows.clear();
+        self.known.clear();
+        self.faces.clear();
+        self.words.clear();
     }
-    let Scratch {
-        columns,
-        rows,
-        faces,
-        words,
-        near_edge,
-    } = scratch;
-    rows.clear();
-    rows.extend(tops.map(|top| search.row(width, top)));
-    let least_row = rows
-        .iter()
-        .map(|row| row.cost)
-        .fold(f64::INFINITY, f64::min);
-    columns.clear();
-    for left in lefts {
-        columns.push(search.column(width, left));
+
+    /// Takes the lefts and tops for one size of the picture.
+    fn add(&mut self, search: &Search, number: u32, width: f64) {
+        let (columns, rows) = (self.columns.len(), self.rows.len());
+        for (n, left) in (0..).zip(self.lefts.drain(..)) {
+            self.columns.push(search.column(width, left, n));
+        }
+        for (n, top) in (0..).zip(self.tops.drain(..)) {
+            self.rows.push(search.row(width, top, n));
+        }
+        self.columns[columns..].sort_unstable_by(|a, b| a.cost.total_cmp(&b.cost));
+        self.rows[rows..].sort_unstable_by(|a, b| (a.cost + a.lost).total_cmp(&(b.cost + b.lost)));
+        self.seen.resize_with(self.columns.len(), || None);
+        self.known.resize(self.rows.len(), false);
+        let shifts = search.panel.shifts.len();
+        self.faces.resize(
+            self.rows.len() * search.look.faces.len() * shifts,
+            FaceRow::NONE,
+        );
+        self.words
+            .resize(self.rows.len() * search.look.words.len() * shifts, None);
+        self.sizes.push(Size {
+            number,
+            width,
+            cost: search.zoom_cost(width),
+            columns: columns..self.columns.len(),
+            rows: rows..self.rows.len(),
+        });
     }
-    let shifts = search.panel.shifts;
-    let (faces_in_row, words_in_row) = (
-        search.look.faces.len() * shifts.len(),
-        search.look.words.len() * shifts.len(),
-    );
-    faces.clear();
-    words.clear();
-    for row in rows.iter() {
-        for face in &search.look.faces {
-            faces.extend(
-                shifts
-                    .iter()
-                    .map(|shift| search.face_row(face, shift, width, row.top)),
-            );
+}
+
+impl Search<'_> {
+    /// Faces and words at the height of a row.
+    fn know(&self, width: f64, top: f64, faces: &mut [FaceRow], words: &mut [Option<WordRow>]) {
+        let shifts = self.panel.shifts;
+        for (face, rows) in self
+            .look
+            .faces
+            .iter()
+            .zip(faces.chunks_exact_mut(shifts.len()))
+        {
+            for (row, shift) in rows.iter_mut().zip(shifts) {
+                *row = self.face_row(face, shift, width, top);
+            }
         }
-        for shift in shifts {
-            words.extend(
-                search
-                    .look
-                    .words
-                    .iter()
-                    .map(|word| search.word_row(word, shift, width, row.top)),
-            );
+        for (shift, rows) in shifts
+            .iter()
+            .zip(words.chunks_exact_mut(self.look.words.len().max(1)))
+        {
+            for (row, word) in rows.iter_mut().zip(&self.look.words) {
+                *row = self.word_row(word, shift, width, top);
+            }
         }
     }
-    for column in columns.iter() {
-        let so_far = whole + column.cost;
-        if so_far + least_row >= limit {
-            continue;
-        }
-        for (n, row) in rows.iter().enumerate() {
-            let cost = so_far + row.cost;
-            if cost >= limit {
-                continue;
-            }
-            let cost = search.matter(column, row, limit, cost);
-            if cost >= limit {
-                continue;
-            }
-            let faces = &faces[n * faces_in_row..(n + 1) * faces_in_row];
-            let mut cost = search.faces(width, column.left, row.top, faces, limit, cost);
-            if cost >= limit {
-                continue;
-            }
-            near_edge.clear();
-            if words_in_row > 0 {
-                let words = &words[n * words_in_row..(n + 1) * words_in_row];
-                cost = search.words(width, column.left, words, near_edge, cost);
-                if cost >= limit {
-                    continue;
+
+    /// Tries the places of every size, or only some of them: every `stride`th column and row, the cheapest first.
+    ///
+    /// Everything in a price is a loss. So a place is given up as soon as it costs more than the best one so far, and with
+    /// it all columns and rows that are dearer before anything is worked out for them.
+    fn try_all(&self, scratch: &mut Scratch, stride: usize, best: &mut [Best]) {
+        let Scratch {
+            sizes,
+            columns,
+            seen,
+            rows,
+            known,
+            faces,
+            words,
+            cramped,
+            ..
+        } = scratch;
+        let shifts = self.panel.shifts.len();
+        let (faces_in_row, words_in_row) = (
+            self.look.faces.len() * shifts,
+            self.look.words.len() * shifts,
+        );
+        let worst = |best: &[Best]| {
+            best.iter()
+                .map(|best| best.cost)
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        let mut limit = worst(best);
+        for size in sizes.iter() {
+            let rows_here = &rows[size.rows.clone()];
+            let least_row = rows_here[0].cost + rows_here[0].lost;
+            for c in size.columns.clone().step_by(stride) {
+                let column = columns[c];
+                let so_far = size.cost + column.cost;
+                if so_far + least_row > limit {
+                    break;
                 }
-            }
-            let place = Place {
-                width,
-                left: column.left,
-                top: row.top,
-            };
-            for (best, need) in best.iter_mut().zip(search.needs) {
-                let mut cost = cost;
-                for word in near_edge.iter().filter(|word| word.inside < *need) {
-                    // Letters under 6 px are texture.
-                    let tiny = if word.high < need * 0.57 { 0.12 } else { 1.0 };
-                    let lost = if word.cut > 0.0 {
-                        word.cut
-                    } else {
-                        price::ROOM * (0.25 + 0.75 * (need - word.inside) / need)
-                    };
-                    cost += word.weight * lost * tiny;
-                    if cost >= best.cost {
+                let seen = seen[c].get_or_insert_with(|| self.seen(&column));
+                for r in size.rows.clone().step_by(stride) {
+                    let row = &rows[r];
+                    if so_far + row.cost + row.lost > limit {
                         break;
                     }
-                }
-                if cost < best.cost {
-                    *best = Best { cost, place };
+                    let mut cost = so_far + row.cost;
+                    if cost + seen.lost > limit {
+                        continue;
+                    }
+                    let matters = row.to.of(&seen.matters) - row.from.of(&seen.matters);
+                    cost += self.lost * (1.0 - matters / self.look.all);
+                    if cost > limit {
+                        continue;
+                    }
+                    let edges = seen.edges.get_or_insert_with(|| self.edges(&column));
+                    cost = Self::through(&column, edges, row, cost);
+                    if cost > limit {
+                        continue;
+                    }
+                    let faces = &mut faces[r * faces_in_row..(r + 1) * faces_in_row];
+                    let words = &mut words[r * words_in_row..(r + 1) * words_in_row];
+                    if !known[r] {
+                        self.know(size.width, row.top, faces, words);
+                        known[r] = true;
+                    }
+                    cost = self.faces(size.width, column.left, row.top, faces, limit, cost);
+                    if cost > limit {
+                        continue;
+                    }
+                    cramped.clear();
+                    if words_in_row > 0 {
+                        cost = self.words(size.width, column.left, words, cramped, cost);
+                        if cost > limit {
+                            continue;
+                        }
+                    }
+                    let place = Place {
+                        width: size.width,
+                        left: column.left,
+                        top: row.top,
+                    };
+                    let number = size.number << 16 | column.number << 8 | row.number;
+                    self.settle(best, cost, cramped, place, number);
+                    limit = worst(best);
                 }
             }
-            limit = worst(best);
+        }
+    }
+
+    /// Takes a place for every need that it is best for.
+    fn settle(&self, best: &mut [Best], cost: f64, cramped: &[Cramped], place: Place, number: u32) {
+        for (best, need) in best.iter_mut().zip(self.needs) {
+            let mut cost = cost;
+            for word in cramped.iter().filter(|word| word.inside < *need) {
+                // Letters under 6 px are texture.
+                let tiny = if word.high < need * 0.57 { 0.12 } else { 1.0 };
+                let lost = if word.cut > 0.0 {
+                    word.cut
+                } else {
+                    price::ROOM * (0.25 + 0.75 * (need - word.inside) / need)
+                };
+                cost += word.weight * lost * tiny;
+                if cost > best.cost {
+                    break;
+                }
+            }
+            if cost < best.cost || cost == best.cost && number < best.number {
+                *best = Best {
+                    cost,
+                    place,
+                    number,
+                };
+            }
         }
     }
 }
