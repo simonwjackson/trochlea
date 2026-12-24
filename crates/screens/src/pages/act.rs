@@ -1,0 +1,53 @@
+//! What a press does.
+
+use trochlea_core::{ChannelId, Video, VideoId};
+
+use crate::messages::{Deed, Length, Outside, Setting, When};
+
+/// Where he can be.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    Today,
+    New,
+    History,
+    Search,
+    Channel(ChannelId),
+    /// The playlist that a link opened (D46).
+    Playlist,
+    Settings,
+    Followed,
+    Refused,
+    Import,
+}
+
+/// Everything that can be pressed says one of these.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    Go(Place),
+    Back,
+    Watch(Video),
+    /// Plays in the browser only (D49).
+    Browser(VideoId),
+    Do(Deed),
+    Undo(Deed),
+    /// The first press on "Remove". The second one does it.
+    AreYouSure(VideoId),
+    Forget(VideoId),
+    More,
+    /// The page did not come, and he tries again.
+    Again,
+    Open(Filter),
+    When(Option<When>),
+    Length(Option<Length>),
+    Change(Setting),
+    ChooseExport,
+    BeginAgain,
+    Outside(Outside),
+}
+
+/// What a search can be narrowed by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filter {
+    When,
+    Length,
+}
