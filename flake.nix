@@ -65,6 +65,8 @@
                 inherit cargoArtifacts;
                 # One run shows every failure, also those of the crates behind the first one.
                 cargoTestExtraArgs = "--no-fail-fast";
+                # library: its tests kill the program at every write, and fill the disk.
+                nativeBuildInputs = [ pkgs.strace ];
               }
             );
             clippy = craneLib.cargoClippy (
@@ -82,7 +84,12 @@
       checks = each (pkgs: (build pkgs).checks);
       packages = each (pkgs: { inherit (build pkgs) tools; });
       devShells = each (pkgs: {
-        default = (build pkgs).craneLib.devShell { packages = [ pkgs.rust-analyzer ]; };
+        default = (build pkgs).craneLib.devShell {
+          packages = [
+            pkgs.rust-analyzer
+            pkgs.strace # for the tests of library, see above
+          ];
+        };
       });
       formatter = each (pkgs: pkgs.nixfmt-rfc-style);
     };
