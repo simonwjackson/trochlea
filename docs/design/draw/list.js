@@ -1,10 +1,10 @@
 // A list. stands[i] is the layout with the light on row i (layout/list.mjs), for every row whose picture is at hand.
 function listPage(view, stands, rows, lit, { clock = '07:10', here, none, scrolled } = {}) {
   let L = stands[lit] ?? stands[-1]; const { T, head } = L, beside = L.kind === 'beside', stage = add(view, '<div class="side"></div>') // the picture and its light lie under the words
-  const top = T.top, scroll = add(view, '<div class="scroll" tabindex="-1"></div>', { top, width: L.w, height: L.bottom - top }), sheet = add(scroll, '<div class="abs"></div>', { left: 0, right: 0, top: -top, height: L.length })
-  const inside = beside ? stage : add(sheet, '<div class="abs" style="left:0;top:0;width:100%"></div>'), words = add(sheet, '<div class="abs" style="left:0;top:0;width:100%"></div>')
+  const top = T.top, scroll = add(view, '<div class="scroll" tabindex="-1"></div>', { top, width: beside && L.panel ? L.cut.x - CUT * L.cut.y : L.w, height: L.bottom - top }), sheet = add(scroll, '<div class="abs"></div>', { left: 0, right: 0, top: -top, height: L.length })
+  const inside = beside ? stage : add(sheet, '<div class="abs" style="left:0;top:0;width:100%"></div>'), words = add(sheet, '<div class="abs" style="left:0;top:0;width:100%"></div>', { '--reach': (L.lead + L.gap - CAP * L.size) / 2 + 'px' })
   // the head stands still. What scrolls away sinks into the dark behind it
-  const veil = add(view, '<div class="abs" style="left:0;opacity:0;transition:opacity 120ms;background:linear-gradient(#000 calc(100% - 20px),#0000);pointer-events:none"></div>', { top: T.top, height: head.bottom - T.top + 8, width: beside ? L.cut.x - CUT * L.cut.y - 14 : L.w }); scroll.addEventListener('scroll', () => veil.style.opacity = Math.min(1, scroll.scrollTop / 24))
+  const veil = add(view, '<div class="abs veil" style="left:0;opacity:0;transition:opacity 120ms;background:linear-gradient(#000 calc(100% - 20px),#0000);pointer-events:none"></div>', { top: T.top, height: head.bottom - T.top + 8, width: beside ? L.cut.x - CUT * L.cut.y - 14 : L.w }); scroll.addEventListener('scroll', () => veil.style.opacity = Math.min(1, scroll.scrollTop / 24))
   if (T.top) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
   text(view, head.name.text, { x: head.x, y: head.name.y, size: head.name.size, kind: 'strong' })
   if (head.field) add(view, '<div class="abs caret" style="background:var(--bone)"></div>', { left: head.caret, top: head.name.y - .2 * head.name.size, width: 2, height: 1.1 * head.name.size })
@@ -29,7 +29,7 @@ function listPage(view, stands, rows, lit, { clock = '07:10', here, none, scroll
     if (!P.part) image('lit', whole)
     else { const at = P.x - x0 + P.part * P.w; image('lit', poly([[P.sl ? d - lean : 0, 0], [edge(at, 0), 0], [edge(at, P.h), P.h], [P.sl ? d + lean : 0, P.h]])); add(el, '<div class="abs now" style="background:var(--bone)"></div>', { left: x0, top: P.y, width: w, height: P.h, clipPath: poly([[edge(at, 0) - 1.5, 0], [edge(at, 0) + 1.5, 0], [edge(at, P.h) + 1.5, P.h], [edge(at, P.h) - 1.5, P.h]]) }) }
     after(el) }
-  function after(el) { const v = rows[L.lit]; el.style.pointerEvents = 'auto'; el.style.height = 0; plate(el, { ...L.plate, mark: v.mark }); const b = L.by; press(el, b.text, { x: b.x, mid: b.y + CAP * b.size / 2, size: b.size, color: 'var(--second)', w: b.w + 1 })
+  function after(el) { const v = rows[L.lit]; el.style.pointerEvents = 'auto'; el.style.height = 0; plate(el, { ...L.plate, mark: v.mark }); const b = L.by; if (b.text) press(el, b.text, { x: b.x, mid: b.y + CAP * b.size / 2, size: b.size, color: 'var(--second)', w: b.w + 1 })
     if (L.follow) press(el, L.follow.text, { x: L.follow.x, mid: L.follow.y, size: L.follow.size, kind: 'strong', mark: L.follow.on ? 'check' : 'plus' }); if (L.no) press(el, L.no.text, { x: L.no.x, mid: L.no.y, size: L.no.size, color: L.no.sure ? 'var(--bone)' : 'var(--third)', kind: L.no.sure ? 'strong' : '', mark: L.no.text === 'Not for me' && 'shut' }) }
   function place() { els.forEach((el, i) => { const q = L.rows[i]; put(el, { transform: `translateY(${q.y}px)`, height: q.h }); el.classList.toggle('on', q.on === true) }); marks.forEach((m, k) => { const q = L.marks[k]; if (q) m.style.transform = `translateY(${q.y}px)` }); if (more) more.style.transform = `translateY(${L.more.y + CAP * L.size / 2}px)`; sheet.style.height = L.length + 'px'; picture(); blade?.move(L) }
   const blade = beside && L.panel ? drawBlade(stage, L) : null

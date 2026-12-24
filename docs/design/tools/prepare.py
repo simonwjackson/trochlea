@@ -82,10 +82,13 @@ def gone(dark):
     grey = np.minimum(grey, light_of(SEEN + 4)); return cv2.merge([(np.clip(grey, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)] * 3)
 
 
+GLOWS, WALL = .46, .030
 def glow(bright):
     """What a lit picture throws on the wall beside it: its own colours, spread out and a little stronger."""
     small = cv2.resize(bright, (32, 18), interpolation=cv2.INTER_AREA).astype(np.float32) / 255; small = cv2.GaussianBlur(small, (0, 0), 3.2)
-    grey = (small @ LUMA)[..., None]; small = np.clip(grey + (small - grey) * 1.35, 0, 1); top = float(np.percentile(small.max(2), 90)); return (np.clip(small * (.86 / max(top, .12)), 0, 1) * 255).astype(np.uint8)
+    grey = (small @ LUMA)[..., None]; small = np.clip(grey + (small - grey) * 1.35, 0, 1); top = float(np.percentile(small.max(2), 90)); small = np.clip(small * (.86 / max(top, .12)), 0, 1)
+    # quiet words stand on this light: where the page lays it on, at GLOWS, it never gets lighter than WALL, so that they keep 4.5 to 1
+    light = ((small * GLOWS) ** 2.2 @ LUMA)[..., None]; return (small * np.minimum(1, (WALL / np.maximum(light, 1e-5)) ** (1 / 2.2)) * 255).astype(np.uint8)
 
 
 def matters(bgr, people, found):
@@ -104,7 +107,10 @@ def lit(bgr):
     a = np.clip(bgr.astype(np.float32) / 255 * 1.05, 0, 1)
     a = a * .72 + a * a * (3 - 2 * a) * .28
     grey = (a @ LUMA)[..., None]
-    return (np.clip(grey + (a - grey) * 1.06, 0, 1) * 255).astype(np.uint8)
+    out = np.clip(grey + (a - grey) * 1.06, 0, 1)
+    # a picture that is mostly white must not outshine Play, the brightest thing on the page. Its white goes down to 92 %, which still
+    # reads as white on black. Lower than that it turns grey
+    mean = float((out ** 2.2 @ LUMA).mean()); return (out * (1 - .08 * np.clip((mean - .35) / .25, 0, 1)) * 255).astype(np.uint8)
 
 
 def bars(bgr):

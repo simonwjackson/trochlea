@@ -22,7 +22,7 @@ function watching(view, S, v, state = 'controls') {
   if (state !== 'end') { // the handle: the time on bone, clearly above the strip, and the cut that runs from it down through the moments
     add(view, '<div class="abs handle" style="inset:0;background:var(--bone)"></div>', { clipPath: sheet(nowX - 1.5, nowX + 1.5, B.y - tab.lift - 1, base) })
     const hx = Math.min(W - S.wide / 2 - 8, Math.max(S.wide / 2 + 8, nowX - CUT * (B.h / 2 + tab.lift + tab.h / 2)))
-    add(view, `<div class="key strong tab" style="background:var(--bone);color:#000;font-size:${size}px">${dragged ? v.drag.text : v.nowText}</div>`, { left: hx - S.wide / 2, top: B.y - tab.lift - tab.h, width: S.wide, height: tab.h, clipPath: plateShape(S.wide, tab.h, 'both') }) }
+    add(view, `<div class="key strong tab" role="slider" tabindex="0" data-hit="time" style="color:#000;font-size:${size}px"><b>${dragged ? v.drag.text : v.nowText}</b></div>`, { left: hx - S.wide / 2, top: B.y - tab.lift - tab.h, width: S.wide, height: tab.h, '--shape': plateShape(S.wide, tab.h, 'both') }) }
   if (dragged) add(view, '<div class="abs origin" style="inset:0;background:var(--third)"></div>', { clipPath: sheet(S.now - 1, S.now + 1, B.y - 8, base + 8) }) // where he was, so that he finds the way back
   const still = view; view = add(view, '<div class="abs rest" style="inset:0"></div>', { opacity: dragged ? .26 : 1 }) // while the hand is on the strip, everything else steps back
   if (state === 'menu') return choices(view, still, S, v)
@@ -33,7 +33,7 @@ function watching(view, S, v, state = 'controls') {
   if (!(noted && S.kind === 'beside' && S.picture.x >= 200)) press(view, 'More like this', { x: S.like.x, mid: S.like.y + CAP * size / 2, size, color: quiet })
   text(view, v.clock, { x: S.length.x, y: S.length.y, size, color: 'var(--third)' })
   // keys
-  const at = (html, { x, y }, s = 64, name = '') => add(view, `<div class="key ${name}" role="button" data-hit="${name || 'key'}">${html}</div>`, { left: x - s / 2, top: y - s / 2, width: s, height: s }), ten = d => icon(d, 50, 1.6) + '<span class="abs strong ten" style="font-size:14px">10</span>'
+  const at = (html, { x, y }, s = 64, name = '') => add(view, `<div class="key ${name}" role="button" tabindex="0" data-hit="${name || 'key'}">${html}</div>`, { left: x - s / 2, top: y - s / 2, width: s, height: s }), ten = d => icon(d, 50, 1.6) + '<span class="abs strong ten" style="font-size:14px">10</span>'
   at(icon('back', 26, 1.8), S.back, S.back.s, 'back'); at(icon('tune', 24, 1.6), S.tune, S.tune.s, 'tune'); if (S.full) at(icon(v.full ? 'small' : 'full', 22, 1.7), S.full, S.full.s, 'full'); if (state !== 'end') { at(ten('less'), S.keys.less, 64, 'less'); at(ten('more'), S.keys.more, 64, 'more') }
   const w = 44, h = 50, d = SLOPE * h, b = 14 // pause: two slices of the strip, side by side
   const bar = x => `M${x + (CUT < 0 ? d : 0)} 0h${b}l${CUT * h} ${h}h${-b}z`; at(state === 'end' ? icon('again', 46, 2) : `<svg width="${w}" height="${h}"><path fill="currentColor" stroke="none" d="${bar(0)}${bar(w - b - d)}"/></svg>`, S.keys.play, 88, 'play')
@@ -42,8 +42,8 @@ function watching(view, S, v, state = 'controls') {
 // The open menu
 function choices(view, all, S, v) { const m = S.menu; if (m.box) { const b = m.box; add(view, '<div class="abs dark" style="background:#000"></div>', { left: b.x, top: b.y, width: b.w, height: b.h, clipPath: plateShape(b.w, b.h, 'left') }) }
   else text(view, v.clock, { x: S.length.x, y: S.length.y, size: S.size, color: 'var(--third)' }).remove()
-  for (const t of m.items) { if (t.on) add(view, '<div class="abs chosen" style="background:var(--bone)"></div>', { left: t.x - m.inset, top: t.mid - m.high / 2, width: t.w + 2 * m.inset, height: m.high, clipPath: plateShape(t.w + 2 * m.inset, m.high, 'both') }); press(view, t.text, { x: t.x, mid: t.mid, size: m.size, color: t.on ? '#000' : 'var(--second)', kind: t.on ? 'strong' : '' }) }
-  if (m.around) { text(view, S.title.lines, { x: S.title.x, y: S.title.y, size: S.title.size, lead: S.title.lead, kind: 'strong title' }); add(view, '<div class="abs fade" style="background:linear-gradient(90deg,#0000,#000 55%);pointer-events:none"></div>', { left: S.T.w - 92, width: 92, top: m.items[0].mid - 24, height: m.tune.y - m.items[0].mid + 48 }); key(view, 'back', S.back); key(view, 'close', m.tune, 24, 1.8) }
+  for (const t of m.items) { if (t.on) add(view, '<div class="abs chosen" style="background:var(--bone)"></div>', { left: t.x - m.inset, top: t.mid - m.high / 2, width: t.w + 2 * m.inset, height: m.high, clipPath: plateShape(t.w + 2 * m.inset, m.high, 'both') }); put(press(view, t.text, { x: t.x, mid: t.mid, size: m.size, color: t.on ? '#000' : 'var(--second)', kind: t.on ? 'strong' : '' }), { left: t.hit[0], width: t.hit[1], paddingLeft: t.x - t.hit[0], paddingRight: 0 })}
+  if (m.around) { text(view, S.title.lines, { x: S.title.x, y: S.title.y, size: S.title.size, lead: S.title.lead, kind: 'strong title' }); add(view, '<div class="abs fade" style="background:linear-gradient(90deg,#0000,#000 50%);pointer-events:none;z-index:2"></div>', { left: S.T.w - 92, width: 92, top: m.items[0].mid - 24, height: m.tune.y - m.items[0].mid + 48 }); key(view, 'back', S.back); put(key(view, 'close', m.tune, 24, 1.8), { zIndex: 3 }) }
   else rowOfKeys(view, S, v) }
 function rowOfKeys(view, S, v) { const size = S.size; key(view, 'back', S.back); key(view, 'tune', S.tune, 24, 1.6); if (S.full) key(view, 'full', S.full, 22, 1.7); text(view, S.title.lines, { x: S.title.x, y: S.title.y, size: S.title.size, lead: S.title.lead, kind: 'strong title' }); text(view, v.clock, { x: S.length.x, y: S.length.y, size, color: 'var(--third)' }) }
 

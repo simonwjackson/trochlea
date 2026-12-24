@@ -1,7 +1,7 @@
 @font-face { font-family: Page; src: url(FONTS/AsapPage-Text.ttf); font-weight: 500 }
 @font-face { font-family: Page; src: url(FONTS/AsapPage-Strong.ttf); font-weight: 700 }
 @font-face { font-family: Tight; src: url(FONTS/AsapPageTight-Text.ttf); font-weight: 500 }
-:root { --night: #000; --bone: #f4f0e7; --second: #c2bcb0; --third: #958f84; --wait: #a39d91; --gone: #7c766b; --cut: #6b655a; --sweep: 260ms cubic-bezier(.3, 0, .2, 1);
+:root { --night: #000; --bone: #f4f0e7; --second: #c2bcb0; --third: #a09a8e; --wait: #a8a296; --gone: #928c80; --cut: #6b655a; --sweep: 260ms cubic-bezier(.3, 0, .2, 1);
   --light-in: 180ms cubic-bezier(.2, 0, 0, 1); --light-out: 240ms cubic-bezier(.3, 0, .3, 1); --row: 320ms cubic-bezier(.3, 0, .1, 1) }
 * { box-sizing: border-box; margin: 0 }
 html, body { background: var(--night) }
@@ -29,13 +29,14 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .foot { position: absolute; background: var(--night) }
 .tool { color: var(--third) } .tool.here { color: var(--bone) }
 .words { position: absolute; left: 0; top: 0; width: 100%; opacity: 0; pointer-events: none; transition: opacity 80ms linear }
-.words.on { opacity: 1; pointer-events: auto; transition: transform var(--row), opacity 120ms linear }
-.plate { position: absolute; color: #000; cursor: pointer } .plate::before { content: ""; position: absolute; inset: 0; background: var(--bone); clip-path: var(--shape) }
+.words.on { opacity: 1; pointer-events: auto; z-index: 3; transition: transform var(--row), opacity 120ms linear }
+.plate { position: absolute; color: #000; cursor: pointer; z-index: 1 } .plate::after { content: ''; position: absolute; left: 0; right: 0; top: min(0px, calc((100% - 44px))); bottom: 0 } /* 44 px for a finger: the rest is above, because Not for me begins below */ .plate::before { content: ""; position: absolute; inset: 0; background: var(--bone); clip-path: var(--shape) }
 .plate > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center }
 .no { position: absolute; display: flex; align-items: center; color: var(--third); cursor: pointer }
-b { font-weight: inherit }
-.press { position: absolute; display: flex; align-items: center; white-space: nowrap; cursor: pointer }
+b { font-weight: inherit } [tabindex] { outline: none } /* the frame of draw/focus.js stands for it */
+.press { position: absolute; z-index: 1; display: flex; align-items: center; white-space: nowrap; cursor: pointer }
 .press span { overflow: hidden; text-overflow: ellipsis; line-height: 1.4 }
+.row::before { content: ''; position: absolute; left: 0; right: 0; top: calc(-1 * var(--reach, 0px)); bottom: calc(-1 * var(--reach, 0px)) } /* a finger may land between two rows */
 .row { position: absolute; left: 0; width: 100%; cursor: pointer; transition: transform var(--row) }
 .row > div { position: absolute; inset: 0; transition: opacity 160ms linear } .row .shining { opacity: 0 } .row.on .shining { opacity: 1 } .row.on .waiting { opacity: 0 }
 .shot { position: absolute; overflow: hidden; transition: opacity var(--light-out) } .shot img { position: absolute; transform-origin: 0 0 }
@@ -45,3 +46,4 @@ b { font-weight: inherit }
 .icons { position: absolute; display: grid; color: var(--second) } .icons i { display: grid; place-items: center; width: 48px; height: 48px }
 .still, .still * { transition: none !important }
 @media (prefers-reduced-motion: reduce) { .page * { transition: none !important } }
+.rest { pointer-events: none } .rest > * { pointer-events: auto } .tab { cursor: grab; z-index: 1 } .tab::before { content: ''; position: absolute; inset: 0; background: var(--bone); clip-path: var(--shape) } .tab b { position: relative } .tab::after { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -18px } /* the hand may take the time anywhere down to the strip */

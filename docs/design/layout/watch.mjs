@@ -61,9 +61,10 @@ export function watch(view, v) {
 
 // Speed, quality and captions: three rows of words without a heading, because every word says what it is. What is chosen stands on bone.
 // On a phone held upright they take the place of the keys, under the thumb. Else they stand over the strip on the right, cut on their left side.
-export function menu(S, rows) { const { size, T, strip } = S, { side: inset, high } = chosen(size), line = Math.max(46 * Math.max(1, size / 17), high + 12), gap = kind_ => kind_ ? 1.35 * room(size) : 1.7 * room(size), around = S.kind === 'around', wide = rows.map(r => r.reduce((a, t) => a + measure(t.text, size, t.on ? 'strong' : 'text') + (t.on ? 2 * inset : 0) + gap(around), -gap(around)))
+export function menu(S, rows) { const { size, T, strip } = S, { side: inset, high } = chosen(size), line = Math.max(46 * Math.max(1, size / 17), high + 12), gap = kind_ => kind_ ? 1.35 * room(size) : 1.7 * room(size), around = S.kind === 'around', wide = rows.map(r => r.reduce((a, t) => a + Math.max(44, measure(t.text, size, t.on ? 'strong' : 'text') + (t.on ? 2 * inset : 0) + gap(around)), -gap(around)))
   const x0 = around ? S.pad : T.w - Math.max(...wide) - S.pad - inset, y0 = around ? strip.y + strip.h + 8 : strip.y - S.tab.h - S.tab.lift - 12 - rows.length * line - 14, items = []
-  rows.forEach((r, i) => { let x = x0; for (const t of r) { const w = measure(t.text, size, t.on ? 'strong' : 'text'), pad = t.on ? inset : 0; items.push({ text: t.text, on: !!t.on, x: x + pad, mid: y0 + (i + .5) * line + (around ? 0 : 7), w, more: around && x + w > T.w - S.pad - 44 }); x += w + 2 * pad + gap(around) } })
+  // each word gets at least 44 px for a finger, however short it is
+  rows.forEach((r, i) => { let x = x0; for (const t of r) { const w = measure(t.text, size, t.on ? 'strong' : 'text'), pad = t.on ? inset : 0, step = Math.max(44, w + 2 * pad + gap(around)); items.push({ text: t.text, on: !!t.on, x: x + pad, mid: y0 + (i + .5) * line + (around ? 0 : 7), w, hit: t.on ? [x - 4, Math.max(44, w + 2 * pad + 8)] : [x - gap(around) / 2, step], more: around && x + w > T.w - S.pad - 44 }); x += step } })
   const h = rows.length * line + 14; return { items, size, around, inset, high, box: around ? null : { x: x0 - 1.8 * room(size) - SLOPE * h, y: y0, w: T.w - x0 + 1.8 * room(size) + SLOPE * h, h }, tune: around ? { ...S.tune, y: y0 + (rows.length - .5) * line } : S.tune } }
 
 // Trouble with one video: the picture waits in the dark, one sentence says what is wrong, one says what happens next, and one plate goes on

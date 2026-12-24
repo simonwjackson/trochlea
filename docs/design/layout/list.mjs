@@ -32,8 +32,8 @@ function head(L, { name, field, follow, filters }, rows) {
   if (filters) { // words, not menus: what is chosen is said, and a tap opens the choices in their place
     let at = L.kind === 'beside' ? x : T.pad, line = H.bottom + CAP * L.size / 2 - (L.kind === 'beside' ? 2 : 4) + (filters.some(f => f.open) ? 6 : 0); H.filters = []; const plated = H.plated = chosen(L.size)
     for (const f of filters) { const open = f.open, items = open ? f.choices : [f.choices[f.on]]
-      items.forEach((text, i) => { const on = open ? i === f.on : true, w = measure(text, L.size), plate = open && on; if (at + w > L.w * (L.kind === 'beside' ? LEVEL - .06 : 1) - T.pad) { at = L.kind === 'beside' ? x : T.pad; line += T.touch - 6 }
-        H.filters.push({ text, x: at + (plate ? plated.side : 0), y: line, w, on, plate, quiet: !open && f.on === 0 || open && !on }); at += w + (plate ? 2 * plated.side : 0) + 1.9 * room(L.size) }); if (open) { at = L.kind === 'beside' ? x : T.pad; line += T.touch - 6 } }
+      items.forEach((text, i) => { const on = open ? i === f.on : true, w = measure(text, L.size), plate = open && on; if (at + w > L.w * (L.kind === 'beside' ? LEVEL - .06 : 1) - T.pad) { at = L.kind === 'beside' ? x : T.pad; line += T.touch - 3 }
+        H.filters.push({ text, x: at + (plate ? plated.side : 0), y: line, w, on, plate, quiet: !open && f.on === 0 || open && !on }); at += w + (plate ? 2 * plated.side : 0) + 1.9 * room(L.size) }); if (open) { at = L.kind === 'beside' ? x : T.pad; line += T.touch - 3 } }
     H.bottom = line + CAP * L.size / 2 + 3 * room(L.size) }
   return H }
 
@@ -72,9 +72,9 @@ function placeInline(L, { rows, more, grouped }) {
   const { T, head } = L, x = T.pad, width = L.w - 2 * T.pad, big = T.focus.size, g = T.cut; let y = head.bottom, before = null; L.rows = []; L.marks = []
   rows.forEach((r, i) => { const mark = grouped && !r.left && r.when !== before; if (mark) { if (i) y += .5 * L.gap; L.marks.push({ text: r.when, x, y }); y += CAP * L.size + .8 * L.gap } before = r.left ? null : r.when; if (r.apart && !mark) y += .8 * L.gap
     if (i === L.lit) { const on = lit(r, width, big), tall = CAP * big + (on.lines - 1) * on.lead; L.rows.push({ i, y, h: tall, x, ...on, on: true }); y += tall + 1.25 * room(big) + DOWN * big
-      const pw = L.w * PIECE, ph = Math.round(pw / (16 / 9)), plate = plateOf(r, T), edge = yy => pw + CUT * (yy - ph / 2), high = Math.max(plate.h, 48), py = y + ph - high
+      const pw = Math.min(L.w * PIECE, .46 * (L.bottom - L.top) * 16 / 9), ph = Math.round(pw / (16 / 9)), plate = plateOf(r, T), edge = yy => pw + CUT * (yy - ph / 2), high = Math.max(plate.h, 48), py = y + ph - high
       L.panel = { x: 0, y, w: pw, h: ph, sl: 0, sr: 1, crop: shot(r, pw, ph, 0, 1), part: r.left }
-      const px = edge(ph) + g, slant = SLOPE * high; L.blade = { x: pw + g / 2, y, h: ph }; L.plate = { ...plate, h: high, x: px, y: py, w: L.w - px, slant: 'left', shift: slant }
+      const px = edge(ph) + g, slant = SLOPE * high; L.blade = { x: pw + g / 2, y, h: ph }; L.plate = { ...plate, h: high, x: px, y: py, w: Math.min(L.w - px, 210), slant: 'left', shift: slant }
       const line = y + ph + 1.35 * room(T.fact.size) + CAP * T.fact.size / 2; acts(L, r, x, L.w - T.pad, line); y = line + CAP * T.fact.size / 2 + DOWN * T.fact.size + 1.55 * L.gap; return }
     const words = run(r, width, L.size, 2, !grouped || r.left), h = CAP * L.size + (words.lines - 1) * L.lead; L.rows.push({ i, y, h, x, ...words }); y += h + L.lead - CAP * L.size + L.gap })
   if (!rows.length) return nothing(L)

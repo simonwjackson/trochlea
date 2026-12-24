@@ -1,7 +1,7 @@
 // The first page. It knows nothing about places: every state of the page comes finished from stand() in layout/page.mjs, and this file
 // only moves the parts from one state to the next. stands[i].below and stands[i].above are the page with the light on video i.
 const FILM = .30, SINK = .10 // the light that lies on the neighbours of the lit picture; how far the pictures sink that it does not reach
-function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled = 0, notice, back, after = [], last } = {}) {
+function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled = 0, notice, back, after = [], last, head, here, no = 'Not for me' } = {}) {
   const T = P.type, W = P.w, tail = endless(null, T, after, last), LONG = Math.max(...stands.map(s => s.below.length)) + tail, long = LONG > P.window + 1, still = matchMedia('(prefers-reduced-motion: reduce)'), px = v => v.toFixed(2) + 'px'
   const scroll = add(view, '<div class="scroll" tabindex="-1"></div>', { top: T.top, width: W, height: P.window }), root = add(scroll, '<div class="page still"></div>', { height: P.window })
   const under = add(root, '<div class="side"></div>'), said = [0, 1].map(() => add(root, '<div class="words"></div>')), sheet = add(root, '<div class="side"></div>'), names = add(root, '<div class="side names"></div>'), cutLayer = add(root, '<div class="side"></div>')
@@ -9,7 +9,7 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
   const edge = (p, y) => CUT * (y - p.y - p.h / 2), shape = p => [[p.x + (p.sl ? edge(p, p.y) : 0), p.y], [p.x + p.w + (p.sr ? edge(p, p.y) : 0), p.y], [p.x + p.w + (p.sr ? edge(p, p.y + p.h) : 0), p.y + p.h], [p.x + (p.sl ? edge(p, p.y + p.h) : 0), p.y + p.h]]
   const image = (p, i) => `translate(${px(p.x + p.crop.left)},${px(p.y + p.crop.top)}) scale(${p.crop.W / day[i].size[0]})`
   const panels = day.map((v, i) => { const gone = v.state === 'watched', out = v.state === 'refused', el = add(sheet, '<div class="panel"></div>'), img = (dir, to = el) => add(to, `<img src="ROOT/${dir}/${v.id}.jpg" width="${v.size[0]}" height="${v.size[1]}" alt="">`)
-    const waits = img(gone ? 'gone' : 'night'), shade = add(el, '<div class="shade"></div>'), film = add(el, '<div class="film"></div>'), sweep = gone ? null : add(el, '<div class="sweep"></div>'), lit = gone ? img('night') : img('lit', sweep); if (gone) lit.className = 'spent'; if (out) { waits.style.opacity = 0; if (sweep) sweep.style.display = 'none' } const closed = out && add(names, `<div class="abs closed" data-hit="Undo" style="color:var(--gone)">${icon('shut', 26, 1.6)}</div>`)
+    const waits = img(gone ? 'gone' : 'night'), shade = add(el, '<div class="shade"></div>'), film = add(el, '<div class="film"></div>'), sweep = gone ? null : add(el, '<div class="sweep"></div>'), lit = gone ? img('night') : img('lit', sweep); if (gone) lit.className = 'spent'; if (out) { waits.style.opacity = 0; if (sweep) sweep.style.display = 'none' } const closed = out && add(names, `<div class="abs closed" style="color:var(--gone)">${icon('shut', 26, 1.6)}</div>`)
     const name = add(names, `<div class="t short ${gone ? 'gone' : ''}"></div>`); el.dataset.i = i; return { el, out, closed, waits, shade, film, sweep, lit, name, gone, imgs: [waits, lit] } })
   const glows = [0, 1].map(() => add(under, '<div class="glow"></div>')), cut = drawCut(cutLayer, T, LONG, stands[0].below.cut.parts?.length); if (P.tall) root.classList.add('tall')
 
@@ -21,7 +21,7 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
     const f = s.facts; if (s.refused) press(words, f.who.join(' '), { x: f.x, mid: f.y + CAP * f.size / 2, size: f.size, color: 'var(--second)', mark: 'shut', eye: Math.round(1.3 * f.size) })
     else { const name = text(words, f.who, { x: f.x, y: f.y, size: f.size, lead: T.fact.lead, kind: `channel ${f.font === 'tight' ? 'tight' : ''}`, color: 'var(--second)' })
       if (f.beside !== null) text(words, f.why, { x: f.x + f.beside, y: f.y, size: f.size, color: 'var(--third)', kind: f.font === 'tight' ? 'tight' : '' }); else name.innerHTML += f.why.map(t => `<br><span style="color:var(--third)">${esc(t)}</span>`).join('') }
-    piece(words, s.plate); if (s.no) press(words, 'Not for me', { x: s.no.x, mid: s.no.y, size: s.no.size, color: 'var(--third)', mark: 'shut', eye: s.no.eye })
+    piece(words, s.plate); if (s.no && no) press(words, no, { x: s.no.x, mid: s.no.y, top: s.no.y > s.plate.y + s.plate.h ? s.plate.y + s.plate.h : undefined, size: s.no.size, color: 'var(--third)', ...(no === 'Not for me' && { mark: 'shut', eye: s.no.eye }) })
     if (now) put(words, { transform: 'none', opacity: '' }); else { words.offsetHeight; put(words, { transition: '', transform: 'none', opacity: '' }) } }
   // The light travels: it leaves the old picture on the side that faces the new one, and enters the new one from the side it comes from
   const wipe = (p, from) => { const q = shape(p), c = [p.x + p.w / 2, p.y + p.h / 2], dx = from ? from[0] - c[0] : 0, dy = from ? from[1] - c[1] : -1; return Math.abs(dx) * 1.2 > Math.abs(dy) ? dx > 0 ? [q[1], q[1], q[2], q[2]] : [q[0], q[0], q[3], q[3]] : dy > 0 ? [q[3], q[2], q[2], q[3]] : [q[0], q[1], q[1], q[0]] }
@@ -43,9 +43,9 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
         if (on) { if (!now) { set(wipe(p, from), false); q.sweep.offsetHeight } set(shape(p), !now) } else set(wipe(p, to), was && !now) }
       q.shade.style.opacity = q.gone ? 0 : on ? 0 : 1 - (1 - T.shade) * (near ? 1 : 1 - SINK)
       put(q.film, { background: `url(ROOT/glow/${day[S.lit].id}.jpg) 0 0/100% 100%`, left: lit.x - .6 * T.reach, top: lit.y - .6 * T.reach, width: lit.w + 1.2 * T.reach, height: lit.h + 1.2 * T.reach, webkitMaskImage: falloff(lit.w, lit.h, .6 * T.reach), webkitMaskSize: '100% 100%', opacity: near && !on && !panels[S.lit].gone && !panels[S.lit].out ? FILM : 0 })
-      if (q.closed) put(q.closed, { opacity: P.tall && on ? 0 : 1, transform: `translate(${px(p.x + p.w / 2 - 13)},${px(p.y + p.h / 2 - 13)})` }) // nothing takes its place. The closed eye says who closed it
+      if (q.closed) put(q.closed, { opacity: P.tall && on ? 0 : 1, display: P.tall && on ? 'none' : '', transform: `translate(${px(p.x + p.w / 2 - 13)},${px(p.y + p.h / 2 - 13)})` }) // nothing takes its place. The closed eye says who closed it
       const t = p.title, label = t.lines.map(esc).join('<br>').replace(/\u00a0↗/, `<span class="away">${icon('away', T.title.size * .92, 1.5)}</span>`); if (q.name.innerHTML !== label) q.name.innerHTML = label
-      q.name.classList.toggle('tight', t.font === 'tight'); put(q.name, { fontSize: T.title.size, lineHeight: T.title.lead, transform: `translate(${px(t.x)},${px(t.y + slotAbove - caps(T.title.size, T.title.lead))})`, opacity: on || q.out ? 0 : 1 }) })
+      q.name.classList.toggle('tight', t.font === 'tight'); put(q.name, { fontSize: T.title.size, lineHeight: T.title.lead, transform: `translate(${px(t.x)},${px(t.y + slotAbove - caps(T.title.size, T.title.lead))})`, opacity: on || q.out ? 0 : 1, pointerEvents: on || q.out ? 'none' : '' }) })
     // the light on bare ground, in the colours of the picture. It starts where the light was, and moves to where it is
     const g = glows.reverse()[0], last = glows[1], e = .8 * T.reach, spot = p => ({ left: 0, top: 0, width: p.w + 2 * e, height: p.h + 2 * e, transform: `translate(${px(p.x - e)},${px(p.y - e)})` })
     if (P.tall && !now) put(g, { transition: 'none', ...spot(lit), opacity: 0 }) // the light comes where the picture opens
@@ -71,14 +71,17 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
   root.addEventListener('click', e => { const act = e.target.closest?.('[data-hit]'); if (act && said[1].contains(act) | said[0].contains(act)) return void (window.pressed ??= []).push(act.dataset.hit); const n = panels.findIndex(q => q.el.contains(e.target) || q.name === e.target); if (n >= 0) look(n) }) // here Play and "Not for me" would act
   addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); if (d[0]) return look(Math.max(0, Math.min(day.length - 1, S.lit + d[0]))); const p = S.panels[S.lit], near = S.panels.map((q, i) => [q.row === p.row + d[1] ? Math.abs(q.x + q.w / 2 - p.x - p.w / 2) : 1e9, i]).sort((a, b) => a[0] - b[0])[0]; if (near[0] < 1e9) look(near[1]) })
 
-  const strip = tools(view, T, W, long, null, back), fade = strip.querySelector('.fade'), tell = () => { if (fade) fade.style.opacity = Math.max(0, Math.min(1, (scroll.scrollHeight - P.window - scroll.scrollTop) / 24)) }; scroll.addEventListener('scroll', () => { if (root.offsetHeight > Math.max(P.window, S.length) + 1) root.style.height = Math.max(P.window, S.length, scroll.scrollTop + P.window) + 'px'; tell() }); // the dark beyond the end closes as he rolls back
-  if (notice) told(view, T, notice); if (P.offline) root.classList.add('offline'); if (T.clock) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
+  const strip = tools(view, T, W, long, here ?? null, back), fade = strip.querySelector('.fade'), tell = () => { if (fade) fade.style.opacity = Math.max(0, Math.min(1, (scroll.scrollHeight - P.window - scroll.scrollTop) / 24)) }; scroll.addEventListener('scroll', () => { if (root.offsetHeight > Math.max(P.window, S.length) + 1) root.style.height = Math.max(P.window, S.length, scroll.scrollTop + P.window) + 'px'; tell() }); // the dark beyond the end closes as he rolls back
+  if (notice) told(view, T, notice); if (head) headline(view, T, head); if (P.offline) root.classList.add('offline'); if (T.clock) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
   look(0); if (start) { const p = S.panels[start], foot = p.y + p.h + 60; if (foot > P.window) scroll.scrollTop = foot - P.window; look(start) } if (scrolled) scroll.scrollTop = scrolled < 0 ? S.page - .52 * P.window : scrolled; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('still')))
   return { look, scroll, stands, get S() { return S }, aim } }
 
 // One line above the page: what is going on, and what follows from it. It never covers anything, and the page stands lower by its height
 function told(view, T, { text: words, more, act }) { const size = T.fact.size + (more || act ? 0 : 1), y = T.top - (T.clock ? 17 : 22), mid = y, el = text(view, words, { x: T.pad, y: y - CAP * size / 2, size, color: 'var(--bone)' }), wide = el.getBoundingClientRect().width
-  if (more) text(view, more, { x: T.pad + wide + .8 * size, y: y - CAP * size / 2, size, color: 'var(--third)' }); if (act) press(view, act, { x: T.pad + wide + 1.4 * size, mid, size, kind: 'strong' }) }
+  if (more) text(view, more, { x: T.pad + wide + .8 * size, y: y - CAP * size / 2, size, color: 'var(--third)' }); if (act) put(press(view, act, { x: T.pad + wide + 1.4 * size, mid, size, kind: 'strong' }), { zIndex: 4 }) }
+
+// The name of a page over the page itself, for lists that are drawn as pictures
+function headline(view, T, { name, field, caret, filters = [] }) { const size = T.focus.size, y = 64 - CAP * size / 2; text(view, name ?? field, { x: T.pad, y, size, kind: 'strong' }); if (field) add(view, '<div class="abs caret" style="background:var(--bone)"></div>', { left: T.pad + caret + 3, top: y - .2 * size, width: 2, height: 1.1 * size }); let x = T.pad; for (const f of filters) { const p = press(view, f, { x, mid: 98, size: T.fact.size, color: 'var(--third)' }); x += p.getBoundingClientRect().width + 6 } }
 
 // How light falls off around a box: a soft mask, prepared once for each size
 const masks = new Map()
