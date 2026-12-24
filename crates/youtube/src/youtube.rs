@@ -85,6 +85,10 @@ impl YouTube {
         self.asked.load(Ordering::Relaxed)
     }
 
+    pub(crate) const fn urgency(&self) -> Urgency {
+        self.urgency
+    }
+
     pub(crate) fn now(&self) -> Timestamp {
         self.shared.clock.now()
     }

@@ -44,6 +44,8 @@ pub enum Kind {
     Link,
     /// `SponsorBlock`.
     Parts,
+    /// A lookup with yt-dlp, which sends its own requests.
+    Streams,
 }
 
 impl Kind {

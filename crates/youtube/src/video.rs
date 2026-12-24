@@ -62,6 +62,7 @@ impl YouTube {
         }
         let answer = self.fetch(Kind::Video, page)?;
         let html = String::from_utf8_lossy(&answer.body);
+        self.keep_visitor(&html);
         let Some(player) = value_after(&html, PLAYER) else {
             tracing::warn!(
                 status = answer.status,
