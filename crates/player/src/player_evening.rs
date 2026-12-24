@@ -1,0 +1,535 @@
+//! The furniture of the tests: a server, a screen that reads its frames, a speaker that listens, and a small library in
+//! memory.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU32, Ordering::SeqCst},
+        mpsc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use gst::prelude::*;
+use jiff::Timestamp;
+use trochlea_core::{Channel, ChannelId, Trouble, Video, VideoId};
+use trochlea_frame::{Frame, Frames, Next};
+use trochlea_stream::{Address, Codec, Picture, Sound, Stream};
+use trochlea_youtube::{CaptionLine, CaptionTrack, Part, PartKind};
+
+use super::*;
+use crate::server::Server;
+
+/// Long, because the computers that run the tests may be busy. Nothing waits longer than it has to.
+const DEADLINE: Duration = Duration::from_secs(60);
+const RATE: i32 = 48_000;
+
+fn videos() -> PathBuf {
+    std::env::var_os("TROCHLEA_VIDEOS")
+        .expect("TROCHLEA_VIDEOS is not set: run the tests with `nix develop` or `nix build`")
+        .into()
+}
+
+pub fn film() -> Open {
+    Open::new(Video {
+        id: VideoId::new("inv0001cloc").unwrap(),
+        title: "How a harbor clock keeps time in salt air".to_owned(),
+        channel: Channel {
+            id: ChannelId::new("UCinventedchannel0000001").unwrap(),
+            name: "Harbor Clockworks".to_owned(),
+        },
+        seconds: Some(60),
+        published: None,
+        was_live: false,
+    })
+}
+
+/// The files have 180 lines. What they are called is up to the test.
+pub fn picture(id: &str, codec: Codec, lines: u32) -> Picture {
+    Picture {
+        id: id.to_owned(),
+        address: Address::File("/nowhere".into()),
+        codec,
+        width: lines * 16 / 9,
+        height: lines,
+        frames: 30,
+    }
+}
+
+pub fn part(from_ms: u32, to_ms: u32, kind: PartKind) -> Part {
+    Part {
+        from_ms,
+        to_ms,
+        kind,
+        length_ms: Some(60_000),
+    }
+}
+
+pub fn track() -> CaptionTrack {
+    CaptionTrack {
+        language: "en".to_owned(),
+        name: "English".to_owned(),
+        by_machine: false,
+        address: "https://captions.invalid".to_owned(),
+    }
+}
+
+/// What the world outside says.
+pub struct Says {
+    pub pictures: Vec<Picture>,
+    /// The name of the file, or nothing for a silent video.
+    pub sound: &'static str,
+    pub parts: Result<Vec<Part>, Trouble>,
+    pub lines: Result<Vec<CaptionLine>, Trouble>,
+    /// Instead of the first stream, and instead of fresh addresses.
+    pub first: Option<Trouble>,
+    pub again: Option<Trouble>,
+    /// How long a lookup takes.
+    pub takes: Duration,
+    /// Whether the sound goes to the speaker of this computer, which has none.
+    pub speaker: bool,
+}
+
+impl Default for Says {
+    fn default() -> Self {
+        Self {
+            pictures: vec![picture("h264.mp4", Codec::H264, 1080)],
+            sound: "opus.webm",
+            parts: Ok(Vec::new()),
+            lines: Ok(Vec::new()),
+            first: None,
+            again: None,
+            takes: Duration::ZERO,
+            speaker: false,
+        }
+    }
+}
+
+/// The sources of the player. Each lookup gives addresses with a new signature: 0, 1, 2.
+pub struct Outside {
+    says: Says,
+    base: String,
+    refuses: AtomicBool,
+    pub lookups: AtomicU32,
+    pub by_hand: AtomicU32,
+    given: Mutex<Option<Stream>>,
+}
+
+impl Outside {
+    pub fn refuses_no_more(&self) {
+        self.refuses.store(false, SeqCst);
+    }
+
+    fn look_up(&self, instead: Option<&Trouble>) -> Result<Stream, Trouble> {
+        let number = self.lookups.fetch_add(1, SeqCst);
+        thread::sleep(self.says.takes);
+        if let Some(trouble) = instead.filter(|_| self.refuses.load(SeqCst)) {
+            return Err(trouble.clone());
+        }
+        let address = |name: &str| Address::Web {
+            url: format!("{}{name}?sig={number}", self.base),
+            agent: None,
+        };
+        let pictures = self.says.pictures.iter().map(|picture| Picture {
+            address: address(&picture.id),
+            ..picture.clone()
+        });
+        let found: Timestamp = "2026-12-24T03:00:00Z".parse().unwrap();
+        let stream = Stream {
+            pictures: pictures.collect(),
+            sound: (!self.says.sound.is_empty()).then(|| Sound {
+                id: self.says.sound.to_owned(),
+                address: address(self.says.sound),
+                language: Some("en".to_owned()),
+            }),
+            found: found + Duration::from_secs(number.into()),
+            expires: found + Duration::from_secs(6 * 3600),
+        };
+        *self.given.lock().unwrap() = Some(stream.clone());
+        Ok(stream)
+    }
+}
+
+impl Sources for Outside {
+    fn stream(&self, _: &VideoId, once_more: bool) -> Result<Stream, Trouble> {
+        self.by_hand.fetch_add(u32::from(once_more), SeqCst);
+        self.look_up(self.says.first.as_ref())
+    }
+
+    fn stream_again(&self, _: &VideoId, old: &Stream) -> Result<Stream, Trouble> {
+        // As `Streams` does it: whoever comes second gets what the first one found.
+        let newer = self.given.lock().unwrap().clone();
+        if let Some(newer) = newer.filter(|newer| newer.found > old.found) {
+            return Ok(newer);
+        }
+        self.look_up(self.says.again.as_ref())
+    }
+
+    fn parts(&self, _: &VideoId) -> Result<Vec<Part>, Trouble> {
+        self.says.parts.clone()
+    }
+
+    fn captions(&self, _: &CaptionTrack) -> Result<Vec<CaptionLine>, Trouble> {
+        self.says.lines.clone()
+    }
+}
+
+/// A library in memory.
+#[derive(Default)]
+pub struct Shelf {
+    places: Mutex<BTreeMap<VideoId, u32>>,
+    parts: Mutex<Vec<(u32, u32)>>,
+    pub saves: AtomicU32,
+}
+
+impl Shelf {
+    pub fn saved(&self) -> Option<u32> {
+        self.places.lock().unwrap().values().next().copied()
+    }
+
+    pub fn parts(&self) -> Vec<(u32, u32)> {
+        self.parts.lock().unwrap().clone()
+    }
+
+    pub fn forget_place(&self) {
+        self.places.lock().unwrap().clear();
+    }
+}
+
+impl Kept for Shelf {
+    fn place(&self, video: &VideoId) -> Result<Option<u32>, Trouble> {
+        Ok(self.places.lock().unwrap().get(video).copied())
+    }
+
+    fn kept_parts(&self, _: &VideoId) -> Result<Vec<(u32, u32)>, Trouble> {
+        Ok(self.parts())
+    }
+
+    fn played_to(&self, video: &Video, seconds: u32) -> Result<(), Trouble> {
+        assert!(
+            video.seconds.is_some(),
+            "without its length nobody knows what 80 % are"
+        );
+        self.saves.fetch_add(1, SeqCst);
+        self.places
+            .lock()
+            .unwrap()
+            .insert(video.id.clone(), seconds);
+        Ok(())
+    }
+
+    fn do_not_skip(&self, _: &VideoId, from_ms: u32, to_ms: u32) -> Result<(), Trouble> {
+        self.parts.lock().unwrap().push((from_ms, to_ms));
+        Ok(())
+    }
+}
+
+/// One frame, as the screen read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub at_ms: u64,
+    /// What its bars say.
+    pub number: u32,
+}
+
+/// Whether the picture shows what its time says.
+pub fn is_near(frame: Seen) -> bool {
+    (u64::from(frame.number) * 1000 / 30).abs_diff(frame.at_ms) <= 2
+}
+
+fn read_bars(frame: &Frame) -> u32 {
+    let brightness = frame.plane(0).expect("a frame from the processor");
+    let stride = match &frame.pixels {
+        trochlea_frame::Pixels::Memory { planes, .. } => planes[0].stride,
+        trochlea_frame::Pixels::Shared { .. } => unreachable!(),
+    };
+    assert_eq!((frame.width, frame.height), (320, 180));
+    (0..16).fold(0, |number, bit| {
+        let light = brightness[stride * 60 + bit * 20 + 10];
+        number | (u32::from(light > 128) << bit)
+    })
+}
+
+type Samples = Arc<Mutex<Vec<(u64, Vec<f32>)>>>;
+
+/// A speaker that remembers what it played, with the place in the video.
+fn listening(samples: &Samples) -> gst::Element {
+    let samples = samples.clone();
+    let caps = gst::Caps::builder("audio/x-raw")
+        .field("format", "F32LE")
+        .field("rate", RATE)
+        .field("channels", 1)
+        .build();
+    let sink = gst_app::AppSink::builder().caps(&caps).build();
+    sink.set_callbacks(
+        gst_app::AppSinkCallbacks::builder()
+            .new_sample(move |sink| {
+                let sample = sink.pull_sample().map_err(|_| gst::FlowError::Flushing)?;
+                let (buffer, segment) = (sample.buffer().unwrap(), sample.segment().unwrap());
+                let segment = segment.downcast_ref::<gst::ClockTime>().unwrap();
+                if let Some(at) = segment.to_stream_time(buffer.pts()) {
+                    let bytes = buffer.map_readable().unwrap();
+                    let numbers = bytes.as_chunks::<4>().0;
+                    let sound = numbers
+                        .iter()
+                        .map(|four| f32::from_le_bytes(*four))
+                        .collect();
+                    samples.lock().unwrap().push((at.mseconds(), sound));
+                }
+                Ok(gst::FlowSuccess::Ok)
+            })
+            .build(),
+    );
+    sink.upcast()
+}
+
+pub struct Evening {
+    pub server: Server,
+    pub player: Player,
+    pub says: Arc<Outside>,
+    pub kept: Arc<Shelf>,
+    pub frames: Frames,
+    events: Arc<Mutex<Vec<Event>>>,
+    seen: Arc<Mutex<Vec<Seen>>>,
+    went: Arc<AtomicU32>,
+    samples: Samples,
+}
+
+impl Evening {
+    pub fn new() -> Self {
+        Self::with(Says::default())
+    }
+
+    pub fn with(says: Says) -> Self {
+        gst::init().unwrap();
+        Self::on(says, Decoders::of_this_computer(Decode::OnlyProcessor))
+    }
+
+    pub fn on(says: Says, decoders: Decoders) -> Self {
+        Self::at_home(says, decoders, Arc::default())
+    }
+
+    /// Another evening with the library of the first one.
+    pub fn again(says: Says, before: &Self) -> Self {
+        Self::at_home(
+            says,
+            Decoders::of_this_computer(Decode::OnlyProcessor),
+            before.kept.clone(),
+        )
+    }
+
+    fn at_home(says: Says, decoders: Decoders, kept: Arc<Shelf>) -> Self {
+        gst::init().unwrap();
+        let names = ["h264.mp4", "vp9.webm", "av1.mp4", "opus.webm", "both.mp4"];
+        let server =
+            Server::new(names.map(|name| (name, std::fs::read(videos().join(name)).unwrap())));
+        let (events, seen, went, samples) = (
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Samples::default(),
+        );
+        let frames = screen(&seen, &went);
+        let sound_to = if says.speaker {
+            SoundTo::Speaker
+        } else {
+            let samples = samples.clone();
+            SoundTo::Into(Arc::new(move || listening(&samples)))
+        };
+        let setup = Setup {
+            sound_to,
+            volume: 1.0,
+            decode: Decode::OnlyProcessor,
+        };
+        let inside = Inside {
+            // Small, so that a minute of video has many pieces.
+            reading: Reading {
+                piece: 64 << 10,
+                lead: 3,
+                ahead: 12,
+                behind: 2,
+                patience: Duration::from_secs(4),
+            },
+            patience: DEADLINE,
+        };
+        let says = Arc::new(Outside {
+            says,
+            base: server.address(""),
+            refuses: AtomicBool::new(true),
+            lookups: AtomicU32::new(0),
+            by_hand: AtomicU32::new(0),
+            given: Mutex::new(None),
+        });
+        let told: Arc<Mutex<Vec<Event>>> = events;
+        let tell = told.clone();
+        let player = Player::begin(
+            setup,
+            inside,
+            decoders,
+            says.clone(),
+            kept.clone(),
+            frames.clone(),
+            move |event| tell.lock().unwrap().push(event),
+        );
+        Self {
+            server,
+            player,
+            says,
+            kept,
+            frames,
+            events: told,
+            seen,
+            went,
+            samples,
+        }
+    }
+
+    pub fn open(&self, open: Open) {
+        self.player.open(open);
+    }
+
+    pub fn wait_until(&self, what: &str, mut is_so: impl FnMut() -> bool) {
+        let started = Instant::now();
+        while !is_so() {
+            assert!(
+                started.elapsed() < DEADLINE,
+                "never: {what}. Heard {:?}, saw {:?}",
+                self.events.lock().unwrap(),
+                self.seen().last()
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    pub fn heard(&self, wanted: impl Fn(&Event) -> bool) -> bool {
+        self.events.lock().unwrap().iter().any(wanted)
+    }
+
+    /// Waits for the first event of a kind since the last `forget`.
+    pub fn wait(&self, what: &str, wanted: impl Fn(&Event) -> bool) -> Event {
+        let mut found = None;
+        self.wait_until(what, || {
+            found = self
+                .events
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|event| wanted(event))
+                .cloned();
+            found.is_some()
+        });
+        found.unwrap()
+    }
+
+    /// The last place that the player named.
+    pub fn place(&self) -> u32 {
+        let events = self.events.lock().unwrap();
+        let place = events.iter().rev().find_map(|event| match event {
+            Event::Playing { at_ms } | Event::Paused { at_ms } | Event::Waiting { at_ms } => {
+                Some(*at_ms)
+            }
+            _ => None,
+        });
+        // Between two events a frame says it more closely.
+        let frame = self
+            .seen
+            .lock()
+            .unwrap()
+            .last()
+            .map(|frame| u32::try_from(frame.at_ms).unwrap());
+        frame.or(place).unwrap_or(0)
+    }
+
+    /// Waits until it plays at this place or a little behind it.
+    pub fn wait_for_place(&self, what: &str, at_ms: u32) {
+        self.wait_until(what, || {
+            let now = {
+                let events = self.events.lock().unwrap();
+                events.iter().rev().find_map(|event| match event {
+                    Event::Playing { at_ms } => Some(*at_ms),
+                    _ => None,
+                })
+            };
+            now.is_some_and(|now| (at_ms..at_ms + 15_000).contains(&now))
+        });
+    }
+
+    pub fn wait_for_frame(&self) -> Seen {
+        self.wait_until("a frame", || !self.seen().is_empty());
+        self.seen()[0]
+    }
+
+    pub fn seen(&self) -> Vec<Seen> {
+        self.seen.lock().unwrap().clone()
+    }
+
+    /// How often the picture went away.
+    pub fn went(&self) -> u32 {
+        self.went.load(SeqCst)
+    }
+
+    pub fn forget(&self) {
+        self.events.lock().unwrap().clear();
+        self.seen.lock().unwrap().clear();
+        self.samples.lock().unwrap().clear();
+    }
+
+    /// The pitch of the sound around a place, in steps of ten hertz.
+    pub fn pitch_near(&self, at_ms: u32) -> i64 {
+        let samples = self.samples.lock().unwrap();
+        let near: Vec<f32> = samples
+            .iter()
+            .filter(|(at, _)| at.abs_diff(at_ms.into()) <= 150)
+            .flat_map(|(_, sound)| sound.iter().copied())
+            .collect();
+        assert!(
+            near.len() > 4800,
+            "no sound near {at_ms}: {} samples",
+            near.len()
+        );
+        let rising = near
+            .windows(2)
+            .filter(|two| two[0] < 0.0 && two[1] >= 0.0)
+            .count();
+        let pitch = rising as f64 * f64::from(RATE) / near.len() as f64;
+        (pitch / 10.0).round() as i64 * 10
+    }
+
+    /// The longest time in the video that no sample covers, in milliseconds.
+    pub fn longest_silence(&self) -> u64 {
+        let samples = self.samples.lock().unwrap();
+        let ends = |(at, sound): &(u64, Vec<f32>)| at + sound.len() as u64 * 1000 / RATE as u64;
+        let gaps = samples
+            .windows(2)
+            .map(|two| two[1].0.saturating_sub(ends(&two[0])));
+        gaps.max().unwrap_or(u64::MAX)
+    }
+}
+
+/// A screen that takes each frame when it is told, and reads it.
+fn screen(seen: &Arc<Mutex<Vec<Seen>>>, went: &Arc<AtomicU32>) -> Frames {
+    let (wake, woken) = mpsc::channel();
+    let frames = Frames::new(move || {
+        let _ = wake.send(());
+    });
+    let (taken, seen, went) = (frames.clone(), seen.clone(), went.clone());
+    thread::spawn(move || {
+        while woken.recv().is_ok() {
+            match taken.take() {
+                Some(Next::Show(frame)) => seen.lock().unwrap().push(Seen {
+                    at_ms: frame.at_ms,
+                    number: read_bars(&frame),
+                }),
+                Some(Next::Nothing) => {
+                    went.fetch_add(1, SeqCst);
+                }
+                None => {}
+            }
+        }
+    });
+    frames
+}
