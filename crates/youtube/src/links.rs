@@ -92,9 +92,18 @@ impl YouTube {
 
 fn read(link: &str) -> Read {
     let link = link.trim();
-    let bare = link
-        .strip_prefix("https://")
+    // `vnd.youtube:ID` and `youtube://www.youtube.com/...`: what pages use for "open in the app".
+    let own = (link.strip_prefix("vnd.youtube:")).or_else(|| link.strip_prefix("youtube:"));
+    if let Some(Ok(id)) = own.map(VideoId::new) {
+        return Read::Is(Meaning::Video {
+            id,
+            at_seconds: None,
+        });
+    }
+    let link = own.unwrap_or(link);
+    let bare = (link.strip_prefix("https://"))
         .or_else(|| link.strip_prefix("http://"))
+        .or_else(|| link.strip_prefix("//"))
         .unwrap_or(link);
     let bare = bare.split('#').next().unwrap_or_default();
     let (place, query) = bare.split_once('?').unwrap_or((bare, ""));
@@ -194,6 +203,9 @@ mod tests {
             "https://youtu.be/inv0001cloc?si=invented",
             "https://m.youtube.com/live/inv0001cloc",
             "https://www.youtube-nocookie.com/embed/inv0001cloc",
+            "vnd.youtube:inv0001cloc",
+            "vnd.youtube://www.youtube.com/watch?v=inv0001cloc",
+            "youtube://youtu.be/inv0001cloc",
         ] {
             assert_eq!(read(link), video(None), "{link}");
         }
