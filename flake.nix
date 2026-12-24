@@ -34,8 +34,8 @@
                 (craneLib.fileset.commonCargoSources ./.)
                 (lib.fileset.maybeMissing ./tests/material)
                 (lib.fileset.maybeMissing ./material)
-                # pictures: its two models, and what its tests compare with.
-                (lib.fileset.fileFilter (file: file.hasExt "onnx" || file.hasExt "json") ./crates)
+                # pictures: its two models. layout: its fonts. Both: what their tests compare with.
+                (lib.fileset.fileFilter (file: file.hasExt "onnx" || file.hasExt "ttf" || file.hasExt "json") ./crates)
                 # library: files that earlier versions wrote.
                 (lib.fileset.fileFilter (file: file.hasExt "db") ./crates/library/tests)
               ];
@@ -55,7 +55,7 @@
               buildPhaseCargoCommand = "cargo build --release --locked --examples";
               installPhaseCommand = ''
                 mkdir -p $out/bin
-                for program in ask replay night person prepare; do cp target/release/examples/$program $out/bin/; done
+                for program in ask replay night person prepare pages; do cp target/release/examples/$program $out/bin/; done
               '';
               doInstallCargoArtifacts = false;
             }

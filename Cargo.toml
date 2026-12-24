@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 trochlea-core = { path = "crates/core" }
+trochlea-layout = { path = "crates/layout" }
 trochlea-library = { path = "crates/library" }
 trochlea-picks = { path = "crates/picks" }
 trochlea-pictures = { path = "crates/pictures" }
@@ -35,6 +36,7 @@ tempfile = "3"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 unicode-script = "0.5"
 ureq = { version = "3", default-features = false, features = ["gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
@@ -53,4 +55,8 @@ opt-level = 2
 
 # Millions of pixels for each picture. Without this, its tests take minutes.
 [profile.dev.package.trochlea-pictures]
+opt-level = 2
+
+# Thousands of crops for each page.
+[profile.dev.package.trochlea-layout]
 opt-level = 2

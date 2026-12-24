@@ -1,0 +1,192 @@
+//! What the JavaScript of the design guide says about a page, and how far our page is from it.
+
+use serde_json::{Value, json};
+use trochlea_layout::{Area, Face, Half, Page, Picture, Shape, Side, Stand, State, Window};
+
+/// One number or text that is not the same.
+#[derive(Debug)]
+pub struct Difference {
+    pub place: String,
+    /// How far two numbers are apart. Nothing for texts, and for what is only in one of the two.
+    pub by: Option<f64>,
+    pub ours: String,
+    pub guides: String,
+}
+
+pub fn number(value: &Value) -> f64 {
+    value.as_f64().unwrap_or(f64::NAN)
+}
+
+fn list(value: &Value) -> &[Value] {
+    value.as_array().map_or(&[], Vec::as_slice)
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_owned()
+}
+
+/// The videos of a day, with the words that the guide gives them.
+pub fn shapes(day: &Value, pictures: &Value) -> Vec<Shape> {
+    let shape = |video: &Value| {
+        let fresh = video["fresh"].as_bool() == Some(true);
+        Shape {
+            title: text(&video["title"]),
+            who: text(&video["channel"]),
+            why: if fresh {
+                "Because you follow it".to_owned()
+            } else {
+                text(&video["why"])
+            },
+            act: text(&video["length"]),
+            refuse: Some("Not for me".to_owned()),
+            state: State::Plain,
+            picture: picture(&pictures[text(&video["id"])]),
+        }
+    };
+    list(day).iter().map(shape).collect()
+}
+
+fn picture(known: &Value) -> Picture {
+    let area = |edges: &Value| Area {
+        left: number(&edges[0]),
+        top: number(&edges[1]),
+        right: number(&edges[2]),
+        bottom: number(&edges[3]),
+    };
+    let face = |face: &Value| {
+        let [x, y, w, h] = [0, 1, 2, 3].map(|n| number(&face["box"][n]));
+        Face {
+            area: Area {
+                left: x,
+                top: y,
+                right: x + w,
+                bottom: y + h,
+            },
+            eyes: number(&face["eye"]),
+        }
+    };
+    Picture {
+        size: (
+            number(&known["size"][0]) as u32,
+            number(&known["size"][1]) as u32,
+        ),
+        faces: list(&known["faces"]).iter().map(face).collect(),
+        words: list(&known["words"]).iter().map(area).collect(),
+        middle: (number(&known["detail"][0]), number(&known["detail"][1])),
+        own: area(&known["own"]),
+        matters: list(&known["matters"])
+            .iter()
+            .map(|value| number(value) as u8)
+            .collect(),
+    }
+}
+
+pub fn window(view: &Value) -> Window {
+    let or_nothing = |value: &Value| value.as_f64().unwrap_or(0.0);
+    Window {
+        top: or_nothing(&view["top"]),
+        bottom: or_nothing(&view["bottom"]),
+        ..Window::new(number(&view["w"]), number(&view["h"]))
+    }
+}
+
+/// A state in the words of the guide.
+fn as_the_guide(stand: &Stand) -> Value {
+    let panel = |(i, panel): (usize, &trochlea_layout::Shown)| {
+        let mut shown = json!({
+            "i": i, "row": panel.row, "x": panel.x, "y": panel.y, "w": panel.width, "h": panel.height,
+            "sl": u8::from(panel.cut_left), "sr": u8::from(panel.cut_right), "on": panel.lit,
+            "crop": { "W": panel.picture.width, "left": panel.picture.left, "top": panel.picture.top },
+            "title": {
+                "x": panel.title.x, "y": panel.title.y, "lines": panel.title.title.lines,
+                "font": panel.title.title.font, "step": panel.title.title.step,
+            },
+        });
+        if panel.picture.inside {
+            shown["inside"] = Value::Bool(true);
+        }
+        shown
+    };
+    let (words, plate) = (&stand.words, &stand.words.plate);
+    let refuse = words.refuse.as_ref().map(|refuse| {
+        json!({ "x": refuse.x, "y": refuse.middle, "w": refuse.width, "size": refuse.size, "eye": refuse.eye })
+    });
+    json!({
+        "lit": stand.lit, "side": stand.side, "row": stand.row, "wait": stand.waits, "length": stand.length,
+        "dir": match stand.half { Half::Left => 1, Half::Right => -1, Half::Alone => 0 },
+        "panels": stand.panels.iter().enumerate().map(panel).collect::<Vec<_>>(),
+        "words": {
+            "refused": words.refused,
+            "title": {
+                "lines": words.title, "size": words.title_size, "lead": words.title_lead,
+                "x": words.title_at.0, "y": words.title_at.1,
+            },
+            "facts": {
+                "x": words.facts_at.0, "y": words.facts_at.1, "size": words.facts_size,
+                "who": words.who, "why": words.why, "beside": words.why_beside,
+            },
+            "plate": {
+                "text": plate.text, "x": plate.x, "y": plate.y, "w": plate.width, "h": plate.height,
+                "size": plate.size, "tri": plate.triangle, "poly": plate.outline,
+            },
+            "no": refuse,
+        },
+        "zone": { "y": stand.zone.0, "h": stand.zone.1 - stand.zone.0 },
+        "cut": {
+            "top": stand.cut.top, "end": stand.cut.end, "x0": stand.cut.x_top, "x1": stand.cut.x_end,
+            "light": stand.cut.light,
+        },
+    })
+}
+
+/// Everything in `ours` that the guide has otherwise by `near` or more.
+fn compare(place: &str, ours: &Value, guides: &Value, near: f64, found: &mut Vec<Difference>) {
+    let mut differ = |by: Option<f64>| {
+        found.push(Difference {
+            place: place.to_owned(),
+            by,
+            ours: ours.to_string(),
+            guides: guides.to_string(),
+        });
+    };
+    match (ours, guides) {
+        (Value::Number(_), Value::Number(_)) => {
+            let by = (number(ours) - number(guides)).abs();
+            if by >= near {
+                differ(Some(by));
+            }
+        }
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+            for (n, (a, b)) in a.iter().zip(b).enumerate() {
+                compare(&format!("{place}.{n}"), a, b, near, found);
+            }
+        }
+        (Value::Object(all), Value::Object(guides)) => {
+            for (key, ours) in all {
+                let theirs = guides.get(key).unwrap_or(&Value::Null);
+                compare(&format!("{place}.{key}"), ours, theirs, near, found);
+            }
+        }
+        _ if ours == guides => {}
+        _ => differ(None),
+    }
+}
+
+/// Where a page is not the guide's: at rest, and in every light that both have.
+pub fn differences(page: &Page, guides: &Value, near: f64) -> Vec<Difference> {
+    let mut found = Vec::new();
+    compare(
+        "rest",
+        &as_the_guide(&page.rest),
+        &guides["rest"],
+        near,
+        &mut found,
+    );
+    for (i, both) in list(&guides["states"]).iter().enumerate() {
+        for (side, name) in [(Side::Below, "below"), (Side::Above, "above")] {
+            let ours = page.lit(i, side).map_or(Value::Null, as_the_guide);
+            compare(&format!("{i}.{name}"), &ours, &both[name], near, &mut found);
+        }
+    }
+    found
+}

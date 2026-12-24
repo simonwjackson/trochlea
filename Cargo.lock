@@ -1010,6 +1010,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "trochlea-layout"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ttf-parser",
+]
+
+[[package]]
 name = "trochlea-library"
 version = "0.0.1"
 dependencies = [
@@ -1074,6 +1083,12 @@ dependencies = [
  "trochlea-core",
  "ureq",
 ]
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "typed-path"

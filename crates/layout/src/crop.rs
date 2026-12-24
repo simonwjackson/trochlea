@@ -1,0 +1,424 @@
+//! Crops in px: what it costs to show a picture in a panel of any shape, the crop of one real panel, and the law of the light.
+
+use std::cell::RefCell;
+
+use crate::{
+    look::{Area, Look},
+    scale::{CUT, SLOPE},
+    search::{Around, Best, Grid, Near, Panel, Place, STILL, Scratch, Shift, price, search},
+};
+
+/// How many px words keep from any edge (D67).
+const NEED: f64 = 10.5;
+
+/// Whether the left or the right side of a panel is the cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Sides {
+    pub left: bool,
+    pub right: bool,
+}
+
+impl Sides {
+    pub const NONE: Self = Self {
+        left: false,
+        right: false,
+    };
+
+    fn count(self) -> f64 {
+        f64::from(u8::from(self.left) + u8::from(self.right))
+    }
+
+    fn panel<'a>(self, aspect: f64, shifts: &'a [Shift]) -> Panel<'a> {
+        Panel {
+            aspect,
+            cut_left: self.left,
+            cut_right: self.right,
+            margin: price::MARGIN,
+            dearer: 1.0,
+            near: None,
+            cover: None,
+            shifts,
+        }
+    }
+}
+
+// ---- once for each picture: what it costs to show it in a panel of any shape
+
+const SHAPES: usize = 36;
+const FIRST_SHAPE: f64 = 0.78;
+const NEXT_SHAPE: f64 = 1.062;
+/// Heights of panels in px. Words need more of a low one.
+const HEIGHTS: [f64; 12] = [
+    60.0, 70.0, 82.0, 96.0, 112.0, 132.0, 156.0, 186.0, 226.0, 290.0, 400.0, 600.0,
+];
+
+/// What the shapes cost, worked out when somebody asks. A page asks for a third of them.
+#[derive(Debug, Default)]
+pub(crate) struct Prices(RefCell<[Option<Box<[[f32; HEIGHTS.len()]; SHAPES]>>; 3]>);
+
+thread_local! {
+    static SCRATCH: RefCell<Scratch> = RefCell::default();
+}
+
+fn find(look: &Look, panel: &Panel, needs: &[f64], grid: Grid) -> Vec<Best> {
+    SCRATCH.with_borrow_mut(|scratch| search(look, panel, needs, grid, scratch))
+}
+
+impl Prices {
+    /// What this shape costs at this height.
+    fn of(&self, look: &Look, sides: Sides, height: usize, shape: usize) -> f64 {
+        let key = usize::from(sides.left) + 2 * usize::from(sides.right);
+        let mut tables = self.0.borrow_mut();
+        let table =
+            tables[key].get_or_insert_with(|| Box::new([[f32::NAN; HEIGHTS.len()]; SHAPES]));
+        if table[shape][height].is_nan() {
+            let aspect = FIRST_SHAPE * NEXT_SHAPE.powi(i32::try_from(shape).unwrap_or(0));
+            let needs = HEIGHTS.map(|height| NEED / height);
+            let grid = Grid::Steps {
+                zooms: 16,
+                across: 18,
+                down: 10,
+            };
+            let found = find(look, &sides.panel(aspect, &STILL), &needs, grid);
+            for (price, best) in table[shape].iter_mut().zip(found) {
+                *price = best.cost as f32;
+            }
+        }
+        f64::from(table[shape][height])
+    }
+
+    /// Read between two shapes. Where the price jumps, the worse one counts.
+    pub fn price(&self, look: &Look, width: f64, height: f64, sides: Sides) -> f64 {
+        let level = HEIGHTS
+            .iter()
+            .skip(1)
+            .take_while(|high| **high <= height)
+            .count();
+        let at = (width / height / FIRST_SHAPE).ln() / NEXT_SHAPE.ln();
+        let last = (SHAPES - 1) as f64;
+        if at <= 0.0 {
+            return self.of(look, sides, level, 0) + 9.0 * -at;
+        }
+        if at >= last {
+            return self.of(look, sides, level, SHAPES - 1) + 9.0 * (at - last);
+        }
+        let (shape, part) = (at as usize, at.fract());
+        let (low, high) = (
+            self.of(look, sides, level, shape),
+            self.of(look, sides, level, shape + 1),
+        );
+        if (low - high).abs() < 3.0 {
+            low + (high - low) * part
+        } else if part < 0.2 {
+            low
+        } else if part > 0.8 {
+            high
+        } else {
+            low.max(high)
+        }
+    }
+}
+
+// ---- the crop of one real panel, in px
+
+/// Where the picture lies in a panel, and what is wrong with that.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Crop {
+    pub place: Place,
+    pub faults: Faults,
+}
+
+/// An independent look at a finished panel: what is cut, and what stands too near an edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Faults {
+    pub faces: u32,
+    pub words: u32,
+    /// Whether words nearly touch an edge, and by how much.
+    pub close: bool,
+    pub least: f64,
+    /// Who is in the picture, and how much of its words.
+    pub people: u32,
+    pub told: f64,
+}
+
+/// What a crop is for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Wish<'a> {
+    pub near: Option<Near>,
+    /// The panel is lit, and a margin would show. The light never shows less of a picture than the dark did.
+    pub light: bool,
+    pub reach: Option<(f64, f64)>,
+    pub moves: Option<&'a [Shift]>,
+}
+
+pub(crate) fn crop(look: &Look, width: f64, height: f64, sides: Sides, wish: Wish) -> Crop {
+    let small = |place: Place| Place {
+        width: place.width / height,
+        left: place.left / height,
+        top: place.top / height,
+    };
+    let shifts: Vec<Shift> = wish.moves.map_or(STILL.to_vec(), |moves| {
+        let small = |shift: &Shift| Shift {
+            left: shift.left / height,
+            right: shift.right / height,
+            weight: shift.weight,
+        };
+        moves.iter().map(small).collect()
+    });
+    let panel = Panel {
+        margin: if wish.light { 9.0 } else { 1.0 } * price::MARGIN,
+        dearer: if wish.light { 2.0 } else { 1.0 },
+        near: wish.near.map(|near| Near {
+            place: small(near.place),
+            hold: near.hold,
+        }),
+        cover: wish.reach.map(|(from, to)| (from / height, to / height)),
+        ..sides.panel(width / height, &shifts)
+    };
+    let needs = [NEED / height];
+    let steps = Grid::Steps {
+        zooms: 24,
+        across: 24,
+        down: 14,
+    };
+    let mut best = find(look, &panel, &needs, steps)[0];
+    for fine in [1.0, 0.3, 0.09] {
+        let around = Grid::Around(Around {
+            place: best.place,
+            zoom: 0.05 * fine,
+            across: 0.08 * fine,
+            down: 0.08 * fine,
+        });
+        let next = find(look, &panel, &needs, around)[0];
+        if next.cost <= best.cost {
+            best = next;
+        }
+    }
+    let place = Place {
+        width: best.place.width * height,
+        left: best.place.left * height,
+        top: best.place.top * height,
+    };
+    Crop {
+        place,
+        faults: faults(look, width, height, sides, place),
+    }
+}
+
+/// A lit picture in the slot that it takes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Lit {
+    pub width: f64,
+    pub height: f64,
+    pub crop: Crop,
+    /// The whole picture stands inside the slot, with dark beside it.
+    pub inside: bool,
+}
+
+/// What the waiting picture shows, for the light to move from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Was {
+    pub place: Place,
+    pub people: u32,
+}
+
+/// The law of the light: a lit picture cuts no face and none of its own words. `slots` are those that it may take, the best
+/// first. The first one that keeps the law and shows everybody and every word is taken; else the one that leaves out the
+/// least.
+pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Sides, was: Was) -> Lit {
+    let people = u32::try_from(look.faces.len()).unwrap_or(0).max(was.people);
+    let missing = |Faults {
+                       faces,
+                       words,
+                       close,
+                       least,
+                       people: there,
+                       told,
+                   }: Faults| {
+        // Words that nearly touch an edge are as bad as words left out.
+        100.0 * f64::from(faces + words)
+            + 10.0 * f64::from(people.saturating_sub(there))
+            + if look.words.is_empty() {
+                0.0
+            } else {
+                8.0 * (1.0 - told).max(0.0)
+            }
+            + if close {
+                0.9 * (9.5 - least).max(0.0)
+            } else {
+                0.0
+            }
+    };
+    let mut best: Option<(Lit, f64)> = None;
+    for &(width, height) in slots {
+        let wish = Wish {
+            near: Some(Near {
+                place: was.place,
+                hold: 0.12,
+            }),
+            light: true,
+            reach: None,
+            moves: None,
+        };
+        let first = std::iter::once_with(|| crop(look, width, height, sides, wish));
+        for crop in first.chain(full(look, width, height, sides)) {
+            let lost = missing(crop.faults);
+            if best.is_none_or(|(_, least)| lost < least - 0.5) {
+                let lit = Lit {
+                    width,
+                    height,
+                    crop,
+                    inside: false,
+                };
+                best = Some((lit, lost));
+            }
+            if let (Some((lit, _)), true) = (best, lost < 0.5) {
+                return lit;
+            }
+        }
+    }
+    let (width, low) = slots[0];
+    let whole = || {
+        let lean = sides.count() * SLOPE * low / 2.0;
+        let height = low.max((width - lean) / look.ratio);
+        let crop = inside(look, width, height, sides);
+        Lit {
+            width,
+            height,
+            crop,
+            inside: true,
+        }
+    };
+    match best {
+        Some((lit, lost)) if lost < 100.0 => lit,
+        Some((lit, _)) => {
+            let whole = whole();
+            if whole.crop.faults.faces + whole.crop.faults.words == 0 {
+                whole
+            } else {
+                lit
+            }
+        }
+        None => whole(),
+    }
+}
+
+/// As much of the picture as the slot can hold: it touches the slot on two sides, and lies in the middle, left or right in it.
+fn full(look: &Look, width: f64, height: f64, sides: Sides) -> impl Iterator<Item = Crop> {
+    let lean = SLOPE * height / 2.0;
+    let start = if sides.left { -lean } else { 0.0 };
+    let wide = width + sides.count() * lean;
+    let whole = wide.max(height * look.ratio);
+    let high = whole / look.ratio;
+    [0.5, 0.0, 1.0].into_iter().map(move |part| {
+        let place = Place {
+            width: whole,
+            left: start - (whole - wide) * part,
+            top: -(high - height) * part,
+        };
+        Crop {
+            place,
+            faults: faults(look, width, height, sides, place),
+        }
+    })
+}
+
+/// The last way: the whole picture, made so small that the leaning side only touches its corner. It starts level with its
+/// row. Beside it stands the dark of the cut.
+fn inside(look: &Look, width: f64, height: f64, sides: Sides) -> Crop {
+    let lean = SLOPE * height / 2.0;
+    let whole = (width - sides.count() * lean).min(height * look.ratio);
+    let left = match sides {
+        Sides {
+            left: true,
+            right: true,
+        } => lean,
+        Sides {
+            left: true,
+            right: false,
+        } => lean + (width - lean - whole),
+        _ => 0.0,
+    };
+    let place = Place {
+        width: whole,
+        left,
+        top: 0.0,
+    };
+    Crop {
+        place,
+        faults: faults(look, width, height, sides, place),
+    }
+}
+
+pub(crate) fn faults(look: &Look, width: f64, height: f64, sides: Sides, place: Place) -> Faults {
+    let high = place.width / look.ratio;
+    let left = |y: f64| {
+        if sides.left {
+            CUT * (y - height / 2.0)
+        } else {
+            0.0
+        }
+    };
+    let right = |y: f64| {
+        width
+            + if sides.right {
+                CUT * (y - height / 2.0)
+            } else {
+                0.0
+            }
+    };
+    let at = |area: &Area| Area {
+        left: place.left + area.left * place.width,
+        top: place.top + area.top * high,
+        right: place.left + area.right * place.width,
+        bottom: place.top + area.bottom * high,
+    };
+    let mut faults = Faults {
+        faces: 0,
+        words: 0,
+        close: false,
+        least: 99.0,
+        people: 0,
+        told: 0.0,
+    };
+    for (k, face) in look.faces.iter().map(at).enumerate() {
+        let outside = |n: &u32| {
+            let turn = f64::from(*n) * std::f64::consts::PI / 6.0;
+            let x = face.left + face.width() * (0.5 + turn.cos() / 2.0);
+            let y = face.top + face.height() * (0.5 + turn.sin() / 2.0);
+            y.min(height - y).min(x - left(y)).min(right(y) - x) < -1.5
+        };
+        let out = (0..12).filter(outside).count();
+        faults.people += u32::from(out < 4);
+        faults.faces += u32::from(out > 0 && !(k > 0 && out == 12));
+    }
+    for (part, word) in look.words.iter().map(|word| (word, at(word))) {
+        if word.height() < 6.0 {
+            continue;
+        }
+        let (from, to) = (word.top.max(0.0), word.bottom.min(height));
+        let (lefts, rights) = ((left(from), left(to)), (right(from), right(to)));
+        let gone = word.bottom <= 0.5
+            || word.top >= height - 0.5
+            || word.right <= lefts.0.min(lefts.1) + 0.5
+            || word.left >= rights.0.max(rights.1) - 0.5;
+        if gone {
+            continue;
+        }
+        let gap = word
+            .top
+            .min(height - word.bottom)
+            .min(word.left - lefts.0.max(lefts.1))
+            .min(rights.0.min(rights.1) - word.right);
+        if gap >= -1.0 {
+            faults.told += part.width() * part.height() / look.mass;
+            if gap < 9.5 {
+                faults.close = true;
+                faults.least = faults.least.min(gap);
+            }
+        } else {
+            faults.words += 1;
+        }
+    }
+    faults
+}
