@@ -22,7 +22,8 @@ export function say(view, { name, rows, door, big, list, find }) {
   const wrap = (text, s, strong, most) => { for (let n = 1; n <= 9; n++) { const t = lines(text, n, v => measure(v, s, strong ? 'strong' : 'text')); if (!t || t[1] <= most || n === 9) return t?.[0] ?? text.split(' ') } }
   let y = (wide ? 40 : 34) - CAP * T.focus.size / 2 // the name stands where every page has it
   const put = (text, s, l, strong, color) => { const most = Math.min(READ, (list ? line(0) : Math.min(line(y), line(y + 150))) - half - clear - T.pad), t = wrap(text, s, strong, most); S.items.push({ kind: 'words', lines: t, x: T.pad, y, size: s, lead: l, strong, color }); y += CAP * s + (t.length - 1) * l }
-  if (name) { S.items.push({ kind: 'words', lines: [name], x: T.pad, y, size: T.focus.size, lead: T.focus.size, strong: true, color: 'bone' }); y += CAP * T.focus.size + 3.6 * room(T.focus.size) } else y = H * (wide ? .30 : .24)
+  // a long name breaks before it reaches the cut
+  if (name) { const big = T.focus.size, t = wrap(name, big, true, line(0) - half - room(big) - 2 - T.pad); S.items.push({ kind: 'words', lines: t, x: T.pad, y, size: big, lead: big * 1.13, strong: true, color: 'bone' }); y += CAP * big + (t.length - 1) * big * 1.13 + 3.6 * room(big) } else y = H * (wide ? .30 : .24)
   if (find) { y -= 1.2 * room(T.focus.size); const mid = y + CAP * size / 2, icon = 1.2 * size; S.items.push({ kind: 'field', text: find.text || find.hint, typed: !!find.text, x: T.pad, mid, size, icon, caret: T.pad + icon + 9 + (find.text ? measure(find.text, size) + 2 : 0) }); y = mid + 22 + 1.4 * room(size) }
   for (const row of rows) { const mid = y + CAP * title / 2, tone = row.done ? 'third' : list ? 'second' : 'bone'
     put(row.what, title, title * (big ? 1.16 : 1.25), !list, tone)

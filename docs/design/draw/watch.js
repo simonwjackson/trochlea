@@ -51,5 +51,5 @@ function rowOfKeys(view, S, v) { const size = S.size; key(view, 'back', S.back);
 function troubled(view, S, v) { const Q = S.trouble, P = S.picture; add(view, `<img class="abs frame" src="ROOT/${v.trouble.picture}" alt="">`, { left: P.x, top: P.y, width: P.w, height: P.h, objectFit: 'cover' })
   if (Q.band) { add(view, '<div class="abs dark" style="background:#000"></div>', { left: 0, right: 0, top: Q.band.y, bottom: 0 }) }
   for (const q of Q.say) text(view, q.lines, { x: q.x, y: q.y, size: q.size, lead: q.lead, kind: q.strong ? 'strong' : '', color: q.strong ? '' : 'var(--second)' })
-  Q.plates.forEach((p, i) => i ? press(view, p.text, { x: p.x, mid: p.y + 22, size: p.size, color: 'var(--second)' }) : plate(view, { x: p.x, y: p.y, w: p.w, h: 44, text: p.text, size: p.size, slant: 'both', mark: p.mark ?? '' })); key(view, 'back', Q.back)
+  Q.plates.forEach((p, i) => i ? press(view, p.text, { x: p.x, mid: p.y + Q.high / 2, size: p.size, color: 'var(--second)' }) : plate(view, { x: p.x, y: p.y, w: p.w, h: Q.high, text: p.text, size: p.size, slant: 'both', mark: p.mark ?? '' })); key(view, 'back', Q.back)
   if (Q.around) { text(view, S.title.lines, { x: S.title.x, y: S.title.y + 26, size: S.title.size, lead: S.title.lead, kind: 'strong title', color: 'var(--third)' }) } }

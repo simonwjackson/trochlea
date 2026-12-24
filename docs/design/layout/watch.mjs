@@ -68,12 +68,12 @@ export function menu(S, rows) { const { size, T, strip } = S, { side: inset, hig
   const h = rows.length * line + 14; return { items, size, around, inset, high, box: around ? null : { x: x0 - 1.8 * room(size) - SLOPE * h, y: y0, w: T.w - x0 + 1.8 * room(size) + SLOPE * h, h }, tune: around ? { ...S.tune, y: y0 + (rows.length - .5) * line } : S.tune } }
 
 // Trouble with one video: the picture waits in the dark, one sentence says what is wrong, one says what happens next, and one plate goes on
-export function trouble(S, v) { const { T, size, picture: P, pad } = S, big = size + 3 + 3 * T.step, around = S.kind === 'around', foot = Math.max(T.bottom, 0), need = room(size), split = around ? T.w * .60 : T.w * .56
+export function trouble(S, v) { const { T, size, picture: P, pad } = S, high = Math.max(44, Math.ceil(CAP * (size + 1) + 2 * room(size + 1)) + 4), big = size + 3 + 3 * T.step, around = S.kind === 'around', foot = Math.max(T.bottom, 0), need = room(size), split = around ? T.w * .60 : T.w * .56
   const width = (around ? T.w - 2 * pad : split - pad - 40 - 40), say = []; let y = 0; const put = (text, s, lead, strong) => { let l = null; for (let n = 1; n <= 5 && !l; n++) { l = lines(text, n, t => measure(t, s, strong ? 'strong' : 'text')); if (l && l[1] > width) l = null } say.push({ lines: l[0], y, size: s, lead, strong }); y += CAP * s + (l[0].length - 1) * lead }
   put(v.trouble.what, big, big * 1.2, true); y += 1.5 * need; put(v.trouble.next, size, size * 1.35, false); const tall = y, plates = v.trouble.acts.map((t, i) => ({ ...t, size: size + 1, w: Math.ceil(measure(t.text, size + 1, i ? 'text' : 'strong') + (t.mark ? 1.15 * size + 8 : 0) + (i ? 0 : 44)) }))
-  const y0 = around ? P.y + P.h + 2.6 * need + 10 : T.h - foot - 26 - Math.max(tall, 50), x = around ? pad : pad + 11 + 24 + 10; say.forEach(q => { q.x = x; q.y += y0 })
-  const at = around ? { x, y: y0 + tall + 2.4 * need } : { x: split, y: y0 + tall / 2 - 22 }; let ax = at.x; for (const p of plates) { p.x = ax; p.y = at.y; ax += p.w + 26 }
-  return { say, plates, around, band: around ? null : { y: y0 - 26, x: split - 12 }, back: around ? S.back : { x: pad + 11, y: y0 + CAP * big / 2, s: 48 }, dark: around } }
+  const y0 = around ? P.y + P.h + 2.6 * need + 10 : T.h - foot - 26 - Math.max(tall, high + 6), x = around ? pad : pad + 11 + 24 + 10; say.forEach(q => { q.x = x; q.y += y0 })
+  const at = around ? { x, y: y0 + tall + 2.4 * need } : { x: split, y: y0 + tall / 2 - high / 2 }; let ax = at.x; for (const p of plates) { p.x = ax; p.y = at.y; ax += p.w + 26 }
+  return { say, plates, high, around, band: around ? null : { y: y0 - 26, x: split - 12 }, back: around ? S.back : { x: pad + 11, y: y0 + CAP * big / 2, s: 48 }, dark: around } }
 
 // Which moment stands for a piece of the video: the one with the largest face, else the one with the most contrast. One that looks
 // like a moment already in the strip steps back, so every picture says something new.
