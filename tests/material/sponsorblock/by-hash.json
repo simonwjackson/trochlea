@@ -1,0 +1,77 @@
+[
+ {
+  "videoID": "inv0010moss",
+  "segments": [
+   {
+    "category": "sponsor",
+    "actionType": "skip",
+    "segment": [
+     10,
+     40.5
+    ],
+    "UUID": "00000000000000000000000000000000000000000000000000000000000000095",
+    "videoDuration": 597.221,
+    "locked": 0,
+    "votes": 0,
+    "description": ""
+   }
+  ]
+ },
+ {
+  "videoID": "inv0001cloc",
+  "segments": [
+   {
+    "category": "intro",
+    "actionType": "skip",
+    "segment": [
+     0,
+     5.31
+    ],
+    "UUID": "00000000000000000000000000000000000000000000000000000000000000015",
+    "videoDuration": 597.221,
+    "locked": 0,
+    "votes": 0,
+    "description": ""
+   },
+   {
+    "category": "sponsor",
+    "actionType": "skip",
+    "segment": [
+     57.979,
+     95.449
+    ],
+    "UUID": "00000000000000000000000000000000000000000000000000000000000000025",
+    "videoDuration": 597.221,
+    "locked": 1,
+    "votes": 31,
+    "description": ""
+   },
+   {
+    "category": "selfpromo",
+    "actionType": "skip",
+    "segment": [
+     90.1,
+     101
+    ],
+    "UUID": "00000000000000000000000000000000000000000000000000000000000000035",
+    "videoDuration": 597.221,
+    "locked": 0,
+    "votes": 2,
+    "description": ""
+   },
+   {
+    "category": "outro",
+    "actionType": "skip",
+    "segment": [
+     570.2,
+     597.221
+    ],
+    "UUID": "00000000000000000000000000000000000000000000000000000000000000045",
+    "videoDuration": 597.221,
+    "locked": 0,
+    "votes": 0,
+    "description": ""
+   }
+  ]
+ }
+]

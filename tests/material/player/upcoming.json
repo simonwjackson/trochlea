@@ -1,0 +1,16 @@
+{
+ "playabilityStatus": {
+  "status": "LIVE_STREAM_OFFLINE",
+  "reason": "This live event will begin in 9 hours."
+ },
+ "videoDetails": {
+  "videoId": "inv0101soon",
+  "title": "Building a receiver from a biscuit tin",
+  "lengthSeconds": "0",
+  "channelId": "UCinventedchannel0000005",
+  "author": "Tidewater Radio Club",
+  "isLiveContent": true,
+  "viewCount": "38551",
+  "isUpcoming": true
+ }
+}

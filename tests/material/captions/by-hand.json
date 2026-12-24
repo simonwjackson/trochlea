@@ -1,0 +1,32 @@
+{
+ "wireMagic": "pb3",
+ "events": [
+  {
+   "tStartMs": 1200,
+   "dDurationMs": 2100,
+   "segs": [
+    {
+     "utf8": "[clock ticking]"
+    }
+   ]
+  },
+  {
+   "tStartMs": 3400,
+   "dDurationMs": 2600,
+   "segs": [
+    {
+     "utf8": "Salt gets into everything.\nEven the spring."
+    }
+   ]
+  },
+  {
+   "tStartMs": 6400,
+   "dDurationMs": 1900,
+   "segs": [
+    {
+     "utf8": "So we start with the case."
+    }
+   ]
+  }
+ ]
+}

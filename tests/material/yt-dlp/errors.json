@@ -1,0 +1,22 @@
+{
+ "refused": {
+  "exit": 1,
+  "stderr": "ERROR: [youtube] inv0001cloc: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication.\n"
+ },
+ "age-restricted": {
+  "exit": 1,
+  "stderr": "ERROR: [youtube] inv0001cloc: Sign in to confirm your age. This video may be inappropriate for some users.\n"
+ },
+ "gone": {
+  "exit": 1,
+  "stderr": "ERROR: [youtube] inv0001cloc: Video unavailable. This video is unavailable\n"
+ },
+ "members-only": {
+  "exit": 1,
+  "stderr": "ERROR: [youtube] inv0001cloc: This video is available to this channel's members on level: Kiln Friends (or any higher level). Join this YouTube channel from your computer or mobile app.\n"
+ },
+ "upcoming": {
+  "exit": 1,
+  "stderr": "ERROR: [youtube] inv0001cloc: This live event will begin in 9 hours.\n"
+ }
+}

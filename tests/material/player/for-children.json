@@ -1,0 +1,15 @@
+{
+ "playabilityStatus": {
+  "status": "UNPLAYABLE",
+  "reason": "This video is not available"
+ },
+ "videoDetails": {
+  "videoId": "inv0105kids",
+  "title": "A glaze that only works in the rain | Studio notes",
+  "lengthSeconds": "1251",
+  "channelId": "UCinventedchannel0000002",
+  "author": "The Quiet Kiln",
+  "isLiveContent": false,
+  "viewCount": "95872"
+ }
+}

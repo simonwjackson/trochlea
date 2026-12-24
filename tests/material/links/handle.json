@@ -1,0 +1,14 @@
+{
+ "endpoint": {
+  "commandMetadata": {
+   "webCommandMetadata": {
+    "url": "/@thequietkiln-invented",
+    "webPageType": "WEB_PAGE_TYPE_CHANNEL"
+   }
+  },
+  "browseEndpoint": {
+   "browseId": "UCinventedchannel0000002",
+   "params": "EgC4AQCSAwDyBgQKAjIA"
+  }
+ }
+}

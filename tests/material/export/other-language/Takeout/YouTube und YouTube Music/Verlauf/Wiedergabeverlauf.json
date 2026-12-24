@@ -1,0 +1,38 @@
+[
+  {
+    "header": "YouTube",
+    "title": "How a harbor clock keeps time in salt air angesehen",
+    "titleUrl": "https://www.youtube.com/watch?v=inv0001cloc",
+    "subtitles": [
+      {
+        "name": "Harbor Clockworks",
+        "url": "https://www.youtube.com/channel/UCinventedchannel0000001"
+      }
+    ],
+    "time": "2026-12-20T19:00:11.482Z",
+    "products": [
+      "YouTube"
+    ],
+    "activityControls": [
+      "YouTube-Wiedergabeverlauf"
+    ]
+  },
+  {
+    "header": "YouTube",
+    "title": "Firing 200 bowls with one load of wood angesehen",
+    "titleUrl": "https://www.youtube.com/watch?v=inv0002kiln",
+    "subtitles": [
+      {
+        "name": "The Quiet Kiln",
+        "url": "https://www.youtube.com/channel/UCinventedchannel0000002"
+      }
+    ],
+    "time": "2026-12-19T19:01:11.482Z",
+    "products": [
+      "YouTube"
+    ],
+    "activityControls": [
+      "YouTube-Wiedergabeverlauf"
+    ]
+  }
+]

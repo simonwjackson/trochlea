@@ -1,0 +1,126 @@
+{
+ "id": "inv0001cloc",
+ "title": "How a harbor clock keeps time in salt air",
+ "channel": "Harbor Clockworks",
+ "channel_id": "UCinventedchannel0000001",
+ "duration": 597,
+ "live_status": "not_live",
+ "availability": "public",
+ "age_limit": 0,
+ "media_type": "video",
+ "timestamp": 1796839200,
+ "chapters": [
+  {
+   "title": "The case",
+   "start_time": 0,
+   "end_time": 95
+  },
+  {
+   "title": "The spring",
+   "start_time": 95,
+   "end_time": 410
+  },
+  {
+   "title": "Salt",
+   "start_time": 410,
+   "end_time": 1100
+  },
+  {
+   "title": "Four minutes slow",
+   "start_time": 1100,
+   "end_time": 1503
+  }
+ ],
+ "formats": [
+  {
+   "format_id": "sb0",
+   "ext": "mhtml",
+   "vcodec": "none",
+   "acodec": "none",
+   "protocol": "mhtml",
+   "format_note": "storyboard",
+   "width": 159,
+   "height": 90,
+   "rows": 5,
+   "columns": 5,
+   "fps": 0.2,
+   "url": "https://i.ytimg.com/sb/invented/storyboard3_L2/M$M.jpg"
+  },
+  {
+   "format_id": "251-0",
+   "ext": "webm",
+   "vcodec": "none",
+   "acodec": "opus",
+   "protocol": "https",
+   "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=251",
+   "http_headers": {
+    "User-Agent": "invented"
+   },
+   "language": "de-DE",
+   "language_preference": -1,
+   "tbr": 137.5
+  },
+  {
+   "format_id": "251-1",
+   "ext": "webm",
+   "vcodec": "none",
+   "acodec": "opus",
+   "protocol": "https",
+   "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=251",
+   "http_headers": {
+    "User-Agent": "invented"
+   },
+   "language": "en-US",
+   "language_preference": 10,
+   "tbr": 137.5
+  },
+  {
+   "format_id": "137",
+   "ext": "mp4",
+   "vcodec": "avc1.640028",
+   "acodec": "none",
+   "protocol": "https",
+   "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=137",
+   "http_headers": {
+    "User-Agent": "invented"
+   },
+   "width": 1920,
+   "height": 1080,
+   "fps": 30,
+   "tbr": 4337.6,
+   "dynamic_range": "SDR"
+  },
+  {
+   "format_id": "248",
+   "ext": "webm",
+   "vcodec": "vp9",
+   "acodec": "none",
+   "protocol": "https",
+   "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=248",
+   "http_headers": {
+    "User-Agent": "invented"
+   },
+   "width": 1920,
+   "height": 1080,
+   "fps": 30,
+   "tbr": 3022.4,
+   "dynamic_range": "SDR"
+  },
+  {
+   "format_id": "399",
+   "ext": "mp4",
+   "vcodec": "av01.0.08M.08",
+   "acodec": "none",
+   "protocol": "https",
+   "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=399",
+   "http_headers": {
+    "User-Agent": "invented"
+   },
+   "width": 1920,
+   "height": 1080,
+   "fps": 30,
+   "tbr": 2225.6,
+   "dynamic_range": "SDR"
+  }
+ ]
+}

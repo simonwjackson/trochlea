@@ -1,0 +1,13 @@
+{
+ "endpoint": {
+  "commandMetadata": {
+   "webCommandMetadata": {
+    "url": "/shorts/invs001reel",
+    "webPageType": "WEB_PAGE_TYPE_SHORTS"
+   }
+  },
+  "reelWatchEndpoint": {
+   "videoId": "invs001reel"
+  }
+ }
+}

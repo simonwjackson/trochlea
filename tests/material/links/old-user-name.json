@@ -1,0 +1,14 @@
+{
+ "endpoint": {
+  "commandMetadata": {
+   "webCommandMetadata": {
+    "url": "/user/quietkilninvented",
+    "webPageType": "WEB_PAGE_TYPE_CHANNEL"
+   }
+  },
+  "browseEndpoint": {
+   "browseId": "UCinventedchannel0000002",
+   "params": "EgC4AQCSAwDyBgQKAjIA"
+  }
+ }
+}

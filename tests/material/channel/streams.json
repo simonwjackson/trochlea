@@ -1,0 +1,574 @@
+{
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "endpoint": {
+       "browseEndpoint": {
+        "browseId": "UCinventedchannel0000002",
+        "params": "EghmZWF0dXJlZPIGBAoCMgA%3D",
+        "canonicalBaseUrl": "/@thequietkiln-invented"
+       }
+      },
+      "title": "Home"
+     }
+    },
+    {
+     "tabRenderer": {
+      "endpoint": {
+       "browseEndpoint": {
+        "browseId": "UCinventedchannel0000002",
+        "params": "EgZ2aWRlb3PyBgQKAjoA",
+        "canonicalBaseUrl": "/@thequietkiln-invented"
+       }
+      },
+      "title": "Videos"
+     }
+    },
+    {
+     "tabRenderer": {
+      "endpoint": {
+       "browseEndpoint": {
+        "browseId": "UCinventedchannel0000002",
+        "params": "EgZzaG9ydHPyBgUKA5oBAA%3D%3D",
+        "canonicalBaseUrl": "/@thequietkiln-invented"
+       }
+      },
+      "title": "Shorts"
+     }
+    },
+    {
+     "tabRenderer": {
+      "endpoint": {
+       "browseEndpoint": {
+        "browseId": "UCinventedchannel0000002",
+        "params": "EgdzdHJlYW1z8gYECgJ6AA%3D%3D",
+        "canonicalBaseUrl": "/@thequietkiln-invented"
+       }
+      },
+      "title": "Live",
+      "selected": true,
+      "content": {
+       "richGridRenderer": {
+        "contents": [
+         {
+          "richItemRenderer": {
+           "content": {
+            "lockupViewModel": {
+             "contentImage": {
+              "thumbnailViewModel": {
+               "image": {
+                "sources": [
+                 {
+                  "url": "https://i.ytimg.com/vi/kilnupcomin/hq720.jpg?sqp=invented&rs=invented",
+                  "width": 360,
+                  "height": 202
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/kilnupcomin/hq720.jpg?sqp=invented&rs=invented",
+                  "width": 720,
+                  "height": 404
+                 }
+                ]
+               },
+               "overlays": [
+                {
+                 "thumbnailBottomOverlayViewModel": {
+                  "badges": [
+                   {
+                    "thumbnailBadgeViewModel": {
+                     "text": "Upcoming",
+                     "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                     "animatedText": "Now playing"
+                    }
+                   }
+                  ]
+                 }
+                },
+                {
+                 "thumbnailHoverOverlayToggleActionsViewModel": {
+                  "buttons": [
+                   {
+                    "toggleButtonViewModel": {
+                     "defaultButtonViewModel": {
+                      "buttonViewModel": {
+                       "iconName": "WATCH_LATER",
+                       "onTap": {
+                        "innertubeCommand": {
+                         "playlistEditEndpoint": {
+                          "playlistId": "WL",
+                          "actions": [
+                           {
+                            "addedVideoId": "kilnupcomin",
+                            "action": "ACTION_ADD_VIDEO"
+                           }
+                          ]
+                         }
+                        }
+                       },
+                       "accessibilityText": "Watch later"
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               ]
+              }
+             },
+             "metadata": {
+              "lockupMetadataViewModel": {
+               "title": {
+                "content": "Opening the big kiln together"
+               },
+               "metadata": {
+                "contentMetadataViewModel": {
+                 "metadataRows": [
+                  {
+                   "metadataParts": [
+                    {
+                     "text": {
+                      "content": "12 waiting"
+                     }
+                    },
+                    {
+                     "text": {
+                      "content": "Scheduled for 1/9/27, 7:00 PM"
+                     }
+                    }
+                   ]
+                  }
+                 ],
+                 "delimiter": " • "
+                }
+               }
+              }
+             },
+             "contentId": "kilnupcomin",
+             "contentType": "LOCKUP_CONTENT_TYPE_VIDEO"
+            }
+           }
+          }
+         },
+         {
+          "richItemRenderer": {
+           "content": {
+            "lockupViewModel": {
+             "contentImage": {
+              "thumbnailViewModel": {
+               "image": {
+                "sources": [
+                 {
+                  "url": "https://i.ytimg.com/vi/kilnlivenow/hq720.jpg?sqp=invented&rs=invented",
+                  "width": 360,
+                  "height": 202
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/kilnlivenow/hq720.jpg?sqp=invented&rs=invented",
+                  "width": 720,
+                  "height": 404
+                 }
+                ]
+               },
+               "overlays": [
+                {
+                 "thumbnailBottomOverlayViewModel": {
+                  "badges": [
+                   {
+                    "thumbnailBadgeViewModel": {
+                     "text": "LIVE",
+                     "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE",
+                     "animatedText": "Now playing"
+                    }
+                   }
+                  ]
+                 }
+                },
+                {
+                 "thumbnailHoverOverlayToggleActionsViewModel": {
+                  "buttons": [
+                   {
+                    "toggleButtonViewModel": {
+                     "defaultButtonViewModel": {
+                      "buttonViewModel": {
+                       "iconName": "WATCH_LATER",
+                       "onTap": {
+                        "innertubeCommand": {
+                         "playlistEditEndpoint": {
+                          "playlistId": "WL",
+                          "actions": [
+                           {
+                            "addedVideoId": "kilnlivenow",
+                            "action": "ACTION_ADD_VIDEO"
+                           }
+                          ]
+                         }
+                        }
+                       },
+                       "accessibilityText": "Watch later"
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               ]
+              }
+             },
+             "metadata": {
+              "lockupMetadataViewModel": {
+               "title": {
+                "content": "Kiln camera, all night"
+               },
+               "metadata": {
+                "contentMetadataViewModel": {
+                 "metadataRows": [
+                  {
+                   "metadataParts": [
+                    {
+                     "text": {
+                      "content": "100 watching"
+                     }
+                    }
+                   ]
+                  }
+                 ],
+                 "delimiter": " • "
+                }
+               }
+              }
+             },
+             "contentId": "kilnlivenow",
+             "contentType": "LOCKUP_CONTENT_TYPE_VIDEO"
+            }
+           }
+          }
+         },
+         {
+          "richItemRenderer": {
+           "content": {
+            "lockupViewModel": {
+             "contentImage": {
+              "thumbnailViewModel": {
+               "image": {
+                "sources": [
+                 {
+                  "url": "https://i.ytimg.com/vi/kilnstreame/hq720.jpg?sqp=invented&rs=invented",
+                  "width": 360,
+                  "height": 202
+                 },
+                 {
+                  "url": "https://i.ytimg.com/vi/kilnstreame/hq720.jpg?sqp=invented&rs=invented",
+                  "width": 720,
+                  "height": 404
+                 }
+                ]
+               },
+               "overlays": [
+                {
+                 "thumbnailBottomOverlayViewModel": {
+                  "badges": [
+                   {
+                    "thumbnailBadgeViewModel": {
+                     "text": "1:21:21",
+                     "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                     "animatedText": "Now playing"
+                    }
+                   }
+                  ]
+                 }
+                },
+                {
+                 "thumbnailHoverOverlayToggleActionsViewModel": {
+                  "buttons": [
+                   {
+                    "toggleButtonViewModel": {
+                     "defaultButtonViewModel": {
+                      "buttonViewModel": {
+                       "iconName": "WATCH_LATER",
+                       "onTap": {
+                        "innertubeCommand": {
+                         "playlistEditEndpoint": {
+                          "playlistId": "WL",
+                          "actions": [
+                           {
+                            "addedVideoId": "kilnstreame",
+                            "action": "ACTION_ADD_VIDEO"
+                           }
+                          ]
+                         }
+                        }
+                       },
+                       "accessibilityText": "Watch later"
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               ]
+              }
+             },
+             "metadata": {
+              "lockupMetadataViewModel": {
+               "title": {
+                "content": "Glaze questions, answered live"
+               },
+               "metadata": {
+                "contentMetadataViewModel": {
+                 "metadataRows": [
+                  {
+                   "metadataParts": [
+                    {
+                     "text": {
+                      "content": "6.7K views"
+                     }
+                    },
+                    {
+                     "text": {
+                      "content": "Streamed 2 days ago"
+                     }
+                    }
+                   ]
+                  }
+                 ],
+                 "delimiter": " • "
+                }
+               }
+              }
+             },
+             "contentId": "kilnstreame",
+             "contentType": "LOCKUP_CONTENT_TYPE_VIDEO"
+            }
+           }
+          }
+         }
+        ],
+        "header": {
+         "chipBarViewModel": {
+          "chips": [
+           {
+            "chipViewModel": {
+             "text": "Latest",
+             "selected": true,
+             "tapCommand": {
+              "innertubeCommand": {
+               "clickTrackingParams": "inventedtracking3",
+               "commandMetadata": {
+                "webCommandMetadata": {
+                 "sendPost": true,
+                 "apiUrl": "/youtubei/v1/browse"
+                }
+               },
+               "continuationCommand": {
+                "token": "invented-token-sort-latest",
+                "request": "CONTINUATION_REQUEST_TYPE_BROWSE"
+               }
+              }
+             }
+            }
+           },
+           {
+            "chipViewModel": {
+             "text": "Popular",
+             "selected": false,
+             "tapCommand": {
+              "innertubeCommand": {
+               "clickTrackingParams": "inventedtracking3",
+               "commandMetadata": {
+                "webCommandMetadata": {
+                 "sendPost": true,
+                 "apiUrl": "/youtubei/v1/browse"
+                }
+               },
+               "continuationCommand": {
+                "token": "invented-token-sort-popular",
+                "request": "CONTINUATION_REQUEST_TYPE_BROWSE"
+               }
+              }
+             }
+            }
+           },
+           {
+            "chipViewModel": {
+             "text": "Oldest",
+             "selected": false,
+             "tapCommand": {
+              "innertubeCommand": {
+               "clickTrackingParams": "inventedtracking3",
+               "commandMetadata": {
+                "webCommandMetadata": {
+                 "sendPost": true,
+                 "apiUrl": "/youtubei/v1/browse"
+                }
+               },
+               "continuationCommand": {
+                "token": "invented-token-sort-oldest",
+                "request": "CONTINUATION_REQUEST_TYPE_BROWSE"
+               }
+              }
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "header": {
+  "pageHeaderRenderer": {
+   "pageTitle": "The Quiet Kiln",
+   "content": {
+    "pageHeaderViewModel": {
+     "title": {
+      "dynamicTextViewModel": {
+       "text": {
+        "content": "The Quiet Kiln"
+       }
+      }
+     },
+     "image": {
+      "decoratedAvatarViewModel": {
+       "avatar": {
+        "avatarViewModel": {
+         "image": {
+          "sources": [
+           {
+            "url": "https://yt3.googleusercontent.com/invented/UCinventedchannel0000002=s72",
+            "width": 72,
+            "height": 72
+           },
+           {
+            "url": "https://yt3.googleusercontent.com/invented/UCinventedchannel0000002=s120",
+            "width": 120,
+            "height": 120
+           },
+           {
+            "url": "https://yt3.googleusercontent.com/invented/UCinventedchannel0000002=s160",
+            "width": 160,
+            "height": 160
+           }
+          ]
+         }
+        }
+       }
+      }
+     },
+     "metadata": {
+      "contentMetadataViewModel": {
+       "metadataRows": [
+        {
+         "metadataParts": [
+          {
+           "text": {
+            "content": "@thequietkiln-invented"
+           }
+          }
+         ]
+        },
+        {
+         "metadataParts": [
+          {
+           "text": {
+            "content": "312K subscribers"
+           }
+          },
+          {
+           "text": {
+            "content": "214 videos"
+           }
+          }
+         ]
+        }
+       ],
+       "delimiter": "•"
+      }
+     },
+     "description": {
+      "descriptionPreviewViewModel": {
+       "description": {
+        "content": "Pots, ash and small mistakes."
+       },
+       "rendererContext": {
+        "commandContext": {
+         "onTap": {
+          "innertubeCommand": {
+           "showEngagementPanelEndpoint": {
+            "engagementPanel": {
+             "engagementPanelSectionListRenderer": {
+              "content": {
+               "sectionListRenderer": {
+                "contents": [
+                 {
+                  "itemSectionRenderer": {
+                   "contents": [
+                    {
+                     "continuationItemRenderer": {
+                      "trigger": "CONTINUATION_TRIGGER_ON_ITEM_SHOWN",
+                      "continuationEndpoint": {
+                       "clickTrackingParams": "inventedtracking3",
+                       "commandMetadata": {
+                        "webCommandMetadata": {
+                         "sendPost": true,
+                         "apiUrl": "/youtubei/v1/browse"
+                        }
+                       },
+                       "continuationCommand": {
+                        "token": "invented-token-about-panel-not-the-list",
+                        "request": "CONTINUATION_REQUEST_TYPE_BROWSE"
+                       }
+                      }
+                     }
+                    }
+                   ]
+                  }
+                 }
+                ]
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "metadata": {
+  "channelMetadataRenderer": {
+   "title": "The Quiet Kiln",
+   "description": "Pots, ash and small mistakes.",
+   "rssUrl": "https://www.youtube.com/feeds/videos.xml?channel_id=UCinventedchannel0000002",
+   "externalId": "UCinventedchannel0000002",
+   "ownerUrls": [
+    "http://www.youtube.com/@thequietkiln-invented"
+   ],
+   "avatar": {
+    "thumbnails": [
+     {
+      "url": "https://yt3.googleusercontent.com/invented/UCinventedchannel0000002=s900",
+      "width": 900,
+      "height": 900
+     }
+    ]
+   },
+   "channelUrl": "https://www.youtube.com/channel/UCinventedchannel0000002",
+   "isFamilySafe": true,
+   "vanityChannelUrl": "http://www.youtube.com/@thequietkiln-invented"
+  }
+ }
+}

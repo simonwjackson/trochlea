@@ -1,0 +1,14 @@
+{
+ "endpoint": {
+  "commandMetadata": {
+   "webCommandMetadata": {
+    "url": "/watch?v=inv0001cloc&t=75s",
+    "webPageType": "WEB_PAGE_TYPE_WATCH"
+   }
+  },
+  "watchEndpoint": {
+   "videoId": "inv0001cloc",
+   "startTimeSeconds": 75
+  }
+ }
+}

@@ -1,0 +1,145 @@
+{
+ "playabilityStatus": {
+  "status": "OK"
+ },
+ "videoDetails": {
+  "videoId": "inv0001cloc",
+  "title": "How a harbor clock keeps time in salt air",
+  "lengthSeconds": "597",
+  "channelId": "UCinventedchannel0000001",
+  "author": "Harbor Clockworks",
+  "isLiveContent": false,
+  "viewCount": "14208"
+ },
+ "captions": {
+  "playerCaptionsTracklistRenderer": {
+   "captionTracks": [
+    {
+     "baseUrl": "https://www.youtube.com/api/timedtext?v=inv0001cloc&expire=1798099959&signature=invented&lang=en",
+     "name": {
+      "runs": [
+       {
+        "text": "English"
+       }
+      ]
+     },
+     "vssId": ".en",
+     "languageCode": "en",
+     "isTranslatable": true
+    },
+    {
+     "baseUrl": "https://www.youtube.com/api/timedtext?v=inv0001cloc&expire=1798099959&signature=invented&lang=en&kind=asr",
+     "name": {
+      "runs": [
+       {
+        "text": "English (auto-generated)"
+       }
+      ]
+     },
+     "vssId": "a.en",
+     "languageCode": "en",
+     "kind": "asr",
+     "isTranslatable": true
+    },
+    {
+     "baseUrl": "https://www.youtube.com/api/timedtext?v=inv0001cloc&expire=1798099959&signature=invented&lang=de&kind=asr",
+     "name": {
+      "runs": [
+       {
+        "text": "German (auto-generated)"
+       }
+      ]
+     },
+     "vssId": "a.de",
+     "languageCode": "de",
+     "kind": "asr",
+     "isTranslatable": true
+    }
+   ],
+   "audioTracks": [
+    {
+     "captionTrackIndices": [
+      0,
+      1,
+      2
+     ],
+     "defaultCaptionTrackIndex": 0,
+     "audioTrackId": "en-US.4"
+    }
+   ]
+  }
+ },
+ "storyboards": {
+  "playerStoryboardSpecRenderer": {
+   "spec": "https://i.ytimg.com/sb/inv0001cloc/storyboard3_L$L/$N.jpg?sqp=invented|48#27#100#10#10#0#default#rs$invented0|79#45#121#10#10#5000#M$M#rs$invented1|159#90#121#5#5#5000#M$M#rs$invented2",
+   "recommendedLevel": 2
+  }
+ },
+ "streamingData": {
+  "expiresInSeconds": "21540",
+  "adaptiveFormats": [
+   {
+    "itag": 399,
+    "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=399",
+    "mimeType": "video/mp4; codecs=\"av01.0.08M.08\"",
+    "bitrate": 399000,
+    "approxDurationMs": "597000",
+    "contentLength": "35910000",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "qualityLabel": "1080p"
+   },
+   {
+    "itag": 248,
+    "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=248",
+    "mimeType": "video/webm; codecs=\"vp9\"",
+    "bitrate": 248000,
+    "approxDurationMs": "597000",
+    "contentLength": "22320000",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "qualityLabel": "1080p"
+   },
+   {
+    "itag": 137,
+    "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=137",
+    "mimeType": "video/mp4; codecs=\"avc1.640028\"",
+    "bitrate": 137000,
+    "approxDurationMs": "597000",
+    "contentLength": "12330000",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "qualityLabel": "1080p"
+   },
+   {
+    "itag": 251,
+    "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=251",
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 251000,
+    "approxDurationMs": "597000",
+    "contentLength": "22590000",
+    "audioTrack": {
+     "displayName": "German",
+     "id": "de-DE.10",
+     "audioIsDefault": false
+    }
+   },
+   {
+    "itag": 251,
+    "url": "https://media.example.invalid/videoplayback?expire=1798096378&itag=251",
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 251000,
+    "approxDurationMs": "597000",
+    "contentLength": "22590000",
+    "audioTrack": {
+     "displayName": "English (US) original",
+     "id": "en-US.4",
+     "audioIsDefault": true
+    }
+   }
+  ]
+ }
+}

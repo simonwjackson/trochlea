@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <link rel="self" href="http://www.youtube.com/feeds/videos.xml?playlist_id=UULFinventedchannel0000002"/>
+ <id>yt:playlist:UULFinventedchannel0000002</id>
+ <yt:playlistId>UULFinventedchannel0000002</yt:playlistId>
+ <yt:channelId>UCinventedchannel0000002</yt:channelId>
+ <title>Videos</title>
+ <author>
+  <name>The Quiet Kiln</name>
+  <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+ </author>
+ <published>2021-10-13T07:10:08+00:00</published>
+ <entry>
+  <id>yt:video:kiln000clay</id>
+  <yt:videoId>kiln000clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>What a cracked pot tells you</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln000clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-23T09:00:07+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>What a cracked pot tells you</media:title>
+   <media:content url="https://www.youtube.com/v/kiln000clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln000clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="6600"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln001clay</id>
+  <yt:videoId>kiln001clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Firing 200 bowls with one load of wood</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln001clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-21T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Firing 200 bowls with one load of wood</media:title>
+   <media:content url="https://www.youtube.com/v/kiln001clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln001clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="7007"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln003clay</id>
+  <yt:videoId>kiln003clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Clay from the river behind the shop</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln003clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-20T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Clay from the river behind the shop</media:title>
+   <media:content url="https://www.youtube.com/v/kiln003clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln003clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="7821"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln004clay</id>
+  <yt:videoId>kiln004clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>A teapot lid that fits</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln004clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-19T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>A teapot lid that fits</media:title>
+   <media:content url="https://www.youtube.com/v/kiln004clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln004clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="8228"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln005clay</id>
+  <yt:videoId>kiln005clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Two potters, one wheel</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln005clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-18T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Two potters, one wheel</media:title>
+   <media:content url="https://www.youtube.com/v/kiln005clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln005clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="8635"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln006clay</id>
+  <yt:videoId>kiln006clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>The kiln door, rebuilt</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln006clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-17T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>The kiln door, rebuilt</media:title>
+   <media:content url="https://www.youtube.com/v/kiln006clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln006clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="9042"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln007clay</id>
+  <yt:videoId>kiln007clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Ash glaze, fourth attempt</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln007clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-16T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Ash glaze, fourth attempt</media:title>
+   <media:content url="https://www.youtube.com/v/kiln007clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln007clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="9449"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln008clay</id>
+  <yt:videoId>kiln008clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Handles that do not break</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln008clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-15T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Handles that do not break</media:title>
+   <media:content url="https://www.youtube.com/v/kiln008clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln008clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="9856"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln009clay</id>
+  <yt:videoId>kiln009clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Why I stopped trimming</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln009clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-12-14T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Why I stopped trimming</media:title>
+   <media:content url="https://www.youtube.com/v/kiln009clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln009clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="10263"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln010clay</id>
+  <yt:videoId>kiln010clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Kiln diary, week 30</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln010clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-11-28T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Kiln diary, week 30</media:title>
+   <media:content url="https://www.youtube.com/v/kiln010clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln010clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="10670"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln011clay</id>
+  <yt:videoId>kiln011clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Kiln diary, week 29</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln011clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-11-25T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Kiln diary, week 29</media:title>
+   <media:content url="https://www.youtube.com/v/kiln011clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln011clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="11077"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln012clay</id>
+  <yt:videoId>kiln012clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Kiln diary, week 28</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln012clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-11-22T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Kiln diary, week 28</media:title>
+   <media:content url="https://www.youtube.com/v/kiln012clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln012clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="11484"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln013clay</id>
+  <yt:videoId>kiln013clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Kiln diary, week 27</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln013clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-11-19T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Kiln diary, week 27</media:title>
+   <media:content url="https://www.youtube.com/v/kiln013clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln013clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="11891"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln014clay</id>
+  <yt:videoId>kiln014clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Kiln diary, week 26</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln014clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-11-16T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Kiln diary, week 26</media:title>
+   <media:content url="https://www.youtube.com/v/kiln014clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln014clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="12298"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:kiln015clay</id>
+  <yt:videoId>kiln015clay</yt:videoId>
+  <yt:channelId>UCinventedchannel0000002</yt:channelId>
+  <title>Kiln diary, week 25</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=kiln015clay"/>
+  <author>
+   <name>The Quiet Kiln</name>
+   <uri>https://www.youtube.com/channel/UCinventedchannel0000002</uri>
+  </author>
+  <published>2026-11-13T18:30:00+00:00</published>
+  <updated>2026-12-23T14:25:02+00:00</updated>
+  <media:group>
+   <media:title>Kiln diary, week 25</media:title>
+   <media:content url="https://www.youtube.com/v/kiln015clay?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i3.ytimg.com/vi/kiln015clay/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Notes &amp; measurements from the shop.</media:description>
+   <media:community>
+    <media:starRating count="120" average="5.00" min="1" max="5"/>
+    <media:statistics views="12705"/>
+   </media:community>
+  </media:group>
+ </entry>
+</feed>

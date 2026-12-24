@@ -1,0 +1,20 @@
+{
+ "playabilityStatus": {
+  "status": "OK"
+ },
+ "videoDetails": {
+  "videoId": "inv0100live",
+  "title": "Building a receiver from a biscuit tin",
+  "lengthSeconds": "0",
+  "channelId": "UCinventedchannel0000005",
+  "author": "Tidewater Radio Club",
+  "isLiveContent": true,
+  "viewCount": "38551",
+  "isLive": true
+ },
+ "storyboards": {
+  "playerLiveStoryboardSpecRenderer": {
+   "spec": "https://i.ytimg.com/sb/inv0100live/storyboard_live_90_3x3_b7/M$M.jpg?rs=invented#159#90#3#3"
+  }
+ }
+}
