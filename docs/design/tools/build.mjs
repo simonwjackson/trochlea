@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync } fro
 import { page, video } from '../layout/page.mjs'
 import { opens, stand } from '../layout/stand.mjs'
 import { rolls } from '../layout/tall.mjs'
+import { asleep } from '../layout/asleep.mjs'
 import { CUT, SLOPE } from '../layout/type.mjs'
 import { menu, moments, trouble, watch } from '../layout/watch.mjs'
 import { list } from '../layout/list.mjs'
@@ -32,7 +33,8 @@ const slim = S => ({ lit: S.lit, side: S.side, dir: S.dir, row: S.row, wait: S.w
 const compact = v => JSON.parse(JSON.stringify(v, (_, x) => round(x)))
 for (const size of chosen.firstSizes ?? Object.keys(SIZES)) for (const [state, o] of Object.entries(chosen.first)) { if (o.sizes && !o.sizes.includes(size)) continue; const name = `first-${state}-${size}`, view = { ...SIZES[size], ...o.view, notice: !!o.notice }; if (!name.match(only)) continue
   const day = (o.videos ?? DAYS[o.day ?? chosen.day]).slice(0, o.count ?? 12).map((v, i) => video({ ...v, state: o.states?.[i + 1] }, P[v.id])), D = page(day, view), stands = day.map((_, i) => compact(D.alone ? { below: slim(stand(D, i)) } : { below: slim(stand(D, i, 'below')), above: slim(stand(D, i, 'above')) }))
-  save(name, html(`First page, ${state}, ${size}`, view, ['parts.js', 'intent.js', 'page.js'], `window.first = firstPage(view, ${J(compact({ type: D.T, w: D.W, window: D.window, tall: D.alone, offline: o.offline }))}, ${J(day.map(v => ({ id: v.id, size: P[v.id].size, state: v.state })))}, ${J(stands)}, ${J({ start: (o.light ?? 1) - 1, scrolled: o.scrolled, notice: o.notice, back: o.back })})`)); console.log(name) }
+  save(name, html(`First page, ${state}, ${size}`, view, ['parts.js', 'intent.js', 'page.js'], `window.first = firstPage(view, ${J(compact({ type: D.T, w: D.W, window: D.window, tall: D.alone, offline: o.offline }))}, ${J(day.map(v => ({ id: v.id, size: P[v.id].size, state: v.state })))}, ${J(stands)}, ${J({ start: (o.light ?? 1) - 1, scrolled: o.scrolled, notice: o.notice, back: o.back, last: o.last, after: next(o, view) })})`)); console.log(name) }
+function next(o, view) { return o.after && compact(o.after.map(d => { const day = DAYS[d].map(v => video(v, P[v.id])), S = asleep(page(day, view)); return { day: day.map(v => ({ id: v.id, size: P[v.id].size })), page: { ...S, panels: S.panels.map(p => ({ x: p.x, y: p.y, w: p.w, h: p.h, sl: p.sl, sr: p.sr, crop: { W: p.crop.W, left: p.crop.left, top: p.crop.top }, title: { x: p.title.x, y: p.title.y, lines: p.title.lines, font: p.title.font } })) } } })) }
 const V = chosen.watch, known = read('strip.json'), video_ = { ...V, now: V.now }
 for (const [size, view] of Object.entries(SIZES)) for (const [state, o] of Object.entries(V.states)) { const name = `watch-${state}-${size}`; if (!name.match(only)) continue; if (o.sizes && !o.sizes.includes(size)) continue
   const v = { ...video_, ...o }, S = watch(view, v); S.cells = moments(S, known, V.step, v.drag?.to ?? v.now, V.offset ?? 0, v.drag ? v.drag.moment : V.nowMoment)
@@ -47,4 +49,4 @@ function strip(v) { return v }
 
 // ---- pages of words
 for (const [name_, o] of Object.entries(chosen.words ?? {})) for (const size of o.sizes ?? chosen.sizes) { const name = `${name_}-${size}`; if (!name.match(only)) continue; const view = { ...SIZES[size], ...o.view }
-  save(name, html(`${name_}, ${size}`, view, ['parts.js', 'intent.js', 'page.js', 'say.js'], `sayPage(view, ${J(compact(say(view, o)))}, ${J({ here: o.here, back: o.back ?? true })})`)); console.log(name) }
+  save(name, html(`${name_}, ${size}`, view, ['parts.js', 'intent.js', 'page.js', 'say.js'], `sayPage(view, ${J(compact(say(view, o)))}, ${J({ here: o.here, back: o.back ?? true, bare: o.bare })})`)); console.log(name) }

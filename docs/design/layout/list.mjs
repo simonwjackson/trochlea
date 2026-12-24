@@ -9,7 +9,7 @@
 //   inline   narrow windows: the row in the light opens and holds its picture. The play plate is what the cut leaves over of it
 import { CAP, CUT, DOWN, SLOPE, clamp, room, type } from './type.mjs'
 import { crop } from './crop.mjs'
-import { lines, measure } from './titles.mjs'
+import { chosen, lines, measure } from './titles.mjs'
 
 const LEVEL = .53         // where the cut stands at half the height of a wide window
 const PIECE = .70         // how much of a narrow window the picture takes, at half its height. The rest is for the plate
@@ -30,10 +30,10 @@ function head(L, { name, field, follow, filters }, rows) {
   if (follow) { const text = follow.on ? 'Following' : 'Follow'; H.follow = { text, on: follow.on, size: L.size, x: x + measure(name, big, 'strong') + 1.6 * room(big), y, w: 21 + measure(text, L.size, 'strong') } }
   if (field !== undefined) { H.caret = x + measure(field, big, 'strong') + 3; H.field = true }
   if (filters) { // words, not menus: what is chosen is said, and a tap opens the choices in their place
-    let at = L.kind === 'beside' ? x : T.pad, line = H.bottom + CAP * L.size / 2 - (L.kind === 'beside' ? 2 : 4); H.filters = []
+    let at = L.kind === 'beside' ? x : T.pad, line = H.bottom + CAP * L.size / 2 - (L.kind === 'beside' ? 2 : 4) + (filters.some(f => f.open) ? 6 : 0); H.filters = []; const plated = H.plated = chosen(L.size)
     for (const f of filters) { const open = f.open, items = open ? f.choices : [f.choices[f.on]]
       items.forEach((text, i) => { const on = open ? i === f.on : true, w = measure(text, L.size), plate = open && on; if (at + w > L.w * (L.kind === 'beside' ? LEVEL - .06 : 1) - T.pad) { at = L.kind === 'beside' ? x : T.pad; line += T.touch - 6 }
-        H.filters.push({ text, x: at + (plate ? 12 : 0), y: line, w, on, plate, quiet: !open && f.on === 0 || open && !on }); at += w + (plate ? 24 : 0) + 1.9 * room(L.size) }); if (open) { at = L.kind === 'beside' ? x : T.pad; line += T.touch - 6 } }
+        H.filters.push({ text, x: at + (plate ? plated.side : 0), y: line, w, on, plate, quiet: !open && f.on === 0 || open && !on }); at += w + (plate ? 2 * plated.side : 0) + 1.9 * room(L.size) }); if (open) { at = L.kind === 'beside' ? x : T.pad; line += T.touch - 6 } }
     H.bottom = line + CAP * L.size / 2 + 3 * room(L.size) }
   return H }
 
@@ -90,5 +90,5 @@ const shot = (v, w, h, sl, sr) => { const c = crop(v.look, w, h, sl, sr, null, t
 function plateOf(v, T) { const size = (T.beside ? 17 : 16) * Math.min(T.large, 1.25), text = v.plate ?? v.length, tri = .75 * size; return { text, size, tri, w: Math.ceil(measure(text, size, 'strong') + tri + 8 + 40), h: T.words.plate } }
 // whose it is, and what he can do. On the left the channel, at the end the one way to be rid of it
 function acts(L, v, x, end, mid) { const { T } = L, size = T.fact.size, y = mid - CAP * size / 2; let at = x
-  const no = v.act ? { text: v.act, w: measure(v.act, size) + (v.act === 'Not for me' ? 21 : 0), y: mid } : null; if (no) no.x = end - no.w; const free = (no ? no.x - 24 : end) - x, follow = v.follows === undefined ? null : { on: v.follows, text: v.follows ? 'Following' : 'Follow' }; if (follow) follow.w = 21 + measure(follow.text, size, 'strong')
+  const no = v.act ? { text: v.act, sure: v.sure, w: measure(v.act, size, v.sure ? 'strong' : 'text') + (v.act === 'Not for me' ? 21 : 0), y: mid } : null; if (no) no.x = end - no.w; const free = (no ? no.x - 24 : end) - x, follow = v.follows === undefined ? null : { on: v.follows, text: v.follows ? 'Following' : 'Follow' }; if (follow) follow.w = 21 + measure(follow.text, size, 'strong')
   L.by = { text: v.by, x: at, y, size, w: Math.min(measure(v.by, size), free - (follow ? follow.w + 16 : 0)) }; at += L.by.w + 16; if (follow) L.follow = { ...follow, x: at, y: mid, size }; if (no) L.no = { ...no, size } }

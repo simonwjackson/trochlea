@@ -8,7 +8,7 @@
 //   around   the dark is above and below: the words stand above the picture, strip and keys below it, near the thumb
 //   foot     there is no dark: one band at the foot holds strip, words and keys
 import { CAP, DOWN, SLOPE, clamp, room, type } from './type.mjs'
-import { lines, measure, shorten } from './titles.mjs'
+import { chosen, lines, measure, shorten } from './titles.mjs'
 
 export function watch(view, v) {
   const T = type(view), { w, h, top, bottom } = T, aspect = v.aspect ?? 16 / 9, high = h - top - bottom, pw = Math.min(w, h * aspect), ph = pw / aspect
@@ -61,10 +61,10 @@ export function watch(view, v) {
 
 // Speed, quality and captions: three rows of words without a heading, because every word says what it is. What is chosen stands on bone.
 // On a phone held upright they take the place of the keys, under the thumb. Else they stand over the strip on the right, cut on their left side.
-export function menu(S, rows) { const { size, T, strip } = S, line = 46 * Math.max(1, size / 17), inset = 11, gap = kind_ => kind_ ? 1.35 * room(size) : 1.7 * room(size), around = S.kind === 'around', wide = rows.map(r => r.reduce((a, t) => a + measure(t.text, size, t.on ? 'strong' : 'text') + (t.on ? 2 * inset : 0) + gap(around), -gap(around)))
+export function menu(S, rows) { const { size, T, strip } = S, { side: inset, high } = chosen(size), line = Math.max(46 * Math.max(1, size / 17), high + 12), gap = kind_ => kind_ ? 1.35 * room(size) : 1.7 * room(size), around = S.kind === 'around', wide = rows.map(r => r.reduce((a, t) => a + measure(t.text, size, t.on ? 'strong' : 'text') + (t.on ? 2 * inset : 0) + gap(around), -gap(around)))
   const x0 = around ? S.pad : T.w - Math.max(...wide) - S.pad - inset, y0 = around ? strip.y + strip.h + 8 : strip.y - S.tab.h - S.tab.lift - 12 - rows.length * line - 14, items = []
   rows.forEach((r, i) => { let x = x0; for (const t of r) { const w = measure(t.text, size, t.on ? 'strong' : 'text'), pad = t.on ? inset : 0; items.push({ text: t.text, on: !!t.on, x: x + pad, mid: y0 + (i + .5) * line + (around ? 0 : 7), w, more: around && x + w > T.w - S.pad - 44 }); x += w + 2 * pad + gap(around) } })
-  const h = rows.length * line + 14; return { items, size, around, inset, box: around ? null : { x: x0 - 1.8 * room(size) - SLOPE * h, y: y0, w: T.w - x0 + 1.8 * room(size) + SLOPE * h, h }, tune: around ? { ...S.tune, y: y0 + (rows.length - .5) * line } : S.tune } }
+  const h = rows.length * line + 14; return { items, size, around, inset, high, box: around ? null : { x: x0 - 1.8 * room(size) - SLOPE * h, y: y0, w: T.w - x0 + 1.8 * room(size) + SLOPE * h, h }, tune: around ? { ...S.tune, y: y0 + (rows.length - .5) * line } : S.tune } }
 
 // Trouble with one video: the picture waits in the dark, one sentence says what is wrong, one says what happens next, and one plate goes on
 export function trouble(S, v) { const { T, size, picture: P, pad } = S, big = size + 3 + 3 * T.step, around = S.kind === 'around', foot = Math.max(T.bottom, 0), need = room(size), split = around ? T.w * .60 : T.w * .56

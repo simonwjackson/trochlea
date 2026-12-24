@@ -42,3 +42,6 @@ export function set(text, size, width, n) {
   const words = text.split(' '), wide = t => measure(t, size, 'tight')
   while (words.length > 1) { words.pop(); const t = words.join(' ').replace(/[\s,:;&.–-]+$/, '') + '…'; for (let k = 1; k <= n; k++) { const l = lines(t, k, wide); if (l && l[1] <= width) return { lines: l[0].map(bare), font: 'tight', step: 4 } } }
   let t = words[0]; while (t.length > 1 && wide(t + '…') > width) t = t.slice(0, -1); return { lines: [t === words[0] ? t : t + '…'], font: 'tight', step: 4 } }
+
+// A chosen word stands on a small plate of bone. How far the plate reaches past the word on each side, and how high it is
+export const chosen = size => { const need = Math.max(10, .7 * size); return { side: Math.ceil(need + 4), high: Math.ceil(.7 * size + 2 * need) + 5 } }

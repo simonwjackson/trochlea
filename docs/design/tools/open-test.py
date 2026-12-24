@@ -19,7 +19,8 @@ for name in names:
     wrong = list(r["bad"]); watching = name.startswith("watch")
     if not r["size"]: wrong.append("empty")
     if r.get("lost"): wrong.append(f"{r['lost']} pictures missing")
-    if not watching and r["tools"] != 4: wrong.append(f"{r['tools']} tools")
+    if not watching and r["tools"] != (0 if name.startswith("library") else 4): # a damaged library leaves nothing else to do
+         wrong.append(f"{r['tools']} tools")
     if name.split("-")[0] in ("new", "history", "search", "channel", "settings", "import") and not r["back"]: wrong.append("no way back")
     for e in r.get("ends", []): ends += 1; wrong += [f"rolls {e} px past its end"] if abs(e) > 1 else []
     if wrong: fails += 1; print(f"{name}: {'; '.join(wrong)}")

@@ -1,8 +1,8 @@
 // The first page. It knows nothing about places: every state of the page comes finished from stand() in layout/page.mjs, and this file
 // only moves the parts from one state to the next. stands[i].below and stands[i].above are the page with the light on video i.
 const FILM = .30, SINK = .10 // the light that lies on the neighbours of the lit picture; how far the pictures sink that it does not reach
-function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled = 0, notice, back } = {}) {
-  const T = P.type, W = P.w, LONG = Math.max(...stands.map(s => s.below.length)), long = LONG > P.window + 1, still = matchMedia('(prefers-reduced-motion: reduce)'), px = v => v.toFixed(2) + 'px'
+function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled = 0, notice, back, after = [], last } = {}) {
+  const T = P.type, W = P.w, tail = endless(null, T, after, last), LONG = Math.max(...stands.map(s => s.below.length)) + tail, long = LONG > P.window + 1, still = matchMedia('(prefers-reduced-motion: reduce)'), px = v => v.toFixed(2) + 'px'
   const scroll = add(view, '<div class="scroll" tabindex="-1"></div>', { top: T.top, width: W, height: P.window }), root = add(scroll, '<div class="page still"></div>', { height: P.window })
   const under = add(root, '<div class="side"></div>'), said = [0, 1].map(() => add(root, '<div class="words"></div>')), sheet = add(root, '<div class="side"></div>'), names = add(root, '<div class="side names"></div>'), cutLayer = add(root, '<div class="side"></div>')
   // a panel as a polygon in the px of the page: it is cut by the same line as everything else, also while the line moves
@@ -12,6 +12,8 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
     const waits = img(gone ? 'gone' : 'night'), shade = add(el, '<div class="shade"></div>'), film = add(el, '<div class="film"></div>'), sweep = gone ? null : add(el, '<div class="sweep"></div>'), lit = gone ? img('night') : img('lit', sweep); if (gone) lit.className = 'spent'; if (out) { waits.style.opacity = 0; if (sweep) sweep.style.display = 'none' } const closed = out && add(names, `<div class="abs closed" data-hit="Undo" style="color:var(--gone)">${icon('shut', 26, 1.6)}</div>`)
     const name = add(names, `<div class="t short ${gone ? 'gone' : ''}"></div>`); el.dataset.i = i; return { el, out, closed, waits, shade, film, sweep, lit, name, gone, imgs: [waits, lit] } })
   const glows = [0, 1].map(() => add(under, '<div class="glow"></div>')), cut = drawCut(cutLayer, T, LONG, stands[0].below.cut.parts?.length); if (P.tall) root.classList.add('tall')
+
+  const beyond = tail && add(root, '<div class="abs beyond"></div>', { left: 0, top: 0, width: W, height: tail }); if (tail) { endless(beyond, T, after, last); for (const s of stands) for (const k in s) s[k].page = s[k].length, s[k].length += tail }
 
   let S = null
   function say(from, now) { const s = S.words, words = said.reverse()[0], old = said[1]; old.classList.remove('on'); words.innerHTML = ''; put(words, { transition: 'none', opacity: 0, transform: `translateY(${from}px)` }); words.classList.add('on')
@@ -35,7 +37,7 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
   function place(before, now) { const lit = S.panels[S.lit], to = [lit.x + lit.w / 2, lit.y + lit.h / 2], old = before && S.panels[before.lit], from = old && [old.x + old.w / 2, old.y + old.h / 2]
     if (P.tall && !now) for (const i of [before.lit, S.lit]) if (i && !panels[i].out) crease(i, before)
     S.panels.forEach((p, i) => { const q = panels[i], on = i === S.lit, near = Math.hypot(Math.max(lit.x - p.x - p.w, 0, p.x - lit.x - lit.w), Math.max(lit.y - p.y - p.h, 0, p.y - lit.y - lit.h)) < .5 * T.reach
-      put(q.el, { clipPath: poly(shape(p)), zIndex: on ? 2 : 1 }); for (const m of q.imgs) m.style.transform = image(p, i); q.el.classList.toggle('on', on)
+      put(q.el, { clipPath: poly(shape(p)), zIndex: on ? 2 : 1, ...(q.out && { visibility: on ? 'hidden' : '' }) }); for (const m of q.imgs) m.style.transform = image(p, i); q.el.classList.toggle('on', on)
       if (q.sweep && P.tall && i) { q.sweep.style.transition = 'none'; q.sweep.style.clipPath = on ? poly(shape(p)) : poly([[0, 0], [0, 0], [0, 0], [0, 0]]) } // it is uncovered lit, so no light travels over it
       else if (q.sweep) { const was = i === before?.lit, set = (p4, move) => { q.sweep.style.transition = move ? '' : 'none'; q.sweep.style.clipPath = poly(p4) } // only two pictures take part: the one that the light leaves, and the one that it reaches
         if (on) { if (!now) { set(wipe(p, from), false); q.sweep.offsetHeight } set(shape(p), !now) } else set(wipe(p, to), was && !now) }
@@ -49,7 +51,7 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
     if (P.tall && !now) put(g, { transition: 'none', ...spot(lit), opacity: 0 }) // the light comes where the picture opens
     else if (old && !now) { put(g, { transition: 'none', ...spot(lit), transform: `translate(${px(old.x + old.w / 2 - lit.w / 2 - e)},${px(old.y + old.h / 2 - lit.h / 2 - e)})`, opacity: 0 }); put(last, { transform: `translate(${px(to[0] - (parseFloat(last.style.width) || 0) / 2)},${px(to[1] - (parseFloat(last.style.height) || 0) / 2)})` }) }
     put(g, { background: `url(ROOT/glow/${day[S.lit].id}.jpg) ${e * .6}px ${e * .6}px/calc(100% - ${1.2 * e}px) calc(100% - ${1.2 * e}px) no-repeat` }); g.innerHTML = ''; put(g, { webkitMaskImage: falloff(lit.w, lit.h, e), webkitMaskSize: '100% 100%', background: `url(ROOT/glow/${day[S.lit].id}.jpg) 0 0/100% 100%` }); g.offsetHeight; put(g, { transition: now ? 'none' : '', ...spot(lit) })
-    g.style.opacity = panels[S.lit].out ? 0 : panels[S.lit].gone ? .12 : .46; if (P.tall) last.style.transition = 'opacity 110ms linear'; last.style.opacity = 0; cut.move(S) }
+    g.style.opacity = panels[S.lit].out ? 0 : panels[S.lit].gone ? .12 : .46; if (P.tall) last.style.transition = 'opacity 110ms linear'; last.style.opacity = 0; cut.move(S); if (tail) beyond.style.transform = `translateY(${S.page}px)` }
   const slotAbove = Math.max(10, CAP * T.title.size) + .085 * T.title.size + .75
 
   // The page gets as long as it is with this light, and rolls so that the picture under the finger stays there (opens() in layout/stand.mjs).
@@ -71,7 +73,7 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
 
   const strip = tools(view, T, W, long, null, back), fade = strip.querySelector('.fade'), tell = () => { if (fade) fade.style.opacity = Math.max(0, Math.min(1, (scroll.scrollHeight - P.window - scroll.scrollTop) / 24)) }; scroll.addEventListener('scroll', () => { if (root.offsetHeight > Math.max(P.window, S.length) + 1) root.style.height = Math.max(P.window, S.length, scroll.scrollTop + P.window) + 'px'; tell() }); // the dark beyond the end closes as he rolls back
   if (notice) told(view, T, notice); if (P.offline) root.classList.add('offline'); if (T.clock) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
-  look(0); if (start) { const p = S.panels[start], foot = p.y + p.h + 60; if (foot > P.window) scroll.scrollTop = foot - P.window; look(start) } if (scrolled) scroll.scrollTop = scrolled; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('still')))
+  look(0); if (start) { const p = S.panels[start], foot = p.y + p.h + 60; if (foot > P.window) scroll.scrollTop = foot - P.window; look(start) } if (scrolled) scroll.scrollTop = scrolled < 0 ? S.page - .52 * P.window : scrolled; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('still')))
   return { look, scroll, stands, get S() { return S }, aim } }
 
 // One line above the page: what is going on, and what follows from it. It never covers anything, and the page stands lower by its height
@@ -83,6 +85,14 @@ const masks = new Map()
 function falloff(w, h, e) { const key = [w, h, e].map(Math.round).join(); if (!masks.has(key)) { const q = 6, c = Object.assign(document.createElement('canvas'), { width: Math.ceil((w + 2 * e) / q), height: Math.ceil((h + 2 * e) / q) }), x = c.getContext('2d'), im = x.createImageData(c.width, c.height)
   for (let j = 0, k = 3; j < c.height; j++) for (let i = 0; i < c.width; i++, k += 4) { const v = Math.max(0, 1 - Math.hypot(Math.max(e - i * q, 0, i * q - e - w), Math.max(e - j * q, 0, j * q - e - h)) / e); im.data[k] = 255 * v * v + Math.random() }
   x.putImageData(im, 0, 0); masks.set(key, `url(${c.toDataURL()})`) } return masks.get(key) }
+
+// Endless mode: the next pages, which sleep (layout/asleep.mjs), and one line where the day has no more. Without `to` it only measures.
+const APART = 34, OVER = 74 // px between two pages, so that the cut of one ends clearly before the next one begins; room for the last line
+function endless(to, T, after, last) { let y = 0; for (const { day, page: S } of after) { y += APART; if (to) { const layer = add(to, '<div class="abs"></div>', { left: 0, top: y, width: T.w, height: S.length }), edge = (p, v) => CUT * (v - p.h / 2)
+      S.panels.forEach((p, i) => { const v = day[i], el = add(layer, '<div class="panel"></div>', { clipPath: poly([[p.x + (p.sl ? edge(p, 0) : 0), p.y], [p.x + p.w + (p.sr ? edge(p, 0) : 0), p.y], [p.x + p.w + (p.sr ? edge(p, p.h) : 0), p.y + p.h], [p.x + (p.sl ? edge(p, p.h) : 0), p.y + p.h]]) })
+        add(el, `<img src="ROOT/night/${v.id}.jpg" width="${v.size[0]}" height="${v.size[1]}" alt="">`, { transform: `translate(${p.x + p.crop.left}px,${p.y + p.crop.top}px) scale(${p.crop.W / v.size[0]})` }); add(el, '<div class="shade"></div>', { opacity: 1 - (1 - T.shade) * (1 - SINK) })
+        const t = p.title; text(layer, t.lines, { x: t.x, y: t.y + Math.max(10, CAP * T.title.size) + .085 * T.title.size + .75, size: T.title.size, lead: T.title.lead, color: 'var(--wait)', kind: t.font === 'tight' ? 'tight' : '' }) }); drawCut(layer, T, S.length, S.cut.parts.length).move(S) } y += S.length }
+  if (last) { if (to) text(to, last, { x: T.pad, y: y + APART, size: T.fact.size + 1, color: 'var(--second)' }); y += OVER } return y }
 
 // The one cut: a thin, quiet line in its own dark. It begins under a first video that stands alone, else at the top, and it runs unbroken
 // through pictures and titles to the end of the page. It catches light only where the lit picture touches it.
