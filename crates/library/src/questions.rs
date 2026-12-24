@@ -60,11 +60,44 @@ impl From<Record> for Seen {
     }
 }
 
+/// What he said "Not for me" to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Channel(Channel),
+    Video {
+        id: VideoId,
+        title: String,
+        channel: Channel,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    pub refusal: Refusal,
+    /// Missing for what he refused before the library kept the time.
+    pub at: Option<Timestamp>,
+}
+
 /// One page of a list, and whether there is another one behind it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page<Item> {
     pub items: Vec<Item>,
     pub more: bool,
+}
+
+impl<Item> Page<Item> {
+    /// Asks for one more than a page has, to know whether another one follows.
+    const ASK: i64 = PAGE as i64 + 1;
+
+    fn skip(page: u32) -> i64 {
+        i64::from(page) * i64::from(PAGE)
+    }
+
+    fn of(mut items: Vec<Item>) -> Self {
+        let more = items.len() > PAGE as usize;
+        items.truncate(PAGE as usize);
+        Self { items, more }
+    }
 }
 
 impl Library {
@@ -122,13 +155,21 @@ impl Library {
         let records = self.ask(|truth| {
             let sql = "SELECT * FROM seen
                 ORDER BY halfway DESC, at DESC, turn, video LIMIT ? OFFSET ?";
-            let (limit, skip) = (i64::from(PAGE) + 1, i64::from(page) * i64::from(PAGE));
-            read_all(truth, sql, &[limit, skip])
+            read_all(truth, sql, &[Page::<Seen>::ASK, Page::<Seen>::skip(page)])
         })?;
-        let more = records.len() > PAGE as usize;
-        let page = records.into_iter().take(PAGE as usize);
-        let items = page.map(Seen::from).collect();
-        Ok(Page { items, more })
+        Ok(Page::of(records.into_iter().map(Seen::from).collect()))
+    }
+
+    /// What he refused, channels and videos together, 20 at a time from page 0. The newest comes
+    /// first. What has no time comes last, by name. After a `take_back`, the ones behind it move
+    /// up by one.
+    ///
+    /// # Errors
+    /// [`Trouble::Disk`] when the file cannot be read.
+    pub fn refused(&self, page: u32) -> Result<Page<Refused>, Trouble> {
+        let (limit, skip) = (Page::<Refused>::ASK, Page::<Refused>::skip(page));
+        self.ask(|truth| rows::refused(truth, limit, skip))
+            .map(Page::of)
     }
 
     /// The videos the picks start from: the latest watched first.

@@ -7,7 +7,7 @@ use std::{io, path::Path};
 use jiff::{Timestamp, ToSpan};
 use tempfile::TempDir;
 use trochlea_core::{Channel, ChannelId, Trouble, Video, VideoId};
-use trochlea_library::Library;
+use trochlea_library::{Library, Refused};
 
 /// A folder in memory, where there is one. These tests sync many thousand times, and a busy disk
 /// needs minutes for that without making any of them stricter.
@@ -54,6 +54,19 @@ pub fn quiet(folder: &Path) -> Library {
     library
 }
 
+/// Everything he refused, page after page.
+pub fn all_refused(library: &Library) -> Vec<Refused> {
+    let mut all = Vec::new();
+    for page in 0.. {
+        let page = library.refused(page).unwrap();
+        all.extend(page.items);
+        if !page.more {
+            break;
+        }
+    }
+    all
+}
+
 /// Every answer the library can give about the first `videos` videos and channels, as one text.
 pub fn answers(library: &Library, videos: u32) -> String {
     let mut all = format!(
@@ -69,6 +82,7 @@ pub fn answers(library: &Library, videos: u32) -> String {
         }
     }
     all += &format!("{:?}\n", library.seeds(1000).unwrap());
+    all += &format!("{:?}\n", all_refused(library));
     for number in 0..videos {
         let (id, channel) = (id(number), channel(number));
         all += &format!(

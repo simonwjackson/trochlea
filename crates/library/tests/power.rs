@@ -11,7 +11,7 @@ mod common;
 mod evening;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
     sync::atomic::{AtomicUsize, Ordering},
@@ -19,7 +19,7 @@ use std::{
 };
 
 use common::tempdir;
-use evening::{CHANGES, check_after, evening, states, step};
+use evening::{CHANGES, Play, check_after, step};
 
 /// Not a test. The test below records it.
 #[test]
@@ -28,10 +28,12 @@ fn an_evening() {
     evening::play();
 }
 
-/// One call, as far as the disk cares.
+/// One call, as far as the disk cares. A name is the way from the folder of the library, and the
+/// folder itself has an empty one.
 #[derive(Debug)]
 enum Call {
     Make(String),
+    MakeFolder(String),
     Write {
         name: String,
         at: usize,
@@ -46,8 +48,8 @@ enum Call {
         from: String,
         to: String,
     },
+    /// A file or a folder. The names in a folder are synced with the folder.
     Sync(String),
-    SyncFolder,
     /// The evening was told that one more deed is saved.
     Done,
 }
@@ -69,13 +71,15 @@ fn unhex(text: &str) -> Vec<u8> {
     bytes
 }
 
-fn last_name(path: &str) -> String {
-    let path = String::from_utf8(unhex(path)).unwrap();
-    path.rsplit('/').next().unwrap().to_owned()
-}
-
 fn read_calls(log: &str, folder: &Path) -> Vec<Call> {
-    let folder = folder.file_name().unwrap().to_str().unwrap();
+    let folder = folder.to_str().unwrap();
+    let inside = |path: &str| {
+        let path = String::from_utf8(unhex(path)).unwrap();
+        let name = path.strip_prefix(folder);
+        name.map(|name| name.trim_start_matches('/').to_owned())
+    };
+    // Only paths in the folder are recorded.
+    let name_of = |path: &str| inside(path).unwrap();
     // Where the next `write` goes, for each number of an open file.
     let mut places: BTreeMap<String, usize> = BTreeMap::new();
     let mut calls = Vec::new();
@@ -95,10 +99,8 @@ fn read_calls(log: &str, folder: &Path) -> Vec<Call> {
         let quoted: Vec<&str> = arguments.split('"').skip(1).step_by(2).collect();
         // `4</folder/library.db>` is the open file with the number 4.
         let open = arguments.split_once('<').map(|(number, path)| {
-            (
-                number.to_owned(),
-                last_name(path.split_once('>').unwrap().0),
-            )
+            let name = inside(path.split_once('>').unwrap().0);
+            (number.to_owned(), name.unwrap_or_default())
         });
         let last = || {
             arguments
@@ -113,7 +115,7 @@ fn read_calls(log: &str, folder: &Path) -> Vec<Call> {
                 let number = result.split('<').next().unwrap().to_owned();
                 places.insert(number, 0);
                 if arguments.contains("O_CREAT") {
-                    calls.push(Call::Make(last_name(quoted[0])));
+                    calls.push(Call::Make(name_of(quoted[0])));
                 }
             }
             "pwrite64" => {
@@ -142,20 +144,20 @@ fn read_calls(log: &str, folder: &Path) -> Vec<Call> {
                     length,
                 });
             }
-            "unlink" | "unlinkat" => calls.push(Call::Remove(last_name(quoted[0]))),
+            "unlink" | "unlinkat" => calls.push(Call::Remove(name_of(quoted[0]))),
             "rename" | "renameat" | "renameat2" => calls.push(Call::Rename {
-                from: last_name(quoted[0]),
-                to: last_name(quoted[1]),
+                from: name_of(quoted[0]),
+                to: name_of(quoted[1]),
             }),
-            "fsync" | "fdatasync" => {
-                let name = open.unwrap().1;
-                calls.push(if name == folder {
-                    Call::SyncFolder
+            "fsync" | "fdatasync" => calls.push(Call::Sync(open.unwrap().1)),
+            "mkdir" | "mkdirat" => {
+                let name = name_of(quoted[0]);
+                calls.push(if name.starts_with("done-") {
+                    Call::Done
                 } else {
-                    Call::Sync(name)
+                    Call::MakeFolder(name)
                 });
             }
-            "mkdir" | "mkdirat" => calls.push(Call::Done),
             other => panic!("{other} is not known here"),
         }
     }
@@ -179,7 +181,13 @@ struct Disk {
     files: Vec<OnDisk>,
     names: BTreeMap<String, usize>,
     synced_names: BTreeMap<String, usize>,
+    folders: BTreeSet<String>,
+    synced_folders: BTreeSet<String>,
     done: usize,
+}
+
+fn folder_of(name: &str) -> &str {
+    name.rsplit_once('/').map_or("", |(folder, _)| folder)
 }
 
 fn put(into: &mut Vec<u8>, at: usize, bytes: &[u8]) {
@@ -190,8 +198,44 @@ fn put(into: &mut Vec<u8>, at: usize, bytes: &[u8]) {
 }
 
 impl Disk {
+    /// The files that were there long before.
+    fn with(files: &[(&str, &[u8])]) -> Self {
+        let mut disk = Self::default();
+        for (number, (name, bytes)) in files.iter().enumerate() {
+            disk.names.insert((*name).to_owned(), number);
+            disk.files.push(OnDisk {
+                now: bytes.to_vec(),
+                synced: bytes.to_vec(),
+                waiting: Vec::new(),
+            });
+        }
+        disk.synced_names = disk.names.clone();
+        disk
+    }
+
+    fn sync(&mut self, name: &str) {
+        if let Some(number) = self.names.get(name) {
+            let file = &mut self.files[*number];
+            file.synced = file.now.clone();
+            file.waiting.clear();
+            return;
+        }
+        self.synced_names
+            .retain(|other, _| folder_of(other) != name);
+        let now = self
+            .names
+            .iter()
+            .filter(|(other, _)| folder_of(other) == name);
+        self.synced_names
+            .extend(now.map(|(name, file)| (name.clone(), *file)));
+        if name.is_empty() {
+            self.synced_folders = self.folders.clone();
+        }
+    }
+
     fn take(&mut self, call: &Call) {
         match call {
+            Call::MakeFolder(name) => drop(self.folders.insert(name.clone())),
             Call::Make(name) => {
                 if !self.names.contains_key(name) {
                     self.names.insert(name.clone(), self.files.len());
@@ -217,26 +261,27 @@ impl Disk {
                 let file = self.names.remove(from).unwrap();
                 self.names.insert(to.clone(), file);
             }
-            Call::Sync(name) => {
-                let file = &mut self.files[self.names[name]];
-                file.synced = file.now.clone();
-                file.waiting.clear();
-            }
-            Call::SyncFolder => self.synced_names = self.names.clone(),
+            Call::Sync(name) => self.sync(name),
             Call::Done => self.done += 1,
         }
     }
 
     /// One way in which the disk can be after the power went. The bits of `chance` say which of
     /// the waiting writes arrived. A write can arrive in part: a disk writes 512 bytes at a time.
-    fn after_the_cut(&self, new_names: bool, mut chance: u64) -> Vec<(String, Vec<u8>)> {
-        let names = if new_names {
-            &self.names
+    fn after_the_cut(&self, new_names: bool, mut chance: u64, to: &Path) {
+        let (names, folders) = if new_names {
+            (&self.names, &self.folders)
         } else {
-            &self.synced_names
+            (&self.synced_names, &self.synced_folders)
         };
-        let mut files = Vec::new();
+        for folder in folders {
+            fs::create_dir(to.join(folder)).unwrap();
+        }
         for (name, number) in names {
+            // A folder that is lost takes with it what was in there.
+            if !folder_of(name).is_empty() && !folders.contains(folder_of(name)) {
+                continue;
+            }
             let file = &self.files[*number];
             let mut bytes = file.synced.clone();
             for (at, waiting) in &file.waiting {
@@ -247,18 +292,24 @@ impl Disk {
                     chance = chance.rotate_right(1);
                 }
             }
-            files.push((name.clone(), bytes));
+            fs::write(to.join(name), bytes).unwrap();
         }
-        files
     }
 }
 
 #[test]
 fn a_power_cut_at_any_moment_loses_no_deed_that_was_saved() {
-    let states = states();
+    for play in Play::ALL {
+        cut_the_power(play);
+    }
+}
+
+fn cut_the_power(play: Play) {
+    let states = play.states();
     let (folder, log) = (tempdir().unwrap(), tempdir().unwrap());
+    play.prepare(folder.path());
     let log = log.path().join("calls");
-    let trace = format!("trace={CHANGES},openat,?mkdir,?mkdirat");
+    let trace = format!("trace={CHANGES},openat");
     let strace = [
         "-o",
         log.to_str().unwrap(),
@@ -269,24 +320,25 @@ fn a_power_cut_at_any_moment_loses_no_deed_that_was_saved() {
         "-e",
         &trace,
     ];
-    assert_eq!(evening(folder.path(), &strace).code(), Some(0));
+    assert_eq!(play.run(folder.path(), &strace).code(), Some(0));
     let calls = read_calls(&fs::read_to_string(&log).unwrap(), folder.path());
 
-    let mut disk = Disk::default();
+    let mut disk = Disk::with(&play.files());
     let mut disks = vec![disk.clone()];
     for call in &calls {
         disk.take(call);
         disks.push(disk.clone());
     }
-    assert_eq!(disk.done, evening::DEEDS as usize);
+    assert_eq!(disk.done, play.length());
     // The recording is complete: the disk with everything on it equals the real one.
-    for name in evening::FILES {
+    for (name, number) in &disk.names {
         let real = fs::read(folder.path().join(name)).unwrap();
-        assert!(
-            disk.files[disk.names[name]].now == real,
-            "{name} was recorded wrong"
-        );
+        assert!(disk.files[*number].now == real, "{name} was recorded wrong");
     }
+    let known = evening::FILES
+        .iter()
+        .all(|name| disk.names.contains_key(*name));
+    assert!(known, "{:?}", disk.names);
 
     // Nothing that waited arrived, all of it, and three mixtures.
     let chances = [
@@ -296,26 +348,29 @@ fn a_power_cut_at_any_moment_loses_no_deed_that_was_saved() {
         0x9e37_79b9_7f4a_7c15,
         0xc2b2_ae3d_27d4_eb4f,
     ];
+    let step = if play == Play::Evening {
+        step()
+    } else {
+        step().min(3)
+    };
     let next = AtomicUsize::new(0);
     let cuts = AtomicUsize::new(0);
     thread::scope(|threads| {
         for _ in 0..4 {
             threads.spawn(|| {
-                while let Some(disk) = disks.get(next.fetch_add(step(), Ordering::Relaxed)) {
+                while let Some(disk) = disks.get(next.fetch_add(step, Ordering::Relaxed)) {
                     for (new_names, chance) in [false, true]
                         .into_iter()
                         .flat_map(|names| chances.map(|chance| (names, chance)))
                     {
                         let folder = tempdir().unwrap();
-                        for (name, bytes) in disk.after_the_cut(new_names, chance) {
-                            fs::write(folder.path().join(name), bytes).unwrap();
-                        }
+                        disk.after_the_cut(new_names, chance, folder.path());
                         for number in 0..disk.done {
                             fs::create_dir(folder.path().join(format!("done-{number}"))).unwrap();
                         }
                         let allowed: Vec<_> = states.iter().skip(disk.done).take(2).collect();
                         let harm = format!("after deed {}, {new_names} {chance:x}", disk.done);
-                        check_after(folder.path(), &harm, &allowed);
+                        check_after(play, folder.path(), &harm, &allowed);
                         cuts.fetch_add(1, Ordering::Relaxed);
                     }
                 }
@@ -323,7 +378,7 @@ fn a_power_cut_at_any_moment_loses_no_deed_that_was_saved() {
         }
     });
     println!(
-        "{} power cuts after {} calls",
+        "{play:?}: {} power cuts after {} calls",
         cuts.into_inner(),
         calls.len()
     );

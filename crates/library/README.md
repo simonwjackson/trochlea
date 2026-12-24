@@ -13,13 +13,21 @@ Keeps what he did, and never what he ignored. The calls are in [the contract](..
 
 - Every row carries a number worked out from the rest of the row, because SQLite does not notice a changed letter in a title. When the file and its copy are equal, only their structure is checked. When they differ, every row is checked, and the good one wins.
 - What he deletes is wiped from all three files in the same call. `tests/trace.rs` looks at every byte that no row uses. What a disk keeps of old versions of a file is out of reach.
-- A released step in `src/steps.rs` never changes. A new version adds a step.
+- A released step in `src/steps.rs` never changes. A new version adds a step. `tests/files` has a file that the code of version 1 wrote.
+
+| Version | New in it | What older entries show |
+|---|---|---|
+| 1 | | |
+| 2 | When he refused something | The name or title, and no time. They come last in the list, by name |
 
 ## Choices that no decision names
 
 | Question | Choice | Reason |
 |---|---|---|
-| He refuses a channel that he follows | It is no longer followed. Following it later ends the refusal. `Undo` brings both back | Otherwise a channel is both, and every part has to know what that means. Following is also the way to take back a refusal |
+| He refuses a channel that he follows | It is no longer followed. Following it later ends the refusal. `Undo` brings both back | Otherwise a channel is both, and every part has to know what that means |
+| He takes a refusal back, and had followed the channel before | It is not followed | He said only that he refuses it no longer. The channel page has the button to follow it |
+| He undoes an unfollow after he refused the channel | It is followed, and no longer refused | The last press counts, and a channel is never both |
+| He undoes `take_back` after he deleted the video | The refusal is there again, with the title | He asked for it after he deleted the video |
 | He opens a video by mistake | The first 10 seconds change nothing | Half-watched videos stand on top of the history, and it would fill with these |
 | He stops in the last 10 seconds | The next time it starts from the beginning | At the end there is nothing to go on with |
 | He watches a video again and stops halfway | It is on top of the history again, and still counts as watched | He wants to find it, and it is no pick (D47) |

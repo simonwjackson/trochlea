@@ -106,8 +106,10 @@ fn d16_d47_what_he_did_with_the_page_does_not_come_back() {
     let play = |id: &VideoId, seconds| library.played_to(&whole(id), seconds, evening).unwrap();
     play(&unknown[0].video.id, 900);
     library.swipe_away(&unknown[1].video.id).unwrap();
-    library.refuse_video(&unknown[2].video).unwrap();
-    library.refuse_channel(&unknown[3].video.channel).unwrap();
+    library.refuse_video(&unknown[2].video, evening).unwrap();
+    library
+        .refuse_channel(&unknown[3].video.channel, evening)
+        .unwrap();
     play(&unknown[4].video.id, 300);
     play(&new[0].video.id, 900);
 

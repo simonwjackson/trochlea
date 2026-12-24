@@ -17,10 +17,10 @@ use std::{
 };
 
 use common::{answers, at, channel, id, open, quiet, tempdir, video};
-use evening::{CHANGES, DEEDS, FILES, TAKE_AWAY, check_after, deed, done, evening, states, step};
+use evening::{CHANGES, DEEDS, FILES, Play, check_after, deed, done, step};
 use tempfile::TempDir;
 use trochlea_core::{ChannelId, Trouble};
-use trochlea_library::Library;
+use trochlea_library::{Library, Refusal};
 
 /// Not a test. The tests below start it in a process of its own, and harm that.
 #[test]
@@ -29,14 +29,15 @@ fn an_evening() {
     evening::play();
 }
 
-/// How often the evening makes each call to the files of the library.
-fn calls() -> BTreeMap<String, usize> {
+/// How often a play makes each call to the files of the library.
+fn calls(play: Play) -> BTreeMap<String, usize> {
     let folder = tempdir().unwrap();
+    play.prepare(folder.path());
     let log = tempdir().unwrap();
     let log = log.path().join("calls");
     let trace = format!("trace={CHANGES},pread64,read");
-    let status = evening(folder.path(), &["-o", log.to_str().unwrap(), "-e", &trace]);
-    assert_eq!(status.code(), Some(0), "an evening without harm");
+    let status = play.run(folder.path(), &["-o", log.to_str().unwrap(), "-e", &trace]);
+    assert_eq!(status.code(), Some(0), "{play:?} without harm");
     let mut calls = BTreeMap::new();
     for line in fs::read_to_string(log).unwrap().lines() {
         // A line begins with the number of the process and the name of the call.
@@ -48,45 +49,69 @@ fn calls() -> BTreeMap<String, usize> {
     calls
 }
 
-/// Harms one evening after the other: at the first call of a kind, at the second, and so on.
-/// Gives how many evenings there were.
+/// Harms one play after the other: at the first call of a kind, at the second, and so on.
+/// The check gets the play, its folder, the harm, and how the process ended.
 fn at_every_call(
     names: &[&str],
     harm: &str,
-    check: impl Fn(&Path, &str, Option<i32>) + Sync,
-) -> usize {
-    let calls = calls();
-    let cases: Vec<_> = calls
-        .iter()
-        .filter(|(name, _)| names.iter().any(|wanted| name.starts_with(wanted)))
-        .flat_map(|(name, count)| (1..=*count).map(move |nth| (name, nth)))
-        .collect();
-    assert!(
-        names
+    check: impl Fn(Play, &Path, &str, Option<i32>) + Sync,
+) {
+    for play in Play::ALL {
+        let calls = calls(play);
+        let is_wanted = |name: &str| names.iter().any(|wanted| name.starts_with(wanted));
+        let cases: Vec<_> = calls
             .iter()
-            .all(|wanted| calls.keys().any(|name| name.starts_with(wanted))),
-        "a kind of call is missing: {calls:?}"
-    );
-    let cases: Vec<_> = cases.into_iter().step_by(step()).collect();
-    let next = AtomicUsize::new(0);
-    thread::scope(|threads| {
-        for _ in 0..4 {
-            threads.spawn(|| {
-                while let Some((name, nth)) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let folder = tempdir().unwrap();
-                    let inject = format!("inject={name}:{}", harm.replace("NTH", &nth.to_string()));
-                    let status = evening(folder.path(), &["-o", "/dev/null", "-e", &inject]);
-                    check(folder.path(), &inject, status.code());
-                }
-            });
+            .filter(|(name, _)| is_wanted(name))
+            .flat_map(|(name, count)| (1..=*count).map(move |nth| (name, nth)))
+            .collect();
+        for wanted in names {
+            let known = calls.keys().any(|name| name.starts_with(wanted));
+            assert!(known, "{play:?} never calls {wanted}: {calls:?}");
         }
-    });
-    cases.len()
+        // The short plays are the ones that only happen once in the life of a library.
+        let step = if play == Play::Evening {
+            step()
+        } else {
+            step().min(3)
+        };
+        let cases: Vec<_> = cases.into_iter().step_by(step).collect();
+        let next = AtomicUsize::new(0);
+        thread::scope(|threads| {
+            for _ in 0..4 {
+                threads.spawn(|| {
+                    while let Some((name, nth)) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        let folder = tempdir().unwrap();
+                        play.prepare(folder.path());
+                        let harm = harm.replace("NTH", &nth.to_string());
+                        let inject = format!("inject={name}:{harm}");
+                        let status = play.run(folder.path(), &["-o", "/dev/null", "-e", &inject]);
+                        check(play, folder.path(), &inject, status.code());
+                    }
+                });
+            }
+        });
+        println!("{play:?}: {} times {names:?} {harm}", cases.len());
+    }
+}
+
+/// The states of every play, worked out once.
+struct States([Vec<String>; 2]);
+
+impl States {
+    fn new() -> Self {
+        Self(Play::ALL.map(Play::states))
+    }
+
+    /// The state after the deeds that were done, and `also` the ones behind it.
+    fn after(&self, play: Play, folder: &Path, also: usize) -> Vec<&String> {
+        let states = &self.0[Play::ALL.iter().position(|one| *one == play).unwrap()];
+        states.iter().skip(done(folder)).take(1 + also).collect()
+    }
 }
 
 #[test]
 fn killed_at_every_write_it_keeps_every_deed_that_was_saved() {
-    let states = states();
+    let states = States::new();
     let writes = [
         "pwrite64",
         "write",
@@ -94,64 +119,68 @@ fn killed_at_every_write_it_keeps_every_deed_that_was_saved() {
         "ftruncate",
         "unlink",
         "rename",
+        "mkdir",
     ];
-    let killed = AtomicUsize::new(0);
-    let evenings = at_every_call(&writes, "signal=KILL:when=NTH", |folder, harm, code| {
-        assert_eq!(code, None, "{harm} did not kill it");
-        killed.fetch_add(1, Ordering::Relaxed);
-        // The deed that was cut off is there as a whole, or not at all.
-        let done = done(folder);
-        let allowed: Vec<_> = states.iter().skip(done).take(2).collect();
-        check_after(folder, harm, &allowed);
-    });
-    println!("killed {} of {evenings} evenings", killed.into_inner());
+    at_every_call(
+        &writes,
+        "signal=KILL:when=NTH",
+        |play, folder, harm, code| {
+            assert_eq!(code, None, "{harm} did not kill it");
+            // The deed that was cut off is there as a whole, or not at all.
+            check_after(play, folder, harm, &states.after(play, folder, 1));
+        },
+    );
 }
 
 #[test]
 fn on_a_disk_that_fills_up_it_keeps_every_deed_that_was_saved() {
-    let states = states();
+    let states = States::new();
     let writes = ["pwrite64", "write", "ftruncate"];
     // From this write on, nothing finds room.
-    let evenings = at_every_call(&writes, "error=ENOSPC:when=NTH+", |folder, harm, code| {
-        assert!(matches!(code, Some(0 | 3 | 4)), "{harm}: {code:?}");
-        let done = done(folder);
-        // He was told that the next one failed. It may be done where it takes something away.
-        let also = usize::from(TAKE_AWAY.iter().any(|number| *number as usize == done));
-        let allowed: Vec<_> = states.iter().skip(done).take(1 + also).collect();
-        check_after(folder, harm, &allowed);
-    });
-    println!("{evenings} evenings on a full disk");
+    at_every_call(
+        &writes,
+        "error=ENOSPC:when=NTH+",
+        |play, folder, harm, code| {
+            assert!(matches!(code, Some(0 | 3 | 4)), "{harm}: {code:?}");
+            // He was told that the next one failed. It may be done where it takes something away.
+            let also = usize::from(play.takes_away_after(done(folder)));
+            check_after(play, folder, harm, &states.after(play, folder, also));
+        },
+    );
 }
 
 #[test]
 fn when_the_disk_has_room_again_the_evening_goes_on() {
-    let states = states();
+    let states = States::new();
     // One call fails. The second try of the deed finds room.
-    let names = ["pwrite64", "write", "ftruncate"];
-    let evenings = at_every_call(&names, "error=ENOSPC:when=NTH", |folder, harm, code| {
-        // The first start of all can fail, and says so.
-        assert!(matches!(code, Some(0 | 3)), "{harm}: {code:?}");
-        let expected = if code == Some(0) { DEEDS as usize } else { 0 };
-        check_after(folder, harm, &[&states[expected]]);
-    });
-    println!("{evenings} evenings with one failed write");
+    let names = ["pwrite64", "write", "ftruncate", "mkdir"];
+    at_every_call(
+        &names,
+        "error=ENOSPC:when=NTH",
+        |play, folder, harm, code| {
+            assert_eq!(
+                (code, done(folder)),
+                (Some(0), play.length()),
+                "{play:?}, {harm}"
+            );
+            check_after(play, folder, harm, &states.after(play, folder, 0));
+        },
+    );
 }
 
 #[test]
 fn a_disk_that_fails_to_read_or_to_sync_loses_nothing() {
-    let states = states();
+    let states = States::new();
     for (names, harm) in [
         (&["fsync", "unlink", "rename"][..], "error=EIO:when=NTH"),
         (&["pread64", "read"], "error=EIO:when=NTH"),
         (&["pread64", "read"], "error=EIO:when=NTH+"),
     ] {
-        let evenings = at_every_call(names, harm, |folder, harm, code| {
+        at_every_call(names, harm, |play, folder, harm, code| {
             assert!(matches!(code, Some(0 | 3 | 4)), "{harm}: {code:?}");
             // A sync that failed after the last step can mean that the deed is there after all.
-            let allowed: Vec<_> = states.iter().skip(done(folder)).take(2).collect();
-            check_after(folder, harm, &allowed);
+            check_after(play, folder, harm, &states.after(play, folder, 1));
         });
-        println!("{evenings} evenings with {names:?} {harm}");
     }
 }
 
@@ -257,6 +286,7 @@ fn a_deed_refuses_a_damaged_row_and_does_not_write_it_back() {
     let changes = [
         "UPDATE followed SET name = 'changed'",
         "UPDATE refused_channel SET name = 'changed'",
+        "UPDATE refused_channel SET at = 7",
         "UPDATE seen SET place = 7",
     ];
     for (number, change) in changes.iter().enumerate() {
@@ -270,7 +300,11 @@ fn a_deed_refuses_a_damaged_row_and_does_not_write_it_back() {
         let followed = library.followed().unwrap()[0].channel.id.clone();
         let result = match number {
             0 => library.unfollow(&followed).map(drop),
-            1 => library.follow(&channel(2), at(70)).map(drop),
+            1 => library.follow(&channel(4), at(70)).map(drop),
+            2 => {
+                let refusal = Refusal::Channel(channel(4));
+                library.take_back(&refusal).map(drop)
+            }
             _ => library.played_to(&video(2), 400, at(70)),
         };
         assert!(
@@ -531,10 +565,8 @@ fn a_process_that_starts_while_the_app_closes_does_not_keep_the_library() {
 #[test]
 fn a_killed_app_does_not_keep_the_library() {
     let folder = tempdir().unwrap();
-    let status = evening(
-        folder.path(),
-        &["-o", "/dev/null", "-e", "inject=fsync:signal=KILL:when=30"],
-    );
+    let strace = ["-o", "/dev/null", "-e", "inject=fsync:signal=KILL:when=30"];
+    let status = Play::Evening.run(folder.path(), &strace);
     assert_eq!(status.code(), None);
     drop(quiet(folder.path()));
 }

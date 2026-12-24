@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use trochlea_core::{Channel, ChannelId, Trouble, Video, VideoId};
 
 use crate::{
-    Followed, Library,
+    Followed, Library, Refusal, Refused,
     played::played,
     rows::{self, Table, Write},
     settings::Setting,
@@ -37,7 +37,7 @@ impl Library {
             if let Some(refused) = rows::refusal_of(truth, &channel.id)? {
                 let drop = Write::drop_channel(Table::RefusedChannel, &channel.id);
                 deed.writes.push(drop);
-                deed.back.push(Write::refused_channel(&refused));
+                deed.back.push(Write::refused(&refused));
             }
             let before = rows::follow_of(truth, &channel.id)?;
             // The first day counts, because it decides which videos are new (D43).
@@ -65,7 +65,9 @@ impl Library {
             if let Some(before) = rows::follow_of(truth, channel)? {
                 let drop = Write::drop_channel(Table::Followed, channel);
                 deed.writes.push(drop);
-                deed.back.push(Write::followed(&before));
+                // He may refuse it before he presses undo. A channel is never both.
+                let refusal = Write::drop_channel(Table::RefusedChannel, channel);
+                deed.back.extend([refusal, Write::followed(&before)]);
             }
             Ok(deed)
         })
@@ -75,15 +77,22 @@ impl Library {
     ///
     /// # Errors
     /// [`Trouble::Disk`] when it could not be saved.
-    pub fn refuse_video(&self, video: &Video) -> Result<Undo, Trouble> {
-        self.once(Table::RefusedVideo, &video.id, Write::refused_video(video))
+    pub fn refuse_video(&self, video: &Video, now: Timestamp) -> Result<Undo, Trouble> {
+        let refusal = Refusal::Video {
+            id: video.id.clone(),
+            title: video.title.clone(),
+            channel: video.channel.clone(),
+        };
+        let at = Some(now);
+        let write = Write::refused(&Refused { refusal, at });
+        self.once(Table::RefusedVideo, &video.id, write)
     }
 
     /// "Not for me" on a whole channel. He no longer follows it.
     ///
     /// # Errors
     /// [`Trouble::Disk`] when it could not be saved.
-    pub fn refuse_channel(&self, channel: &Channel) -> Result<Undo, Trouble> {
+    pub fn refuse_channel(&self, channel: &Channel, now: Timestamp) -> Result<Undo, Trouble> {
         self.deed(|truth| {
             let mut deed = Deed::default();
             if let Some(before) = rows::follow_of(truth, &channel.id)? {
@@ -92,9 +101,32 @@ impl Library {
                 deed.back.push(Write::followed(&before));
             }
             if rows::refusal_of(truth, &channel.id)?.is_none() {
-                deed.writes.push(Write::refused_channel(channel));
+                let refusal = Refusal::Channel(channel.clone());
+                let at = Some(now);
+                deed.writes.push(Write::refused(&Refused { refusal, at }));
                 let drop = Write::drop_channel(Table::RefusedChannel, &channel.id);
                 deed.back.push(drop);
+            }
+            Ok(deed)
+        })
+    }
+
+    /// He refuses it no longer. A channel is not followed by this, also when he followed it before
+    /// he refused it.
+    ///
+    /// # Errors
+    /// [`Trouble::Disk`] when it could not be saved.
+    pub fn take_back(&self, refusal: &Refusal) -> Result<Undo, Trouble> {
+        self.deed(|truth| {
+            let mut deed = Deed::default();
+            if let Some(before) = rows::refusal_like(truth, refusal)? {
+                deed.writes.push(Write::drop_refusal(refusal));
+                if let Refusal::Channel(channel) = refusal {
+                    // He may follow it before he presses undo. A channel is never both.
+                    let follow = Write::drop_channel(Table::Followed, &channel.id);
+                    deed.back.push(follow);
+                }
+                deed.back.push(Write::refused(&before));
             }
             Ok(deed)
         })

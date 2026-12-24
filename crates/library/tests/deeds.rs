@@ -46,16 +46,16 @@ fn r2_every_press_can_be_undone() {
     let folder = tempdir().unwrap();
     let library = quiet(folder.path());
     library.follow(&channel(1), at(1)).unwrap();
-    library.refuse_channel(&channel(2)).unwrap();
+    library.refuse_channel(&channel(2), at(5)).unwrap();
     let before = answers(&library, 5);
 
     let presses: [&dyn Fn(&Library) -> _; 7] = [
         &|library| library.follow(&channel(3), at(9)),
         &|library| library.follow(&channel(2), at(9)),
         &|library| library.unfollow(&channel(1).id),
-        &|library| library.refuse_channel(&channel(1)),
-        &|library| library.refuse_channel(&channel(4)),
-        &|library| library.refuse_video(&video(3)),
+        &|library| library.refuse_channel(&channel(1), at(5)),
+        &|library| library.refuse_channel(&channel(4), at(5)),
+        &|library| library.refuse_video(&video(3), at(5)),
         &|library| library.swipe_away(&id(3)),
     ];
     for (number, press) in presses.iter().enumerate() {
@@ -75,10 +75,10 @@ fn r2_an_undo_does_not_take_back_what_he_had_done_before() {
     let folder = tempdir().unwrap();
     let library = quiet(folder.path());
     library.swipe_away(&id(1)).unwrap();
-    library.refuse_video(&video(1)).unwrap();
+    library.refuse_video(&video(1), at(5)).unwrap();
     let again = library.swipe_away(&id(1)).unwrap();
     library.undo(again).unwrap();
-    let again = library.refuse_video(&video(1)).unwrap();
+    let again = library.refuse_video(&video(1), at(5)).unwrap();
     library.undo(again).unwrap();
     assert!(library.is_swiped(&id(1)).unwrap());
     assert!(library.is_refused(&id(1), &channel(1).id).unwrap());
@@ -89,7 +89,7 @@ fn a_channel_is_followed_or_refused_and_never_both() {
     let folder = tempdir().unwrap();
     let library = quiet(folder.path());
     library.follow(&channel(1), at(1)).unwrap();
-    library.refuse_channel(&channel(1)).unwrap();
+    library.refuse_channel(&channel(1), at(5)).unwrap();
     assert_eq!(library.followed().unwrap(), []);
     assert!(library.is_refused(&id(9), &channel(1).id).unwrap());
 
@@ -259,8 +259,8 @@ fn d16_the_picks_start_from_what_he_watched_and_not_from_what_he_refused() {
             .played_to(&video(number), seconds, at(i64::from(number)))
             .unwrap();
     }
-    library.refuse_video(&video(2)).unwrap();
-    library.refuse_channel(&channel(3)).unwrap();
+    library.refuse_video(&video(2), at(5)).unwrap();
+    library.refuse_channel(&channel(3), at(5)).unwrap();
     let ids = |limit| -> Vec<_> {
         let seeds = library.seeds(limit).unwrap();
         seeds.into_iter().map(|seen| seen.id).collect()
@@ -295,8 +295,10 @@ fn d16_d31_the_file_has_no_place_for_what_he_ignored() {
         "kept.from_ms",
         "kept.to_ms",
         "kept.video",
+        "refused_channel.at",
         "refused_channel.channel",
         "refused_channel.name",
+        "refused_video.at",
         "refused_video.channel",
         "refused_video.channel_name",
         "refused_video.title",

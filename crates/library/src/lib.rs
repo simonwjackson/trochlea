@@ -16,5 +16,5 @@ mod store;
 pub use deeds::Undo;
 pub use import::{Imported, LeftOut};
 pub use library::Library;
-pub use questions::{Followed, How, PAGE, Page, Seen};
+pub use questions::{Followed, How, PAGE, Page, Refusal, Refused, Seen};
 pub use settings::{Setting, Settings, WatchLater};

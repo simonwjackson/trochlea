@@ -273,7 +273,7 @@ fn what_he_did_here_is_stronger_than_an_export() {
 
     let (_folder, library) = library();
     library.follow(&channel(1), at(-90)).unwrap();
-    library.refuse_channel(&channel(2)).unwrap();
+    library.refuse_channel(&channel(2), at(5)).unwrap();
     library.played_to(&video(1), 400, at(-60)).unwrap();
     library.played_to(&video(2), 990, at(-50)).unwrap();
     let imported = library.import(export.path(), at(0)).unwrap();

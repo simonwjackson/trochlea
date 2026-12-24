@@ -321,7 +321,11 @@ fn examine(path: &Path, look: Look, newest: usize) -> Result<Health, Trouble> {
                 Some("the file cannot be written".to_owned()),
             ));
         }
-        let inside = look_inside(&connection, look)?;
+        let mut inside = look_inside(&connection, look)?;
+        // A step may give rows a new seal. It must not make a damaged one look good.
+        if matches!(inside, Inside::Good(version) if version < newest) && look != Look::EveryRow {
+            inside = look_inside(&connection, Look::EveryRow)?;
+        }
         Ok((connection, inside))
     });
     match looked {

@@ -4,12 +4,12 @@
 
 use rusqlite::{Connection, Transaction, TransactionBehavior, types::Value};
 
-use crate::rows::seal;
+use crate::rows::{seal, seal_again};
 
 pub(crate) type Step = fn(&Transaction<'_>) -> rusqlite::Result<()>;
 
 /// The first step makes version 1 out of nothing.
-pub(crate) const STEPS: &[Step] = &[first];
+pub(crate) const STEPS: &[Step] = &[first, second];
 
 /// The seal comes first, so that a later version can add a column at the end.
 fn first(change: &Transaction<'_>) -> rusqlite::Result<()> {
@@ -70,6 +70,16 @@ fn first(change: &Transaction<'_>) -> rusqlite::Result<()> {
     )
 }
 
+/// Version 2 keeps when he refused something. What he refused before has no time.
+fn second(change: &Transaction<'_>) -> rusqlite::Result<()> {
+    change.execute_batch(
+        "ALTER TABLE refused_channel ADD COLUMN at INTEGER;
+        ALTER TABLE refused_video ADD COLUMN at INTEGER;",
+    )?;
+    seal_again(change, "refused_channel", "channel")?;
+    seal_again(change, "refused_video", "video")
+}
+
 /// The version of a file, or `None` when its seal does not hold.
 ///
 /// The seal covers the text of all tables. Otherwise a changed letter in a column's kind goes
@@ -122,7 +132,6 @@ mod tests {
     use std::fs;
 
     use jiff::Timestamp;
-    use rusqlite::types::Value;
     use tempfile::tempdir;
     use trochlea_core::{Channel, ChannelId, Trouble};
 
@@ -134,29 +143,20 @@ mod tests {
     };
 
     /// What a later version may do: a new column and a new table.
-    fn second(change: &Transaction<'_>) -> rusqlite::Result<()> {
+    fn later(change: &Transaction<'_>) -> rusqlite::Result<()> {
         change.execute_batch(
             "ALTER TABLE swiped ADD COLUMN at INTEGER;
             CREATE TABLE later (seal INTEGER NOT NULL, video TEXT NOT NULL PRIMARY KEY) STRICT;",
         )?;
-        let videos: Vec<String> = change
-            .prepare("SELECT video FROM swiped")?
-            .query_map([], |row| row.get(0))?
-            .collect::<Result<_, _>>()?;
-        for video in videos {
-            let sealed = seal("swiped", &[Value::Text(video.clone()), Value::Null]);
-            change.execute(
-                "UPDATE swiped SET seal = ? WHERE video = ?",
-                (sealed, video),
-            )?;
-        }
-        Ok(())
+        seal_again(change, "swiped", "video")
     }
 
     fn broken(change: &Transaction<'_>) -> rusqlite::Result<()> {
-        second(change)?;
+        later(change)?;
         change.execute_batch("SELECT no_such_thing")
     }
+
+    const LATER: &[Step] = &[first, second, later];
 
     fn follow() -> Followed {
         Followed {
@@ -180,19 +180,22 @@ mod tests {
         drop(store);
 
         // A step that fails leaves the old version as it was.
-        assert!(matches!(open(&[first, broken]), Err(Trouble::Disk { .. })));
+        assert!(matches!(
+            open(&[first, second, broken]),
+            Err(Trouble::Disk { .. })
+        ));
         assert_eq!(
             rows::followed(open(STEPS).unwrap().0.truth()).unwrap(),
             [follow()]
         );
 
-        let (store, trouble) = open(&[first, second]).unwrap();
+        let (store, trouble) = open(LATER).unwrap();
         assert_eq!(trouble, None);
         assert_eq!(rows::followed(store.truth()).unwrap(), [follow()]);
         drop(store);
         // Every row has a seal that holds, in the copy too.
         fs::write(folder.path().join("library.db"), "damaged").unwrap();
-        let (store, trouble) = open(&[first, second]).unwrap();
+        let (store, trouble) = open(LATER).unwrap();
         assert!(matches!(trouble, Some(Trouble::LibraryRestored { .. })));
         assert_eq!(rows::followed(store.truth()).unwrap(), [follow()]);
     }
@@ -201,7 +204,7 @@ mod tests {
     fn an_older_app_does_not_touch_the_file_of_a_newer_one() {
         let folder = tempdir().unwrap();
         let open = |steps: &[Step]| Store::open(folder.path(), Timestamp::UNIX_EPOCH, steps);
-        drop(open(&[first, second]).unwrap());
+        drop(open(LATER).unwrap());
         let before = fs::read(folder.path().join("library.db")).unwrap();
         assert_eq!(open(STEPS).map(drop), Err(Trouble::LibraryNewer));
         // Also when only its copies are left.

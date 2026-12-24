@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use trochlea_core::{Channel, ChannelId, VideoId, trouble::BadId};
 
 use crate::{
-    Followed,
+    Followed, Refusal, Refused,
     played::{Record, Watched},
 };
 
@@ -123,22 +123,29 @@ impl Write {
         }
     }
 
-    pub(crate) fn refused_channel(channel: &Channel) -> Self {
+    pub(crate) fn refused(refused: &Refused) -> Self {
+        let mut values = match &refused.refusal {
+            Refusal::Channel(channel) => vec![text(channel.id.as_str()), text(&channel.name)],
+            Refusal::Video { id, title, channel } => vec![
+                text(id.as_str()),
+                text(title),
+                text(channel.id.as_str()),
+                text(&channel.name),
+            ],
+        };
+        values.push(maybe(
+            refused.at.map(|at| Value::Integer(at.as_millisecond())),
+        ));
         Self::Put {
-            table: Table::RefusedChannel,
-            values: vec![text(channel.id.as_str()), text(&channel.name)],
+            table: refused.refusal.table(),
+            values,
         }
     }
 
-    pub(crate) fn refused_video(video: &trochlea_core::Video) -> Self {
-        Self::Put {
-            table: Table::RefusedVideo,
-            values: vec![
-                text(video.id.as_str()),
-                text(&video.title),
-                text(video.channel.id.as_str()),
-                text(&video.channel.name),
-            ],
+    pub(crate) fn drop_refusal(refusal: &Refusal) -> Self {
+        Self::Drop {
+            table: refusal.table(),
+            key: refusal.key().to_owned(),
         }
     }
 
@@ -231,6 +238,28 @@ pub(crate) fn seals_hold(connection: &Connection, table: &str) -> rusqlite::Resu
     Ok(true)
 }
 
+/// Works out the seals of a table again, after a step gave it another column.
+///
+/// Steps that were released use this. What it does to a table must stay the same.
+pub(crate) fn seal_again(connection: &Connection, table: &str, key: &str) -> rusqlite::Result<()> {
+    let mut statement = connection.prepare(&format!("SELECT {key}, * FROM {table}"))?;
+    let columns = statement.column_count();
+    let sealed: Vec<(Value, i64)> = statement
+        .query_map([], |row| {
+            // After the key comes the old seal, and then the row.
+            let values: Vec<Value> = (2..columns)
+                .map(|column| row.get(column))
+                .collect::<Result<_, _>>()?;
+            Ok((row.get(0)?, seal(table, &values)))
+        })?
+        .collect::<Result<_, _>>()?;
+    let mut update = connection.prepare(&format!("UPDATE {table} SET seal = ? WHERE {key} = ?"))?;
+    for (key, seal) in sealed {
+        update.execute((seal, key))?;
+    }
+    Ok(())
+}
+
 /// Reads a row for a deed, which may write it back. A damaged one would get a new seal that holds,
 /// and go into the copy too.
 fn sealed_row<Item>(
@@ -267,6 +296,10 @@ fn holds(row: &Row<'_>, table: &str, columns: usize) -> rusqlite::Result<bool> {
 /// An id that is none can only come from a file that was changed from outside.
 fn no_id(column: usize, bad: BadId) -> rusqlite::Error {
     rusqlite::Error::FromSqlConversionFailure(column, Type::Text, Box::new(bad))
+}
+
+fn video_id(row: &Row<'_>, column: usize) -> rusqlite::Result<VideoId> {
+    VideoId::new(row.get::<_, String>(column)?).map_err(|bad| no_id(column, bad))
 }
 
 fn channel_id(row: &Row<'_>, column: usize) -> rusqlite::Result<ChannelId> {
@@ -307,16 +340,101 @@ pub(crate) fn follow_of(
     sealed_row(connection, Table::Followed, channel.as_str(), read_followed)
 }
 
+impl Refusal {
+    const fn table(&self) -> Table {
+        match self {
+            Self::Channel(_) => Table::RefusedChannel,
+            Self::Video { .. } => Table::RefusedVideo,
+        }
+    }
+
+    fn key(&self) -> &str {
+        match self {
+            Self::Channel(channel) => channel.id.as_str(),
+            Self::Video { id, .. } => id.as_str(),
+        }
+    }
+}
+
+/// The refusal of the same channel or video as it stands in the file.
+pub(crate) fn refusal_like(
+    connection: &Connection,
+    refusal: &Refusal,
+) -> rusqlite::Result<Option<Refused>> {
+    sealed_row(
+        connection,
+        refusal.table(),
+        refusal.key(),
+        |row| match refusal {
+            Refusal::Channel(_) => read_refused_channel(row),
+            Refusal::Video { .. } => read_refused_video(row),
+        },
+    )
+}
+
 pub(crate) fn refusal_of(
     connection: &Connection,
     channel: &ChannelId,
-) -> rusqlite::Result<Option<Channel>> {
-    sealed_row(connection, Table::RefusedChannel, channel.as_str(), |row| {
-        Ok(Channel {
+) -> rusqlite::Result<Option<Refused>> {
+    sealed_row(
+        connection,
+        Table::RefusedChannel,
+        channel.as_str(),
+        read_refused_channel,
+    )
+}
+
+fn read_refused_channel(row: &Row<'_>) -> rusqlite::Result<Refused> {
+    Ok(Refused {
+        refusal: Refusal::Channel(Channel {
             id: channel_id(row, 1)?,
             name: row.get(2)?,
-        })
+        }),
+        at: time(row, 3)?,
     })
+}
+
+fn read_refused_video(row: &Row<'_>) -> rusqlite::Result<Refused> {
+    Ok(Refused {
+        refusal: Refusal::Video {
+            id: video_id(row, 1)?,
+            title: row.get(2)?,
+            channel: Channel {
+                id: channel_id(row, 3)?,
+                name: row.get(4)?,
+            },
+        },
+        at: time(row, 5)?,
+    })
+}
+
+/// Everything he refused, the newest first. What has no time comes last, by name.
+pub(crate) fn refused(
+    connection: &Connection,
+    limit: i64,
+    skip: i64,
+) -> rusqlite::Result<Vec<Refused>> {
+    // Both halves have the columns of `refused_video`, so that one reader is enough for each row.
+    connection
+        .prepare_cached(
+            "SELECT seal, video, title, channel, channel_name, at FROM refused_video
+            UNION ALL
+            SELECT seal, channel, name, NULL, NULL, at FROM refused_channel
+            ORDER BY at DESC, title, video LIMIT ? OFFSET ?",
+        )?
+        .query_map([limit, skip], |row| {
+            if row.get::<_, Option<String>>(3)?.is_some() {
+                return read_refused_video(row);
+            }
+            Ok(Refused {
+                refusal: Refusal::Channel(Channel {
+                    id: channel_id(row, 1)?,
+                    name: row.get(2)?,
+                }),
+                at: time(row, 5)?,
+            })
+        })?
+        .collect()
 }
 
 /// Whether a table has a row about this video.
@@ -331,7 +449,6 @@ pub(crate) fn has_video(
 
 /// Reads a whole row of the table `seen`.
 pub(crate) fn read_record(row: &Row<'_>) -> rusqlite::Result<Record> {
-    let id: String = row.get(1)?;
     let channel = match row.get::<_, Option<String>>(3)? {
         None => None,
         Some(_) => Some(Channel {
@@ -340,7 +457,7 @@ pub(crate) fn read_record(row: &Row<'_>) -> rusqlite::Result<Record> {
         }),
     };
     Ok(Record {
-        id: VideoId::new(id).map_err(|bad| no_id(1, bad))?,
+        id: video_id(row, 1)?,
         title: row.get(2)?,
         channel,
         seconds: row.get(5)?,
