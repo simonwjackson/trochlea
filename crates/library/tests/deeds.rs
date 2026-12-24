@@ -6,8 +6,7 @@ mod common;
 
 use std::{fs, os::unix::fs::PermissionsExt, thread};
 
-use common::{answers, at, channel, id, open, quiet, video};
-use tempfile::tempdir;
+use common::{answers, at, channel, id, open, quiet, tempdir, video};
 use trochlea_core::{Trouble, Video};
 use trochlea_library::{How, Library, PAGE, Setting, Settings, WatchLater};
 

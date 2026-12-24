@@ -11,8 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use common::{answers, at, channel, id, quiet, video};
-use tempfile::{TempDir, tempdir};
+use common::{answers, at, channel, id, quiet, tempdir, video};
+use tempfile::TempDir;
 use trochlea_core::{ChannelId, Trouble, VideoId};
 use trochlea_library::{How, Imported, LeftOut, Library, Seen};
 use zip::{ZipWriter, write::SimpleFileOptions};

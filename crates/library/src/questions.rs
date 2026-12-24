@@ -7,7 +7,7 @@ use trochlea_core::{Channel, ChannelId, Trouble, VideoId};
 use crate::{
     Library, Settings,
     played::{Record, Watched},
-    rows::{self, RECORD, Table, read_record},
+    rows::{self, Table, read_record},
 };
 
 /// How many videos the history shows at a time (D33).
@@ -120,12 +120,10 @@ impl Library {
     /// [`Trouble::Disk`] when the file cannot be read.
     pub fn history(&self, page: u32) -> Result<Page<Seen>, Trouble> {
         let mut items = self.ask(|truth| {
-            let sql = format!(
-                "SELECT {RECORD} FROM seen
-                ORDER BY halfway DESC, at DESC, turn, video LIMIT ? OFFSET ?"
-            );
+            let sql = "SELECT * FROM seen
+                ORDER BY halfway DESC, at DESC, turn, video LIMIT ? OFFSET ?";
             let (limit, skip) = (i64::from(PAGE) + 1, i64::from(page) * i64::from(PAGE));
-            read_all(truth, &sql, &[limit, skip])
+            read_all(truth, sql, &[limit, skip])
         })?;
         let more = items.len() > PAGE as usize;
         items.truncate(PAGE as usize);
@@ -142,9 +140,9 @@ impl Library {
     /// [`Trouble::Disk`] when the file cannot be read.
     pub fn seeds(&self, limit: u32) -> Result<Vec<Seen>, Trouble> {
         self.ask(|truth| {
-            let sql = format!(
-                "WITH numbered AS (
-                    SELECT {RECORD}, row_number() OVER (
+            // `numbered` begins with the columns of `seen`, and the reader stops before `nth`.
+            let sql = "WITH numbered AS (
+                    SELECT *, row_number() OVER (
                         PARTITION BY watched, channel ORDER BY at DESC, turn, video
                     ) AS nth
                     FROM seen
@@ -152,11 +150,10 @@ impl Library {
                     AND video NOT IN (SELECT video FROM refused_video)
                     AND coalesce(channel, '') NOT IN (SELECT channel FROM refused_channel)
                 )
-                SELECT {RECORD} FROM numbered
+                SELECT * FROM numbered
                 WHERE watched = 2 OR (nth = 1 AND channel IS NOT NULL)
-                ORDER BY at DESC, turn, video LIMIT ?"
-            );
-            read_all(truth, &sql, &[i64::from(limit)])
+                ORDER BY at DESC, turn, video LIMIT ?";
+            read_all(truth, sql, &[i64::from(limit)])
         })
     }
 

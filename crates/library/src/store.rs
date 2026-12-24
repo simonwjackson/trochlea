@@ -38,8 +38,22 @@ pub(crate) struct Store {
     truth: Connection,
     /// Missing when the copy could not be written. The next save makes a new one.
     copy: Option<Connection>,
-    /// The system lets go of it when the app ends, however it ends.
-    _lock: File,
+    /// Last, so that the files are closed before another start gets them.
+    _lock: Lock,
+}
+
+/// The system lets go of it when the app ends, however it ends.
+#[derive(Debug)]
+struct Lock(File);
+
+impl Drop for Lock {
+    /// Closing the file is not enough. A process that the app starts at this moment, such as
+    /// yt-dlp, holds it too until its own program begins.
+    fn drop(&mut self) {
+        if let Err(why) = self.0.unlock() {
+            tracing::warn!(%why, "the library was not released");
+        }
+    }
 }
 
 /// What was found where a file should be.
@@ -55,7 +69,8 @@ enum Health {
 /// How closely a file is looked at.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Look {
-    /// It equals its copy, byte for byte. Damage in one of them would show.
+    /// It equals its copy, byte for byte. Damage in one of them would show. A power cut can tear
+    /// both in the same way, so the structure is looked at.
     Trusting,
     EveryRow,
 }
@@ -107,6 +122,7 @@ impl Store {
         let copied = if are_twins(&path, &copy) {
             store.connect_copy()
         } else {
+            // Every row was looked at just now.
             store.renew_copy()
         };
         if let Err(why) = copied.and_then(|()| store.renew_day_when_old(now)) {
@@ -156,18 +172,19 @@ impl Store {
                 Err(why) => tracing::warn!(%why, "the copy of the library stayed behind"),
             }
         }
-        self.renew_copy()
+        self.copy = None;
+        // Damage must not travel from the file into its copy. A new connection reads what is on
+        // the disk now, and not what this one still knows.
+        match examine(&self.folder.join(TRUTH), Look::EveryRow, usize::MAX)? {
+            Health::Good(..) => self.renew_copy(),
+            _ => Err(refused(
+                &"the library is damaged. The next start repairs it",
+            )),
+        }
     }
 
+    /// Only for a file that is known to be good.
     fn renew_copy(&mut self) -> Result<(), Trouble> {
-        self.copy = None;
-        // Damage must not travel from the file into its copy.
-        if !matches!(
-            look_inside(&self.truth, Look::EveryRow),
-            Ok(Inside::Good(_))
-        ) {
-            return Err(refused(&"the file is damaged"));
-        }
         let (truth, copy) = (self.folder.join(TRUTH), self.folder.join(COPY));
         replace(&truth, &copy, None).map_err(|why| refused(&why))?;
         self.connect_copy()
@@ -195,10 +212,10 @@ impl Store {
     }
 }
 
-fn claim(path: &Path) -> Result<File, Trouble> {
+fn claim(path: &Path) -> Result<Lock, Trouble> {
     let lock = open_his(path).map_err(|why| refused(&why))?;
     match lock.try_lock() {
-        Ok(()) => Ok(lock),
+        Ok(()) => Ok(Lock(lock)),
         Err(TryLockError::WouldBlock) => Err(Trouble::LibraryInUse),
         Err(TryLockError::Error(why)) => Err(refused(&why)),
     }
@@ -318,12 +335,13 @@ enum Inside {
 }
 
 fn look_inside(connection: &Connection, look: Look) -> rusqlite::Result<Inside> {
-    if look == Look::EveryRow {
-        let found: String =
-            connection.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
-        if found != "ok" {
-            return Ok(Inside::Damaged);
-        }
+    let check = match look {
+        Look::Trusting => "PRAGMA quick_check(1)",
+        Look::EveryRow => "PRAGMA integrity_check(1)",
+    };
+    let found: String = connection.query_row(check, [], |row| row.get(0))?;
+    if found != "ok" {
+        return Ok(Inside::Damaged);
     }
     let tables: i64 =
         connection.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0))?;

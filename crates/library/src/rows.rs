@@ -5,7 +5,7 @@
 
 use jiff::Timestamp;
 use rusqlite::{
-    Connection, OptionalExtension, Row, params_from_iter,
+    Connection, Row, ffi, params_from_iter,
     types::{Type, Value},
 };
 use sha2::{Digest, Sha256};
@@ -223,17 +223,45 @@ pub(crate) fn seals_hold(connection: &Connection, table: &str) -> rusqlite::Resu
     let mut statement = connection.prepare(&format!("SELECT * FROM {table}"))?;
     let columns = statement.column_count();
     let mut rows = statement.query([])?;
-    let mut values = Vec::with_capacity(columns);
     while let Some(row) = rows.next()? {
-        values.clear();
-        for column in 1..columns {
-            values.push(row.get::<_, Value>(column)?);
-        }
-        if row.get::<_, Value>(0)? != Value::Integer(seal(table, &values)) {
+        if !holds(row, table, columns)? {
             return Ok(false);
         }
     }
     Ok(true)
+}
+
+/// Reads a row for a deed, which may write it back. A damaged one would get a new seal that holds,
+/// and go into the copy too.
+fn sealed_row<Item>(
+    connection: &Connection,
+    table: Table,
+    key: &str,
+    read: impl FnOnce(&Row<'_>) -> rusqlite::Result<Item>,
+) -> rusqlite::Result<Option<Item>> {
+    let (name, column) = (table.name(), table.key());
+    let mut statement =
+        connection.prepare_cached(&format!("SELECT * FROM {name} WHERE {column} = ?"))?;
+    let columns = statement.column_count();
+    let mut rows = statement.query([key])?;
+    let Some(row) = rows.next()? else {
+        return Ok(None);
+    };
+    if holds(row, name, columns)? {
+        read(row).map(Some)
+    } else {
+        Err(rusqlite::Error::SqliteFailure(
+            ffi::Error::new(ffi::SQLITE_CORRUPT),
+            Some("a row is damaged".to_owned()),
+        ))
+    }
+}
+
+fn holds(row: &Row<'_>, table: &str, columns: usize) -> rusqlite::Result<bool> {
+    let values: Vec<Value> = (1..columns)
+        .map(|column| row.get(column))
+        .collect::<Result<_, _>>()?;
+    Ok(row.get::<_, Value>(0)? == Value::Integer(seal(table, &values)))
 }
 
 /// An id that is none can only come from a file that was changed from outside.
@@ -258,16 +286,16 @@ fn time(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<Timestamp>> {
 fn read_followed(row: &Row<'_>) -> rusqlite::Result<Followed> {
     Ok(Followed {
         channel: Channel {
-            id: channel_id(row, 0)?,
-            name: row.get(1)?,
+            id: channel_id(row, 1)?,
+            name: row.get(2)?,
         },
-        since: time(row, 2)?.unwrap_or(Timestamp::UNIX_EPOCH),
+        since: time(row, 3)?.unwrap_or(Timestamp::UNIX_EPOCH),
     })
 }
 
 pub(crate) fn followed(connection: &Connection) -> rusqlite::Result<Vec<Followed>> {
     connection
-        .prepare_cached("SELECT channel, name, since FROM followed ORDER BY name, channel")?
+        .prepare_cached("SELECT * FROM followed ORDER BY name, channel")?
         .query_map([], read_followed)?
         .collect()
 }
@@ -276,25 +304,19 @@ pub(crate) fn follow_of(
     connection: &Connection,
     channel: &ChannelId,
 ) -> rusqlite::Result<Option<Followed>> {
-    connection
-        .prepare_cached("SELECT channel, name, since FROM followed WHERE channel = ?")?
-        .query_row([channel.as_str()], read_followed)
-        .optional()
+    sealed_row(connection, Table::Followed, channel.as_str(), read_followed)
 }
 
 pub(crate) fn refusal_of(
     connection: &Connection,
     channel: &ChannelId,
 ) -> rusqlite::Result<Option<Channel>> {
-    connection
-        .prepare_cached("SELECT channel, name FROM refused_channel WHERE channel = ?")?
-        .query_row([channel.as_str()], |row| {
-            Ok(Channel {
-                id: channel_id(row, 0)?,
-                name: row.get(1)?,
-            })
+    sealed_row(connection, Table::RefusedChannel, channel.as_str(), |row| {
+        Ok(Channel {
+            id: channel_id(row, 1)?,
+            name: row.get(2)?,
         })
-        .optional()
+    })
 }
 
 /// Whether a table has a row about this video.
@@ -307,28 +329,25 @@ pub(crate) fn has_video(
     connection.prepare_cached(&sql)?.exists([video.as_str()])
 }
 
-/// The columns that [`read_record`] expects, in its order.
-pub(crate) const RECORD: &str =
-    "video, title, channel, channel_name, seconds, place, watched, at, turn";
-
+/// Reads a whole row of the table `seen`.
 pub(crate) fn read_record(row: &Row<'_>) -> rusqlite::Result<Record> {
-    let id: String = row.get(0)?;
-    let channel = match row.get::<_, Option<String>>(2)? {
+    let id: String = row.get(1)?;
+    let channel = match row.get::<_, Option<String>>(3)? {
         None => None,
         Some(_) => Some(Channel {
-            id: channel_id(row, 2)?,
-            name: row.get(3)?,
+            id: channel_id(row, 3)?,
+            name: row.get(4)?,
         }),
     };
     Ok(Record {
-        id: VideoId::new(id).map_err(|bad| no_id(0, bad))?,
-        title: row.get(1)?,
+        id: VideoId::new(id).map_err(|bad| no_id(1, bad))?,
+        title: row.get(2)?,
         channel,
-        seconds: row.get(4)?,
-        place: row.get(5)?,
-        watched: Watched::from_number(row.get(6)?),
-        at: time(row, 7)?,
-        turn: row.get(8)?,
+        seconds: row.get(5)?,
+        place: row.get(6)?,
+        watched: Watched::from_number(row.get(7)?),
+        at: time(row, 8)?,
+        turn: row.get(9)?,
     })
 }
 
@@ -336,8 +355,5 @@ pub(crate) fn record_of(
     connection: &Connection,
     video: &VideoId,
 ) -> rusqlite::Result<Option<Record>> {
-    connection
-        .prepare_cached(&format!("SELECT {RECORD} FROM seen WHERE video = ?"))?
-        .query_row([video.as_str()], read_record)
-        .optional()
+    sealed_row(connection, Table::Seen, video.as_str(), read_record)
 }

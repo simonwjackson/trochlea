@@ -6,8 +6,7 @@ mod common;
 
 use std::{collections::HashSet, fs, path::Path};
 
-use common::{at, channel, id, quiet, video};
-use tempfile::tempdir;
+use common::{at, channel, id, quiet, tempdir, video};
 use trochlea_core::{Channel, ChannelId, Trouble, Video, VideoId};
 
 /// Numbers that look like chance and are the same in every run.

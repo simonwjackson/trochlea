@@ -2,11 +2,18 @@
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::Path;
+use std::{io, path::Path};
 
 use jiff::{Timestamp, ToSpan};
+use tempfile::TempDir;
 use trochlea_core::{Channel, ChannelId, Trouble, Video, VideoId};
 use trochlea_library::Library;
+
+/// A folder in memory, where there is one. These tests sync many thousand times, and a busy disk
+/// needs minutes for that without making any of them stricter.
+pub fn tempdir() -> io::Result<TempDir> {
+    tempfile::tempdir_in("/dev/shm").or_else(|_| tempfile::tempdir())
+}
 
 /// Minutes after a fixed morning.
 pub fn at(minutes: i64) -> Timestamp {
