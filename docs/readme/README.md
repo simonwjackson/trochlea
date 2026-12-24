@@ -1,14 +1,13 @@
-# README pictures
+# Pictures of the README
 
-These pictures show the design, not a running app. They were drawn by the layout and drawing code of the design guide, with an earlier set of generated pictures. The [invented day](../../material/README.md) of real photographs replaces them with the next README. Once the app runs, pictures of the real app replace them.
+These pictures show the design, not a running app. The drawing code of the [design](../design) makes them, with the [invented day](../../material/README.md).
 
-| File | What it is |
+`make/make` draws them all again. Do that after a change to the design.
+
+| File | Shows |
 | --- | --- |
-| `masthead-dark.webp`, `masthead-light.webp` | The opening: name, promise, a phone and a desktop window |
-| `first-page.webp` | The first page in a window of 1280 × 800 |
-| `light.webp` | A loop of 7 seconds: the light moves over the phone's first page and comes back |
-| `watching.webp` | A video with its controls, on a phone held sideways |
-
-GitHub picks the dark or light opening through `<picture>`. The pictures have transparent, rounded corners, so they sit on either page.
-
-[`compose.py`](compose.py) puts the opening together and rounds the corners.
+| `film.svg`, `film-phone.svg` | A feed runs past and comes to rest at twelve videos. It plays four times in the first minute, and then nothing moves |
+| `tap.svg`, `tap-phone.svg` | A tapped video opens |
+| `skip.svg`, `skip-phone.svg` | The sponsor is skipped |
+| `pair.webp`, `pair-phone.webp` | The page on a desktop, and beside it on a phone |
+| `*-still.webp` | The same, for people who turned movement off |

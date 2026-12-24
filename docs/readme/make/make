@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Draw every picture of the README again, from docs/design and material/. Run it from the root of the repository.
+#
+#   docs/readme/make/make [WORK]      WORK: a folder for what is made on the way. The pictures go to docs/readme
+#
+# REPO and TOOLS may name another checkout and tools that are there already.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd) repo=$(realpath "${REPO:-.}") work=${1:-$(mktemp -d)}
+mkdir -p "$work"; work=$(realpath "$work")
+tools=${TOOLS:-$(nix --extra-experimental-features 'nix-command flakes' build --impure --no-link --print-out-paths --expr '
+  with import (builtins.getFlake "nixpkgs") {};
+  let python = python3.withPackages (p: [ p.playwright p.pillow p.fonttools p.uharfbuzz p.numpy p.opencv4 ]);
+  in runCommand "readme-tools" {} "mkdir -p $out/bin; ln -s ${python}/bin/python3 ${nodejs}/bin/node $out/bin/; ln -s ${playwright-driver.browsers} $out/browsers"')}
+export PATH="$tools/bin:$PATH" PLAYWRIGHT_BROWSERS_PATH="$tools/browsers" PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1 PYTHONDONTWRITEBYTECODE=1
+
+# a copy of the guide, with one more window: a phone that is lower, so that the film fits a phone together with the words above it
+rm -rf "$work/copy"; mkdir -p "$work/copy/docs" "$work/day/material/models"; cp -r "$repo/docs/design" "$work/copy/docs/"; cp -r "$repo/material" "$work/copy/"; ln -sfn copy/docs/design "$work/guide"
+sed -i "s/^export const SIZES = {/&\n  '486x860': { w: 486, h: 860 },/" "$work/guide/layout/sizes.mjs"
+[ -z "${MODELS:-}" ] || cp -n "$MODELS"/*.onnx "$work/day/material/models/"
+node "$work/guide/tools/stand-in.mjs" "$work/day/material"
+[ -s "$work/day/material/pictures.json" ] || python3 "$work/guide/tools/prepare.py" "$work/day/material"
+# the states that the README shows: a fresh day, one video in the light, and a sponsor of a minute and a half just before now
+python3 - "$work/day/material/chosen.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); now = c["watch"]["now"]; part = [[now - 104, now - 8, "Sponsor"]]
+c["first"] = {"rest": {}, "light-4": {"light": 4}, "light-7": {"light": 7, "side": "above"}}
+c["watch"]["states"] = {"before": {"as": "controls", "skipped": part}, "noted": {"as": "controls", "noted": True, "skipped": part}}
+json.dump(c, open(sys.argv[1], "w"))
+PY
+node "$work/guide/tools/build.mjs" "$work/day/material" "$work/day" '-(1280x800|820x1180|486x1075|486x860)$' >/dev/null
+node "$here/plan.mjs" "$work/guide" "$work/day/material" "$work/plan.json"
+python3 "$here/pages.py" "$work"
+python3 "$here/film.py" "$work" "$repo/material" "$here/.."
+python3 "$here/action.py" "$work" "$here/.."

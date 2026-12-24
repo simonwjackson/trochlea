@@ -1,59 +1,66 @@
+# Trochlea
+
+Trochlea is a YouTube app for Linux phones and desktops. Every day it chooses twelve videos for you, on your own device and without an account.
+
+It isn't finished, so you can't install it yet. The pictures are drawings of the app we're building.
+
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/masthead-dark.webp">
-    <source media="(prefers-color-scheme: light)" srcset="docs/readme/masthead-light.webp">
-    <img src="docs/readme/masthead-dark.webp" width="100%" alt="Trochlea. Twelve videos a day, and then it ends. A phone and a desktop window show the same day: one large picture in full light, and the other videos waiting in the dark.">
-  </picture>
+  <a href="docs/readme/film.svg" title="Play it again">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce) and (max-width: 767px)" srcset="docs/readme/film-phone-still.webp">
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/film-still.webp">
+      <source media="(max-width: 767px)" srcset="docs/readme/film-phone.svg">
+      <img src="docs/readme/film.svg" width="100%" alt="A short, silent film. A feed of video pictures runs past, until a slanted line falls through it and it stops. The page goes dark, and twelve videos move into place along the line. The first one lights up: How to Draw a Mountain You've Never Seen, with Play beside it.">
+    </picture>
+  </a>
 </p>
 
-YouTube's front page never ends. Trochlea gives you one with twelve videos a
-day, chosen on your own computer, and when you reach the bottom you're done.
-It's a native app for your Linux phone and your desktop.
-
-**It isn't finished, and there is nothing to install yet.** The pictures show
-the design we're building.
+You decide if the page ends there. It goes on after the twelve until you switch that off.
 
 <br>
 
-## One page a day
-
-Every morning, Trochlea lays out a new page. The video it recommends most gets
-the most room, and you can see where the page ends.
+On an upright screen, tap a video and it opens over the full width, with Play below it.
 
 <p align="center">
-  <img src="docs/readme/first-page.webp" width="100%" alt="The first page on a desktop. Twelve videos in different sizes fill one screen, cut by a single slanted line. The largest one is lit.">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (max-width: 767px)" srcset="docs/readme/tap-phone-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/tap-still.webp">
+    <source media="(max-width: 767px)" srcset="docs/readme/tap-phone.svg">
+    <img src="docs/readme/tap.svg" width="100%" alt="A finger taps a small, dark picture in a row of three. The page above it slides up, and the picture opens over the full width. Where it waited stand its title, The Women Who Built Dive Bombers, its channel, the words Because you follow Lopsided Aircraft, and Play.">
+  </picture>
 </p>
 
-## Light where you look
+<br>
 
-The videos wait in the dark until you look at one. Then it lights up, and tells
-you its channel, its length and why it was chosen.
+Trochlea skips the sponsor, and **Go back** plays it after all.
 
 <p align="center">
-  <img src="docs/readme/light.webp" width="351" alt="The first page on a phone. The light rests on the first video, moves to a lighthouse, a cook and a cyclist, and comes back. The rows make room for the words of the video that is lit.">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce) and (max-width: 767px)" srcset="docs/readme/skip-phone-still.webp">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/skip-still.webp">
+    <source media="(max-width: 767px)" srcset="docs/readme/skip-phone.svg">
+    <img src="docs/readme/skip.svg" width="100%" alt="A video with its controls. Under it runs a strip of moments from the same video, with a dark gap where the sponsor is. The time jumps from 16:12 over the gap to 17:56, and beside it stands: Sponsor skipped. Go back.">
+  </picture>
 </p>
 
-## Nothing but the video
+<br>
 
-A video fills the screen. Tap once, and a strip of moments from the video shows
-where you are. Trochlea skips the sponsor for you, and **Go back** plays it
-after all.
+The page fits a desktop too.
 
 <p align="center">
-  <img src="docs/readme/watching.webp" width="100%" alt="A video about rebuilding an old radio, with the controls after a tap. Below the picture, a strip of small moments from the video has a gap where the sponsor was, marked Go back.">
+  <picture>
+    <source media="(max-width: 767px)" srcset="docs/readme/pair-phone.webp">
+    <img src="docs/readme/pair.webp" width="100%" alt="The same twelve videos in a desktop window and on a phone. In both, the light is on a picture of a melon seller in Samarkand.">
+  </picture>
 </p>
 
-## It's yours
+<br>
 
-There is no account and no server. What you follow and what you watched stay on
-your device, and Trochlea reports nothing to us. YouTube still sees what you
-search for and play, as it does in any browser.
+What you follow and what you watch stay on your device, and Trochlea reports nothing to us. YouTube still sees what you search for and play.
 
-## Get it
+The first version will come as a Flatpak and an AppImage, for x86-64 and ARM64. You'll find it under [releases](https://github.com/simonwjackson/trochlea/releases).
 
-The first version will come as a Flatpak and an AppImage, for x86-64 and ARM64.
-Watch the [releases](https://github.com/simonwjackson/trochlea/releases) to
-hear when it's there.
+<br>
 
 <details>
 <summary><b>What the first version does</b></summary>
@@ -61,83 +68,41 @@ hear when it's there.
 
 | | |
 | --- | --- |
-| First page | Twelve videos a day. If you like a page that goes on, that's a setting |
+| First page | Twelve videos a day, chosen from the videos that YouTube places beside the ones you watched and the channels you follow. At least four come from channels you don't follow |
+| Endless mode | The page goes on after the twelve. It starts switched on, and you can switch it off |
 | Channels | Bring them from a YouTube export, or follow them in the app |
 | New | Everything your channels published in the last 14 days, one click away |
-| More like this | Twelve related videos, and then that page ends too |
+| More like this | Twelve related videos, and then that page ends |
 | Search | By words, date and length |
 | Watching | Speed, quality, captions, fullscreen, and sound with the screen off |
 | Sponsors | Skipped with the help of [SponsorBlock](https://sponsor.ajay.app) |
 | History | On your device, with half-watched videos on top |
 | Links | YouTube links open in Trochlea |
 
-</details>
-
-<details>
-<summary><b>What it will never do</b></summary>
-<br>
-
-Show ads, Shorts or games. Play the next video by itself. Send notifications.
-Count what you haven't watched. Ask you to sign in.
-
-A setting for one of these would be turned down too.
-[The decisions](docs/product/decisions.md) say why.
+Later come topics that you write down, honest titles, a queue, playlists and Watch Later.
 
 </details>
 
 <details>
-<summary><b>How a day is chosen</b></summary>
+<summary><b>What it never does</b></summary>
 <br>
 
-Trochlea looks at the videos YouTube places beside the ones you watched and the
-channels you follow. It counts which channels keep coming up, and leaves out
-those that YouTube shows beside everything. At least four of the twelve come
-from channels you don't follow, and no channel appears twice.
+Trochlea never shows ads, Shorts or games, and it never plays the next video by itself. It sends no notifications, counts nothing you haven't watched, and never asks you to sign in.
 
-It remembers what you watched and what you refused. It keeps no record of what
-you ignored. Every pick can tell you in plain words why it's there.
+A setting for one of these would be turned down too. [The decisions](docs/product/decisions.md) say why.
 
 </details>
-
-## Where it's going
-
-These parts come after the first version. Each one is a plan today.
-
-- **Your topics.** Write down what you care about, and it shapes your picks.
-- **Is it worth it?** Three lines on what a video really says, before you play
-  it. This needs an AI service that you choose, and it's off until you do.
-- **Honest titles.** Plain ones in place of the shouting ones.
-- **Queue, playlists and Watch Later.**
-- **Comments,** if you switch them on.
 
 <details>
 <summary><b>For developers</b></summary>
 <br>
 
-The app will be written in Rust with [Slint](https://slint.dev). Nothing can be
-built yet. Start with these:
+The app is being written in Rust with [Slint](https://slint.dev). The parts that choose the videos and keep your library exist, but there is no app to start yet. Start with [what the app is and why](docs/product/README.md), [how it looks](docs/design/README.md) and [the rules for this repository](AGENTS.md).
 
-- [What the app is and why](docs/product/README.md), with every decision and
-  what was turned down
-- [The rules for this repository](AGENTS.md)
-
-Please open an issue before you write a feature. A feature that the decisions
-turn down won't be added.
+Please open an issue before you write a feature. A feature that the decisions turn down won't be added. The code is licensed under [GPL-3.0-or-later](LICENSE), and there is no support promise.
 
 </details>
 
-<details>
-<summary><b>Notes</b></summary>
 <br>
 
-- Trochlea talks to YouTube without an official interface. Playback can break on
-  any day, and then the app says so and offers to open the video in your browser.
-- There is no support promise.
-- The code is licensed under [GPL-3.0-or-later](LICENSE).
-- The trochlea is a small pulley in the eye socket. It helps the eye turn.
-- The videos and channels in these pictures are invented, and the pictures were
-  made by a computer. New ones, from [real photographs](material/README.md),
-  replace them soon.
-- Trochlea is not connected to YouTube or Google.
-
-</details>
+<sub>Trochlea is not connected to YouTube or Google. The videos in the pictures are invented, and the photographs come from [public collections](material/README.md). The trochlea is a small pulley in the eye socket that helps the eye turn.</sub>
