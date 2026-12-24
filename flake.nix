@@ -34,6 +34,8 @@
                 (craneLib.fileset.commonCargoSources ./.)
                 (lib.fileset.maybeMissing ./tests/material)
                 (lib.fileset.maybeMissing ./material)
+                # pictures: its two models, and what its tests compare with.
+                (lib.fileset.fileFilter (file: file.hasExt "onnx" || file.hasExt "json") ./crates)
               ];
             };
           };
@@ -43,7 +45,14 @@
         {
           inherit craneLib;
           checks = {
-            test = craneLib.cargoTest (common // { inherit cargoArtifacts; });
+            test = craneLib.cargoTest (
+              common
+              // {
+                inherit cargoArtifacts;
+                # One run shows every failure, also those of the crates behind the first one.
+                cargoTestExtraArgs = "--no-fail-fast";
+              }
+            );
             clippy = craneLib.cargoClippy (
               common
               // {
