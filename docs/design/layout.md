@@ -153,5 +153,6 @@ In the wide form `light` searches a crop for every video of the sheet, twice. Th
 | Broken tiers at rest | 0 |
 | The page rolls past its last title | 0 px |
 | Waiting pictures that zoom | 0 |
+| Words that do not begin and end where their place does | 0 |
 
 A face counts as cut when a point of its outline lies more than 1.5 px outside. What the photograph itself cuts does not count.

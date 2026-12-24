@@ -63,6 +63,8 @@ export function place(b, T, x, y, end = null) {
   const ty = y + (kind === 'stack' ? 0 : (b.h - (f.y + f.h)) / 2), fy = ty + f.y
   return { refused: b.refused, title: { ...title, x, y: ty }, facts: { x, y: fy, size, who: f.who, why: f.rows, beside: f.beside, font: f.font }, plate, no } }
 
+// up: words that fit nowhere in the place of their picture stand this far under its top (`wording` in tall.mjs). It is a part of their height h, but
+// not of the words themselves.
 // ---- the tall form. All ways to set the words in the place of their picture; tall.mjs chooses by what they leave empty beside them.
 //   beside  title | Play over Not for me
 //   stack   title over Play, Not for me beside it or under it
@@ -75,6 +77,6 @@ export function inPlace(video, T, width, span) { const v = said(video), act = ac
     if (span) for (const b of texts(v, t, width, how)) { const down = Math.max(b.h + t.words.act, span.low), row = act.plate.w + (act.no ? 16 + act.no.w : 0); if (row > span.x1 - span.x0) continue
       const px = span.x + row <= span.x1 ? span.x : span.x + act.plate.w <= span.x1 && span.x - 16 - (act.no?.w ?? 0) >= span.x0 ? span.x : span.x1 - row, first = px + row <= span.x1 + .5; out.push({ ...b, kind: 'span', down, px, nx: first ? px + act.plate.w + 16 : px - 16 - (act.no?.w ?? 0), price: b.price + more + 5, h: down + act.plate.h, w: row }) } }
   return out.map(b => ({ ...b, act, gap, column, refused: v.state === 'refused' })) }
-export function placeIn(b, T, x, y) { const { act, title, facts: f, kind } = b, size = T.fact.size, { w, h } = act.plate, lean = CUT * h, px = kind === 'beside' ? x + b.w - b.column : kind === 'span' ? b.px : x, py = Math.round(kind === 'beside' ? y + (b.h - act.tall) / 2 : y + b.down), level = kind === 'span' || kind === 'stack' && b.fits
+export function placeIn(b, T, x, y) { const { act, title, facts: f, kind } = b, high = b.h - (b.up ?? 0), size = T.fact.size, { w, h } = act.plate, lean = CUT * h, px = kind === 'beside' ? x + b.w - b.column : kind === 'span' ? b.px : x, py = Math.round(kind === 'beside' ? y + (high - act.tall) / 2 : y + b.down), level = kind === 'span' || kind === 'stack' && b.fits
   const plate = { ...act.plate, x: px, y: py, poly: [[px, py], [px + w - lean, py], [px + w, py + h], [px, py + h]] }, no = act.no && { ...act.no, x: kind === 'span' ? b.nx : level ? px + w + 16 : px, y: level ? py + h / 2 : py + h + 1.25 * room(size) + CAP * size / 2 }
-  const ty = y + (kind === 'beside' ? (b.h - f.y - f.h) / 2 : 0); return { refused: b.refused, title: { ...title, x, y: ty }, facts: { x, y: ty + f.y, size, who: f.who, why: f.rows, beside: f.beside, font: f.font }, plate, no } }
+  const ty = y + (kind === 'beside' ? (high - f.y - f.h) / 2 : 0); return { refused: b.refused, title: { ...title, x, y: ty }, facts: { x, y: ty + f.y, size, who: f.who, why: f.rows, beside: f.beside, font: f.font }, plate, no } }
