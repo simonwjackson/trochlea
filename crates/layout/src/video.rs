@@ -1,9 +1,12 @@
 //! What a page must know about a video, and what is worked out once for each.
 
+use std::cell::Cell;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
     crop::{Prices, Sides},
+    draft::Panel,
     look::{Look, Picture},
     scale::Scale,
     titles::{self, Needs, shorten},
@@ -67,6 +70,7 @@ pub(crate) struct Video<'a> {
     pub look: &'a Look,
     pub said: Said,
     prices: &'a Prices,
+    asked: Cell<[Asked; 2]>,
     needs: Needs,
 }
 
@@ -83,6 +87,7 @@ impl<'a> Video<'a> {
             said: Said::of(shape, title, scale),
             look: &known.look,
             prices: &known.prices,
+            asked: Cell::default(),
             short,
         }
     }
@@ -91,12 +96,31 @@ impl<'a> Video<'a> {
         titles::price(&self.needs, width, lines)
     }
 
-    /// The same as `crop_price` when no picture must be looked at for it.
-    pub fn known_crop_price(&self, width: f64, height: f64, sides: Sides) -> Option<f64> {
-        self.prices.known(width, height, sides)
+    /// What it costs to show the picture in a panel that is as narrow as `low` in some light, and `middle` on the way.
+    pub fn crop_price(&self, low: f64, middle: f64, panel: &Panel) -> f64 {
+        let price = |width: f64| {
+            let Panel { height, sides, .. } = *panel;
+            self.prices.price(self.look, width, height, sides)
+        };
+        0.6 * price(low) + 0.4 * price(middle)
     }
 
-    pub fn crop_price(&self, width: f64, height: f64, sides: Sides) -> f64 {
-        self.prices.price(self.look, width, height, sides)
+    /// The same when no picture must be looked at for it. Most moves of a page leave most panels as they are, so the last
+    /// two answers are kept.
+    pub fn known_crop_price(&self, low: f64, middle: f64, panel: &Panel) -> Option<f64> {
+        let asked = (low, middle, panel.height, panel.sides);
+        let [last, before] = self.asked.get();
+        for (known, price) in [last, before].into_iter().flatten() {
+            if known == asked {
+                return Some(price);
+            }
+        }
+        let price = |width: f64| self.prices.known(width, panel.height, panel.sides);
+        let price = 0.6 * price(low)? + 0.4 * price(middle)?;
+        self.asked.set([Some((asked, price)), last]);
+        Some(price)
     }
 }
+
+/// The widths, the height and the sides of a panel, and what it costs.
+type Asked = Option<((f64, f64, f64, Sides), f64)>;

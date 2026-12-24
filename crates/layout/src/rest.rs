@@ -310,21 +310,18 @@ impl Draft<'_> {
         // First those that are known, because looking at a picture takes long.
         let mut unknown = [None; MOST];
         for (panel, unknown) in down[first..].iter().zip(&mut unknown) {
-            let (video, (low, middle)) = (&self.videos[panel.video], widths[panel.video]);
-            let price = |width: f64| video.known_crop_price(width, panel.height, panel.sides);
-            if let (Some(low), Some(middle)) = (price(low), price(middle)) {
-                cost += 0.6 * low + 0.4 * middle;
-            } else {
-                *unknown = Some(panel);
+            let (low, middle) = widths[panel.video];
+            match self.videos[panel.video].known_crop_price(low, middle, panel) {
+                Some(price) => cost += price,
+                None => *unknown = Some(panel),
             }
         }
         for panel in unknown.iter().flatten() {
             if cost > most {
                 return cost;
             }
-            let (video, (low, middle)) = (&self.videos[panel.video], widths[panel.video]);
-            cost += 0.6 * video.crop_price(low, panel.height, panel.sides)
-                + 0.4 * video.crop_price(middle, panel.height, panel.sides);
+            let (low, middle) = widths[panel.video];
+            cost += self.videos[panel.video].crop_price(low, middle, panel);
         }
         cost
     }
