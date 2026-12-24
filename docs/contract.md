@@ -68,36 +68,53 @@ import(files: &Path, now) -> Result<Imported { channels, watched, left_out }, Tr
 ```rust
 trait Net { fn send(&self, request: Request) -> Result<Answer, NetTrouble>; }
 
-YouTube::new(net, clock, visitor_file)
-search(words, date, length, next) -> Listed      channel(&ChannelId, next) -> ChannelPage
-new_videos(&ChannelId) -> Vec<Video>             related(&VideoId, next) -> Listed
+YouTube::new(net, clock, visitor_file)           for_the_night() -> YouTube
+search(words, when, length, next) -> Listed      channel(&ChannelId, next) -> ChannelPage
+new_videos(&ChannelId) -> Vec<Card>              finished_streams(&ChannelId) -> Vec<Card>
+related(&VideoId, next) -> Listed                playlist(&ListId, next) -> Listed
 video(&VideoId) -> Known { video, playable, chapters, moments, captions, related }
-playlist(id, next) -> Listed                     meaning(link) -> Meaning
+meaning(link) -> Meaning                         is_short(&VideoId) -> bool
 parts_to_skip(&VideoId) -> Vec<Part>             // SponsorBlock, by hash prefix
+usable_parts(&[Part], seconds) -> Vec<Part>      // joined, and only those of this cut of the video
+thumbnail(&VideoId) -> Vec<u8>                   picture(address) -> Vec<u8>
 ```
 
-- All requests go through one queue: one at a time, 2 seconds apart, captions 20 seconds apart. What he waits for goes before the night's work.
-- A refusal stops that kind of request for 15 minutes for everybody, and gives `Trouble::Refused`.
+- Every call gives `Result<_, Trouble>`, except `usable_parts`. All take `&self`, and a clone shares the queue.
+- A `Card` is a `Video` with what a list adds: whether it surely plays or not, and between which moments it came out. A card says "2 weeks ago", which is a week long. Only the feed has the second, and the feed is down at times.
+- `Listed` with no cards means that YouTube said there are none. Cards that cannot be read are `Trouble::Changed`.
+- A next page that is too old is `Trouble::NotFound`: start again from page 1.
+- `Known::moments` and the addresses in `Known::captions` are as YouTube sent them. `player` reads them, in files of its own.
+- All requests go through one queue: one at a time, 2 seconds apart, captions 20 seconds apart. What he waits for goes before the work of `for_the_night()`.
+- A refusal stops that kind of request for 15 minutes for everybody, also after a new start of the app, and gives `Trouble::Refused`.
 - Thumbnails and moments come from picture servers and need no queue, at most four at a time.
 
 ## picks
 
 ```rust
-choose(day, now, &Library, &YouTube, progress) -> Result<DailySet, Trouble>
+choose(&Night { day, now, reads }, &impl Past, &YouTube, progress: &Path) -> DailySet
+look_for_new(&Night, &impl Past, &YouTube, progress: &Path) -> Vec<Asked>
+new_page(before: &[Card], tonight: &[Asked], &impl Past, now) -> Vec<Card>       // D43, D52
+more_like_this(&VideoId, &Reads, &impl Past, &YouTube) -> Vec<Video>             // D54, at most twelve
 ```
 
-- D11, D12, D15, D16, D30, D43 and D49 are its rules. The same day, library and answers always give the same set.
-- It writes what it has after each step, so a killed night goes on where it stopped.
-- If YouTube refuses half-way, it finishes with what it has. Fewer than twelve is allowed, none is `Trouble`.
+- Every call gives `Result<_, Trouble>`. `Past` is what the picks ask of the library, five questions.
+- `Reads::of_language("de_DE.UTF-8")` says which scripts he reads (D15). The app takes it from the system.
+- D11, D12, D15, D16, D30, D43 and D49 are its rules. The same day, library and answers always give the same set, at whatever hour.
+- `progress` is a folder for this night. It writes there after each step, so a killed night goes on where it stopped. The folder names videos he watched: the app deletes it when the page is in place, and also after `forget` (D31).
+- `look_for_new` is the first step of `choose` and shares its progress, so the New page can be shown before the picks are ready.
+- If YouTube refuses half-way, it finishes with what it has. Fewer than twelve is allowed, none is `Trouble`. `Trouble::Offline` ends it at once, and the next call goes on from there. `Trouble::Changed` means that yesterday's page is better.
 
 ## pictures and layout
 
 ```rust
-prepare(picture: &Path, out: &Path) -> Known { size, faces, words, middle }
+Finder::new()                                     // loads two small models, once for a night
+finder.prepare(picture: &Path, out: &Path) -> Known { size, faces, words, middle, own, matters }
+finder.prepare_moment(picture: &Path, night_copy: &Path) -> MomentKnown { face, contrast, look }
 page(videos: &[Shape], window: Window, light: usize) -> Page
 ```
 
-`layout` is a port of `docs/design/layout`, which the design guide owns. It starts when the guide says that code is finished.
+- `prepare` writes `night.jpg`, `lit.jpg`, `gone.jpg` and `glow.jpg` into the folder `out`. All places are parts of `size`. `own` is where the picture lies without the margin that its words got.
+- `layout` is a port of `docs/design/layout`, which the design guide owns. It starts when the guide says that code is finished.
 
 ## stream and player
 
