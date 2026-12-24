@@ -56,8 +56,11 @@ const HEIGHTS: [f64; 12] = [
     60.0, 70.0, 82.0, 96.0, 112.0, 132.0, 156.0, 186.0, 226.0, 290.0, 400.0, 600.0,
 ];
 
+/// How many heights below the one that is asked for are worked out with it.
+const LOWER: usize = 2;
+
 /// What the shapes cost, worked out when somebody asks. A page asks for a third of them.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Prices(RefCell<[Option<Box<Table>>; 3]>);
 
 /// For each shape, at each height.
@@ -111,7 +114,9 @@ impl Prices {
         let needs = HEIGHTS.map(|height| NEED / height);
         let panel = sides.panel(aspect, &STILL);
         let mut found = [Best::NONE; HEIGHTS.len()];
-        let (needs, best) = (&needs[height..], &mut found[height..]);
+        // A page that asks for one height mostly asks for a lower one too.
+        let low = height.saturating_sub(LOWER);
+        let (needs, best) = (&needs[low..], &mut found[low..]);
         find(look, &panel, needs, grid, Start::At(&starts), best);
         if look.words.is_empty() {
             // Without words the height does not matter.
@@ -196,6 +201,15 @@ pub(crate) struct Faults {
     pub told: f64,
 }
 
+/// How finely to look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Care {
+    /// As the design guide does.
+    Full,
+    /// A few hundred places instead of ten thousand, for a page that is replaced soon.
+    Quick,
+}
+
 /// What a crop is for.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Wish<'a> {
@@ -206,7 +220,13 @@ pub(crate) struct Wish<'a> {
     pub moves: Option<&'a [Shift]>,
 }
 
-pub(crate) fn crop(look: &Look, width: f64, height: f64, sides: Sides, wish: Wish) -> Crop {
+pub(crate) fn crop(
+    look: &Look,
+    (width, height): (f64, f64),
+    sides: Sides,
+    wish: Wish,
+    care: Care,
+) -> Crop {
     let small = |place: Place| Place {
         width: place.width / height,
         left: place.left / height,
@@ -231,16 +251,30 @@ pub(crate) fn crop(look: &Look, width: f64, height: f64, sides: Sides, wish: Wis
         ..sides.panel(width / height, &shifts)
     };
     let needs = [NEED / height];
-    let steps = Grid::Steps {
-        zooms: 24,
-        across: 24,
-        down: 14,
-    };
     let mut best = [Best::NONE];
-    let start = [look.last.get()];
-    find(look, &panel, &needs, steps, Start::At(&start), &mut best);
-    look.last.set(best[0].number);
-    for fine in [1.0, 0.3, 0.09] {
+    let fines: &[f64] = match care {
+        Care::Full => {
+            let steps = Grid::Steps {
+                zooms: 24,
+                across: 24,
+                down: 14,
+            };
+            let start = [look.last.get()];
+            find(look, &panel, &needs, steps, Start::At(&start), &mut best);
+            look.last.set(best[0].number);
+            &[1.0, 0.3, 0.09]
+        }
+        Care::Quick => {
+            let steps = Grid::Steps {
+                zooms: 8,
+                across: 8,
+                down: 4,
+            };
+            find(look, &panel, &needs, steps, Start::At(&[]), &mut best);
+            &[1.0]
+        }
+    };
+    for fine in fines {
         let around = Grid::Around(Around {
             place: best[0].place,
             zoom: 0.05 * fine,
@@ -282,7 +316,7 @@ pub(crate) struct Was {
 /// The law of the light: a lit picture cuts no face and none of its own words. `slots` are those that it may take, the best
 /// first. The first one that keeps the law and shows everybody and every word is taken; else the one that leaves out the
 /// least.
-pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Sides, was: Was) -> Lit {
+pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Sides, was: Was, care: Care) -> Lit {
     let people = u32::try_from(look.faces.len()).unwrap_or(0).max(was.people);
     let missing = |Faults {
                        faces,
@@ -317,7 +351,7 @@ pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Sides, was: Was) 
             reach: None,
             moves: None,
         };
-        let first = std::iter::once_with(|| crop(look, width, height, sides, wish));
+        let first = std::iter::once_with(|| crop(look, (width, height), sides, wish, care));
         for crop in first.chain(full(look, width, height, sides)) {
             let lost = missing(crop.faults);
             if best.is_none_or(|(_, least)| lost < least - 0.5) {

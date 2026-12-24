@@ -1,7 +1,7 @@
 //! What a waiting picture keeps while the light goes from video to video: its crop, and how its title breaks.
 
 use crate::{
-    crop::{Wish, crop},
+    crop::{Care, Sides, Wish, crop},
     draft::{Draft, Panel},
     light::Aim,
     look::Look,
@@ -23,7 +23,7 @@ pub(crate) struct Held {
 }
 
 /// A picture exactly as it was published, without the margin that small panels need. A panel of another shape cuts it.
-pub(crate) fn published(look: &Look, width: f64, height: f64) -> (Place, u32) {
+pub(crate) fn published(look: &Look, width: f64, height: f64, care: Care) -> (Place, u32) {
     if (width / height - look.whole).abs() < 0.02 {
         let wide = width / look.own.width();
         let place = Place {
@@ -39,7 +39,7 @@ pub(crate) fn published(look: &Look, width: f64, height: f64) -> (Place, u32) {
         reach: None,
         moves: None,
     };
-    let crop = crop(look, width, height, crate::crop::Sides::NONE, wish);
+    let crop = crop(look, (width, height), Sides::NONE, wish, care);
     (crop.place, crop.faults.people)
 }
 
@@ -73,7 +73,8 @@ impl Draft<'_> {
             self.row_panels(r, *rest, self.lines.heights[r], 0.0, |panel| {
                 held.push(if self.alone && r == 0 {
                     // The first video that stands alone is whole.
-                    let (place, people) = published(self.videos[0].look, panel.width, panel.height);
+                    let (place, people) =
+                        published(self.videos[0].look, panel.width, panel.height, self.care);
                     Held {
                         place,
                         people,
@@ -142,7 +143,7 @@ impl Draft<'_> {
             moves: Some(&moves),
         };
         let look = self.videos[panel.video].look;
-        let crop = crop(look, panel.width, panel.height, sides, wish);
+        let crop = crop(look, (panel.width, panel.height), sides, wish, self.care);
         let place = if self.alone {
             slid(look, panel, crop.place, Some(reach))
         } else {

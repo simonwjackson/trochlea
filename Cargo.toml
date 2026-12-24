@@ -60,3 +60,7 @@ opt-level = 2
 # Thousands of crops for each page.
 [profile.dev.package.trochlea-layout]
 opt-level = 2
+
+# One unit is a little faster than several, and the crate is small.
+[profile.release.package.trochlea-layout]
+codegen-units = 1

@@ -45,7 +45,7 @@ pub struct Shape {
 }
 
 /// What is known of a video in every window.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Known {
     shape: Shape,
     look: Look,

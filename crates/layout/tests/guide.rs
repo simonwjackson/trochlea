@@ -8,7 +8,7 @@ mod guide;
 
 use guide::{Difference, differences, shapes, window};
 use serde_json::Value;
-use trochlea_layout::{Day, Side, Window};
+use trochlea_layout::{Day, Side, Stand, Window};
 
 fn known() -> Value {
     serde_json::from_str(include_str!("guide/day.json")).unwrap()
@@ -89,4 +89,41 @@ fn a_tapped_row_stays_under_the_finger_on_a_phone() {
     assert!(in_sight, "the picture and its words are in sight");
     assert!(moved.abs() < 0.01 || (picture.y - opening.scroll).abs() < 0.01 || moved < 0.0);
     assert!(page.opens(rest, 12, 0.0, height).is_none());
+}
+
+#[test]
+fn a_window_that_changes_its_size_keeps_its_rows_in_a_quick_page() {
+    let known = known();
+    let day = day(&known);
+    for (width, height) in [(1280.0, 800.0), (450.0, 995.0)] {
+        let page = day.page(&Window::new(width, height)).unwrap();
+        for by in [-20.0, 7.0, 30.0] {
+            let window = Window::new(width + by, height);
+            let quick = day.quick(&window, Some(&page)).unwrap();
+            let (now, before) = (quick.rest(), page.rest());
+            assert_eq!(now.rows.len(), before.rows.len());
+            let rows = |stand: &Stand| {
+                stand
+                    .panels
+                    .iter()
+                    .map(|panel| panel.row)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(rows(now), rows(before));
+            for panel in &now.panels {
+                let (left, right) = (panel.picture.left, panel.picture.left + panel.picture.width);
+                assert!(
+                    left < 0.5 && right > panel.width - 0.5,
+                    "a picture fills its panel"
+                );
+                assert!(panel.x > -0.5 && panel.x + panel.width < width + by + 0.5);
+            }
+        }
+        // Without a page to begin with, and for another form of page, there is a quick one too.
+        assert!(day.quick(&Window::new(width, height), None).is_some());
+        assert!(
+            day.quick(&Window::new(height, width), Some(&page))
+                .is_some()
+        );
+    }
 }

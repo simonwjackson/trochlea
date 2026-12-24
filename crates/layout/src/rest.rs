@@ -1,6 +1,7 @@
 //! The page as it waits: every pattern of rows is tried, and the good ones move for as long as that helps.
 
 use crate::{
+    crop::Care,
     draft::{Draft, Lines, Panels, least},
     rows::{MOST_ROWS, Row, patterns, under},
     scale::{CUT, Scale},
@@ -49,14 +50,82 @@ fn least_width(scale: &Scale) -> f64 {
     112.0 + 53.0 * scale.step
 }
 
-/// The best page of these videos while nobody has touched it. Nothing for a window that holds none.
-pub(crate) fn at_rest<'a>(videos: &'a [Video<'a>], scale: &'a Scale) -> Option<Draft<'a>> {
+/// The height that a page has to be seen at once, and whether the first video stands alone.
+fn form(scale: &Scale) -> (f64, bool) {
     let window = scale.height - scale.top - scale.bottom - scale.foot;
-    let alone = scale.width / WIDE <= ALONE * window;
+    (window, scale.width / WIDE <= ALONE * window)
+}
+
+/// The rows and the cut of a finished page, for a page of nearly the same window to begin with.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Plan {
+    rows: Vec<Row>,
+    lines: Lines,
+    mid: f64,
+    width: f64,
+    alone: bool,
+    long: bool,
+}
+
+impl Plan {
+    pub fn of(draft: &Draft) -> Self {
+        Self {
+            rows: draft.rows.clone(),
+            lines: draft.lines,
+            mid: draft.mid,
+            width: draft.scale.width,
+            alone: draft.alone,
+            long: draft.long,
+        }
+    }
+}
+
+/// The page of a plan in another window, without a search. Nothing when the window asks for another form.
+pub(crate) fn like<'a>(
+    videos: &'a [Video<'a>],
+    scale: &'a Scale,
+    plan: &Plan,
+) -> Option<Draft<'a>> {
+    let (window, alone) = form(scale);
+    let count: usize = plan.rows.iter().map(|row| row.n).sum();
+    if alone != plan.alone || count != videos.len() {
+        return None;
+    }
+    let form = (alone, plan.long);
+    let (_, mut draft) = start(videos, scale, window, plan.rows.clone(), form, Care::Quick)?;
+    let grown = scale.width / plan.width;
+    draft.lines = plan.lines;
+    draft.lines.cut *= grown;
+    draft
+        .lines
+        .heights
+        .iter_mut()
+        .for_each(|height| *height *= grown);
+    draft
+        .lines
+        .walls
+        .as_flattened_mut()
+        .as_flattened_mut()
+        .iter_mut()
+        .for_each(|wall| *wall *= grown);
+    if plan.long {
+        draft.mid = plan.mid * grown;
+    }
+    (draft.cost() < IMPOSSIBLE).then_some(draft)
+}
+
+/// The best page of these videos while nobody has touched it. Nothing for a window that holds none.
+pub(crate) fn at_rest<'a>(
+    videos: &'a [Video<'a>],
+    scale: &'a Scale,
+    care: Care,
+) -> Option<Draft<'a>> {
+    let (window, alone) = form(scale);
     let try_all = |all: Vec<Vec<Row>>, long: bool| {
         best(
             all.into_iter()
-                .filter_map(|rows| start(videos, scale, window, rows, alone, long)),
+                .filter_map(|rows| start(videos, scale, window, rows, (alone, long), care)),
+            care,
         )
     };
     if alone {
@@ -87,8 +156,8 @@ fn start<'a>(
     scale: &'a Scale,
     window: f64,
     rows: Vec<Row>,
-    alone: bool,
-    long: bool,
+    (alone, long): (bool, bool),
+    care: Care,
 ) -> Option<(f64, Draft<'a>)> {
     let mut heights = [0.0; MOST_ROWS];
     for (r, row) in rows.iter().enumerate() {
@@ -128,6 +197,7 @@ fn start<'a>(
         want: [0.0; MOST],
         title_room: [0.0; MOST],
         total: 0.0,
+        care,
         rows,
     };
     if !long && !draft.fit() {
@@ -153,10 +223,10 @@ fn start<'a>(
 }
 
 /// The best of these pages, after they have moved: first in large steps, then in small ones.
-fn best<'a>(found: impl Iterator<Item = (f64, Draft<'a>)>) -> Option<Draft<'a>> {
+fn best<'a>(found: impl Iterator<Item = (f64, Draft<'a>)>, care: Care) -> Option<Draft<'a>> {
     let mut all: Vec<(f64, Draft)> = found.collect();
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
-    all.truncate(34);
+    all.truncate(if care == Care::Full { 34 } else { 3 });
     let mut all: Vec<Draft> = all.into_iter().map(|(_, draft)| draft).collect();
     for draft in &mut all {
         draft.cost();
@@ -306,6 +376,9 @@ impl Draft<'_> {
                 + WORDY / 2.0
                     * (video.title_price(self.title_room[i], caps)
                         + video.title_price(least[i], caps));
+        }
+        if self.care == Care::Quick {
+            return cost;
         }
         // First those that are known, because looking at a picture takes long.
         let mut unknown = [None; MOST];

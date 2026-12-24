@@ -145,7 +145,7 @@ fn clear_of_the_cut(draft: &Draft) -> f64 {
 /// A page of the tall form whose lights are worked out.
 #[derive(Debug)]
 pub(crate) struct Tall<'a> {
-    draft: Draft<'a>,
+    pub draft: Draft<'a>,
     titles: Vec<Title>,
     held: Vec<Held>,
     /// For every video but the first.
@@ -177,7 +177,7 @@ impl<'a> Tall<'a> {
             // A refused video has nothing to open: its row stays shut, and Undo stands in its place.
             (i > 0 && !video.said.refused).then(|| {
                 let height = scale.width / video.look.whole.clamp(1.3, 2.1);
-                let (place, _) = published(video.look, scale.width, height);
+                let (place, _) = published(video.look, scale.width, height, draft.care);
                 Big { height, place }
             })
         });

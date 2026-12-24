@@ -6,9 +6,7 @@
 #[path = "../tests/guide/mod.rs"]
 mod guide;
 
-use std::{
-    collections::BTreeMap, error::Error, fs::File, io::BufReader, path::Path, time::Instant,
-};
+use std::{collections::BTreeMap, error::Error, fs::File, io::BufReader, path::Path};
 
 use guide::{differences, shapes, window};
 use serde_json::Value;
@@ -85,11 +83,10 @@ fn compare(
             .to_string_lossy()
             .into_owned();
         for (n, day) in days.iter().enumerate() {
-            let start = Instant::now();
-            let page = Day::new(shapes(day, pictures))
-                .page(&window(&guides["view"]))
-                .ok_or("no page")?;
-            let ms = start.elapsed().as_secs_f64() * 1000.0;
+            let day = Day::new(shapes(day, pictures));
+            let start = on_core()?;
+            let page = day.page(&window(&guides["view"])).ok_or("no page")?;
+            let ms = on_core()? - start;
             let found = differences(&page, &guides["days"][n], near);
             let most = found.iter().filter_map(|one| one.by).fold(0.0, f64::max);
             println!(
@@ -140,23 +137,38 @@ fn time(known: &Value, rounds: usize) -> Result<(), Box<dyn Error>> {
             width: window.width + 7.0,
             ..window
         };
-        let (mut first, mut next) = (Vec::new(), Vec::new());
+        let [mut first, mut next, mut quick, mut cold] = [const { Vec::new() }; 4];
         for _ in 0..rounds.max(1) {
             let day = Day::new(shapes(&known["day"], &known["pictures"]));
             let start = on_core()?;
-            day.page(&window).ok_or("no page")?;
+            let page = day.page(&window).ok_or("no page")?;
             let middle = on_core()?;
             day.page(&wider).ok_or("no page")?;
             first.push(middle - start);
             next.push(on_core()? - middle);
+            let start = on_core()?;
+            day.quick(&wider, Some(&page)).ok_or("no page")?;
+            quick.push(on_core()? - start);
+            let day = Day::new(shapes(&known["day"], &known["pictures"]));
+            let start = on_core()?;
+            day.quick(&window, None).ok_or("no page")?;
+            cold.push(on_core()? - start);
         }
-        for times in [&mut first, &mut next] {
+        for times in [&mut first, &mut next, &mut quick, &mut cold] {
             times.sort_by(f64::total_cmp);
         }
         let half = first.len() / 2;
         println!(
-            "{}: first {:.1} ms (at best {:.1}), 7 px wider {:.1} ms (at best {:.1})",
-            guides["size"], first[half], first[0], next[half], next[0]
+            "{}: first {:.1} ms (at best {:.1}), 7 px wider {:.1} ms ({:.1}), quick {:.1} ms ({:.1}), quick without a page {:.1} ms ({:.1})",
+            guides["size"],
+            first[half],
+            first[0],
+            next[half],
+            next[0],
+            quick[half],
+            quick[0],
+            cold[half],
+            cold[0]
         );
     }
     Ok(())

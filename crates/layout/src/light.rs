@@ -287,7 +287,13 @@ impl<'a> Lights<'a> {
                 place: held.place,
                 people: held.people,
             };
-            lawful(video.look, &slots, lit(height, height * WIDE).sides, was)
+            lawful(
+                video.look,
+                &slots,
+                lit(height, height * WIDE).sides,
+                was,
+                draft.care,
+            )
         });
         let panel = lit(found.height, found.width);
         let (row, bottom) = (draft.rows[r], panel.y + panel.height);

@@ -4,7 +4,7 @@
 //! only move up and down when the light comes to them, and slide past the cut as they do.
 
 use crate::{
-    crop::Sides,
+    crop::{Care, Sides},
     rows::{MOST_ROWS, Row},
     scale::{CUT, Scale, room, slot},
     video::{MOST, Video},
@@ -92,7 +92,7 @@ impl std::ops::Deref for Panels {
 }
 
 /// What moves while a page is worked out.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Lines {
     /// Where the cut is at the height `mid`.
     pub cut: f64,
@@ -133,6 +133,7 @@ pub(crate) struct Draft<'a> {
     pub want: [f64; MOST],
     pub title_room: [f64; MOST],
     pub total: f64,
+    pub care: Care,
 }
 
 impl Draft<'_> {

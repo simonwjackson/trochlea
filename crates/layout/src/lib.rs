@@ -31,6 +31,13 @@ mod words;
 
 use serde::Serialize;
 
+use crate::{
+    crop::Care,
+    light::Lights,
+    rest::Plan,
+    tall::Tall,
+    video::{Known, Video},
+};
 pub use crate::{
     draft::Half,
     letters::{Font, PAGE, PAGE_STRONG, PAGE_TIGHT, measure},
@@ -42,14 +49,9 @@ pub use crate::{
     video::{Shape, State},
     words::{Focus, Plate, Quiet},
 };
-use crate::{
-    light::Lights,
-    tall::Tall,
-    video::{Known, Video},
-};
 
 /// The videos of a day. What does not depend on the window is worked out once and kept, so the next window is faster.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Day(Vec<Known>);
 
 impl Day {
@@ -66,8 +68,21 @@ impl Day {
     }
 
     /// The best page for a window. Nothing when there are no videos, or the window is too small for any page.
+    ///
+    /// The first one takes up to a tenth of a second, so it is no work for the thread of the screen.
     #[must_use]
     pub fn page(&self, window: &Window) -> Option<Page> {
+        self.lay_out(window, None, Care::Full)
+    }
+
+    /// Nearly the best page, in a few milliseconds: for a window that changes its size, until `page` is there. `last` is the
+    /// page that he sees now. The rows stay as they are there when the new window allows that.
+    #[must_use]
+    pub fn quick(&self, window: &Window, last: Option<&Page>) -> Option<Page> {
+        self.lay_out(window, last, Care::Quick)
+    }
+
+    fn lay_out(&self, window: &Window, last: Option<&Page>, care: Care) -> Option<Page> {
         if self.0.is_empty() {
             return None;
         }
@@ -77,19 +92,30 @@ impl Day {
             .iter()
             .map(|known| Video::of(known, &scale))
             .collect();
-        let draft = rest::at_rest(&videos, &scale)?;
+        let same = last.and_then(|page| rest::like(&videos, &scale, &page.plan));
+        let draft = same.or_else(|| rest::at_rest(&videos, &scale, care))?;
         if draft.alone {
             let tall = Tall::of(draft);
             let lights = Form::Tall((0..videos.len()).map(|i| tall.stand(i)).collect());
-            return Some(Page { scale, lights });
+            let plan = Plan::of(&tall.draft);
+            return Some(Page {
+                scale,
+                lights,
+                plan,
+            });
         }
-        let mut lights = Lights::of(draft);
+        let mut wide = Lights::of(draft);
         loop {
-            let both = |i: usize| Side::BOTH.map(|side| lights.stand(i, side));
+            let both = |i: usize| Side::BOTH.map(|side| wide.stand(i, side));
             let stands: Vec<[Stand; 2]> = (0..videos.len()).map(both).collect();
-            if !lights.gives_lines(&stands) {
+            if !wide.gives_lines(&stands) {
                 let lights = Form::Wide(stands);
-                return Some(Page { scale, lights });
+                let plan = Plan::of(&wide.draft);
+                return Some(Page {
+                    scale,
+                    lights,
+                    plan,
+                });
             }
         }
     }
@@ -136,6 +162,8 @@ pub struct Page {
     #[serde(skip)]
     pub scale: Scale,
     lights: Form,
+    #[serde(skip)]
+    plan: Plan,
 }
 
 impl Page {
