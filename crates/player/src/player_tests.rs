@@ -355,7 +355,8 @@ fn d17_at_the_end_it_stops_and_play_shows_it_again() {
     evening.wait("the end", |event| *event == Event::Ended);
     assert_eq!(evening.kept.saved(), Some(60));
     let last = evening.seen().last().unwrap().number;
-    assert!(last >= 1795, "the last frame was {last}");
+    // A busy processor leaves late frames out, and the last ones too.
+    assert!(last >= 1700, "the last frame was {last}");
     evening.forget();
     thread::sleep(Duration::from_millis(800));
     assert!(
@@ -898,4 +899,17 @@ fn a_busy_screen_gets_a_later_frame_and_never_an_older_one() {
     evening.screen_is_free();
     assert!(evening.wait_for_frame().number >= 904);
     evening.begins_at(900);
+}
+
+#[test]
+fn a_video_has_its_very_last_frame() {
+    let evening = Evening::new();
+    evening.open(film());
+    evening.wait_for_place("the start", 300);
+    evening.player.send(Command::Pause);
+    evening.wait("a pause", |event| matches!(event, Event::Paused { .. }));
+    evening.orders_done();
+    evening.forget();
+    evening.player.send(Command::Jump { to_ms: 59_990 });
+    assert_eq!(evening.wait_for_frame().number, 1799);
 }
