@@ -11,17 +11,26 @@ use crate::{
     choose::Night,
     night::{Asking, Newest},
     past::Past,
-    plan::{FEEDS, LISTS, STREAMS, Turn, Window},
+    plan::{FEEDS, LISTS, Turn, Window},
     progress::Progress,
+    streams::{Finished, Streamers, finished},
 };
 
 /// A video is new for so long (D43).
-const NEW_FOR: SignedDuration = SignedDuration::from_hours(14 * 24);
+pub(crate) const NEW_FOR: SignedDuration = SignedDuration::from_hours(14 * 24);
 
 /// How many requests the lists may take together, when they have to stand in for the feeds.
-const FOR_LISTS: u32 = 60;
-/// How many the streams may take on top of that.
-const FOR_STREAMS: u32 = 16;
+const FOR_LISTS: u32 = 40;
+
+/// The New page (D52). The app keeps it from one night to the next.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewPage {
+    /// The newest first.
+    pub cards: Vec<Card>,
+    /// What the next night has to know, so that it asks little about channels that never stream.
+    #[serde(default)]
+    pub(crate) streamers: Streamers,
+}
 
 /// What the followed channels of this night brought.
 #[derive(Debug)]
@@ -29,62 +38,71 @@ pub(crate) struct New {
     pub followed: Vec<Channel>,
     pub turn: Turn,
     pub videos: Newest,
-    pub streams: Newest,
-    /// The time in which a video came out that gets its one chance today (D30): since yesterday morning. Only a few
-    /// channels can be asked for streams each night, so a stream has a longer time.
-    windows: (Window, Window),
+    pub streams: Finished,
+    /// Streams that the night before put on the New page. One that was over after four in the morning, when that night
+    /// asked, has its chance only now.
+    streams_before: Vec<Card>,
+    /// The time in which a video came out that gets its one chance today (D30): since yesterday morning.
+    since: Window,
 }
 
 impl New {
     /// Every new card with the time in which it had to come out.
     pub fn cards(&self) -> Vec<(&Card, Window)> {
-        let videos = self
-            .videos
-            .iter()
-            .flat_map(|(_, cards)| cards)
-            .map(|card| (card, self.windows.0));
-        let streams = self
-            .streams
-            .iter()
-            .flat_map(|(_, cards)| cards)
-            .map(|card| (card, self.windows.1));
-        videos.chain(streams).collect()
+        let videos = self.videos.iter().flat_map(|(_, cards)| cards);
+        let since_yesterday = videos
+            .chain(&self.streams_before)
+            .map(|card| (card, self.since));
+        let streams = self.streams.channels.iter().flat_map(|(_, cards)| cards);
+        let streams = streams.map(|(card, window)| (card, *window));
+        since_yesterday.chain(streams).collect()
     }
 }
 
-/// Asks the feed of every followed channel, and some of them for finished streams.
+/// Asks the feeds of every followed channel.
 pub(crate) fn tonight(
     night: &Night,
-    followed: &[Channel],
+    past: &impl Past,
     asking: &mut Asking,
 ) -> Result<New, Trouble> {
-    let zone = night.now.time_zone();
-    let turn = Turn::of(followed, FEEDS, night.day);
-    let turn_of_streams = Turn::of(followed, STREAMS, night.day);
-    let window = |turn: &Turn| turn.window(night.day, zone).ok_or(Trouble::NotFound);
-    let (since, mut since_for_streams) = (window(&turn)?, window(&turn_of_streams)?);
-    // After 14 days nothing is new any more (D43).
-    let oldest = since_for_streams.1.checked_sub(NEW_FOR);
-    since_for_streams.0 = since_for_streams.0.max(oldest.unwrap_or(Timestamp::MIN));
-
-    let (mut videos, silent) = asking.feeds(&turn.channels)?;
-    if !silent.is_empty() {
-        let by_list = Turn::of(&silent, LISTS, night.day).channels;
+    let followed = past.followed()?;
+    let turn = Turn::of(&followed, FEEDS, night.day);
+    let since = turn
+        .window(night.day, night.now.time_zone())
+        .ok_or(Trouble::NotFound)?;
+    let feeds = asking.feeds(&turn.channels)?;
+    let mut videos = feeds.found;
+    if !feeds.silent.is_empty() {
+        let by_list = Turn::of(&feeds.silent, LISTS, night.day).channels;
         videos.extend(asking.lists(&by_list, FOR_LISTS)?);
         tracing::warn!(
-            silent = silent.len(),
+            silent = feeds.silent.len(),
             asked = by_list.len(),
             "feeds did not answer, so some of these channels were asked for their lists instead, in turns"
         );
     }
-    let streams = asking.streams(&turn_of_streams.channels, FOR_LISTS + FOR_STREAMS)?;
+    let streams = finished(night, &turn, feeds.down, past, asking)?;
     Ok(New {
-        followed: followed.to_vec(),
+        followed,
         turn,
         videos,
         streams,
-        windows: (since, since_for_streams),
+        streams_before: night
+            .before
+            .cards
+            .iter()
+            .filter(|card| card.video.was_live)
+            .cloned()
+            .collect(),
+        since,
     })
+}
+
+/// What a night found for the New page.
+#[derive(Clone, Debug, Default)]
+pub struct Tonight {
+    pub asked: Vec<Asked>,
+    streamers: Option<Streamers>,
 }
 
 /// What one followed channel brought tonight.
@@ -105,49 +123,50 @@ pub fn look_for_new(
     past: &impl Past,
     youtube: &YouTube,
     progress: &Path,
-) -> Result<Vec<Asked>, Trouble> {
+) -> Result<Tonight, Trouble> {
     let mut asking = Asking::new(youtube, Progress::open(progress, night.day));
-    let new = tonight(night, &past.followed()?, &mut asking)?;
-    let mut asked: Vec<Asked> = new
-        .videos
-        .into_iter()
-        .map(|(channel, videos)| Asked {
-            channel: channel.id,
-            videos,
-        })
-        .collect();
-    for (channel, streams) in new.streams {
+    let new = tonight(night, past, &mut asking)?;
+    let streams = new.streams.channels.into_iter();
+    let streams = streams
+        .map(|(channel, cards)| (channel, cards.into_iter().map(|(card, _)| card).collect()));
+    let mut asked: Vec<Asked> = Vec::new();
+    for (channel, videos) in new.videos.into_iter().chain(streams) {
         match asked.iter_mut().find(|asked| asked.channel == channel.id) {
-            Some(asked) => asked.videos.extend(streams),
+            Some(asked) => asked.videos.extend(videos),
             None => asked.push(Asked {
                 channel: channel.id,
-                videos: streams,
+                videos,
             }),
         }
     }
-    Ok(asked)
+    Ok(Tonight {
+        asked,
+        streamers: Some(new.streams.streamers),
+    })
 }
 
 /// The New page: everything of the last 14 days that he has not watched or swiped away, the newest first (D43, D52).
 ///
-/// `before` is the page of yesterday. It fills in for channels that did not answer tonight.
+/// `before` is the page of the night before. It fills in for what was not asked again. With an empty `Tonight` it gives
+/// the page as it is now, after a video was watched or a channel unfollowed (D53).
 ///
 /// # Errors
 /// What the library says when it cannot be read.
 pub fn new_page(
-    before: &[Card],
-    tonight: &[Asked],
+    before: &NewPage,
+    tonight: &Tonight,
     past: &impl Past,
     now: Timestamp,
-) -> Result<Vec<Card>, Trouble> {
+) -> Result<NewPage, Trouble> {
     let followed: BTreeSet<_> = past
         .followed()?
         .into_iter()
         .map(|channel| channel.id)
         .collect();
     let oldest = now.checked_sub(NEW_FOR).unwrap_or(Timestamp::MIN);
-    let (mut page, mut known) = (Vec::new(), BTreeSet::new());
-    for card in tonight.iter().flat_map(|asked| &asked.videos).chain(before) {
+    let (mut cards, mut known) = (Vec::new(), BTreeSet::new());
+    let tonights = tonight.asked.iter().flat_map(|asked| &asked.videos);
+    for card in tonights.chain(&before.cards) {
         // A rounded age counts as new until it surely is not.
         let is_new = card
             .came_out
@@ -161,9 +180,18 @@ pub fn new_page(
             && !past.is_refused(&video.id, &video.channel.id)?
         {
             known.insert(video.id.clone());
-            page.push(card.clone());
+            cards.push(card.clone());
         }
     }
-    page.sort_by_key(|card| std::cmp::Reverse(card.came_out.map(|came_out| came_out.latest)));
-    Ok(page)
+    cards.sort_by_key(|card| std::cmp::Reverse(card.came_out.map(|came_out| came_out.latest)));
+    let mut streamers = tonight
+        .streamers
+        .clone()
+        .unwrap_or_else(|| before.streamers.clone());
+    // Nothing is kept about a channel that he left.
+    streamers.never.retain(|channel| followed.contains(channel));
+    for known in [&mut streamers.waiting, &mut streamers.not_over] {
+        known.retain(|known| followed.contains(&known.channel));
+    }
+    Ok(NewPage { cards, streamers })
 }

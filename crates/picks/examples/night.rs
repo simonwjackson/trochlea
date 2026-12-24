@@ -21,7 +21,7 @@ use jiff::{Timestamp, tz};
 use serde::Deserialize;
 use trochlea_core::{Channel, ChannelId, DailySet, Day, Pick, Playable, Reason, Trouble, VideoId};
 use trochlea_library::Library;
-use trochlea_picks::{Night, Past, Reads, Watched, choose};
+use trochlea_picks::{NewPage, Night, Past, Reads, Watched, choose};
 use trochlea_youtube::{Clock, HandClock, Http, Recorded, Recording, SystemClock, YouTube};
 
 #[derive(Deserialize)]
@@ -106,6 +106,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         day: Day::at(&now),
         now,
         reads: Reads::of_language("en"),
+        before: NewPage::default(),
     };
 
     let started = Instant::now();

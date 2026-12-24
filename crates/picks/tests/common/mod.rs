@@ -17,7 +17,7 @@ use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil::date, tz};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use trochlea_core::{Channel, ChannelId, Day, Trouble, VideoId};
-use trochlea_picks::{Night, Past, Reads, Watched};
+use trochlea_picks::{NewPage, Night, Past, Reads, Watched};
 use trochlea_youtube::{Answer, Clock, HandClock, Net, NetTrouble, Request, YouTube};
 
 pub const CHANNELS: usize = 1200;
@@ -27,8 +27,63 @@ pub const EVERYWHERE: std::ops::Range<usize> = 0..2;
 /// What the neutral searches find.
 const NEUTRAL: usize = 1190;
 
-/// The numbers of streams begin here. Every fourth channel ends one every three days.
+/// The numbers of streams begin here.
 pub const STREAMS_FROM: usize = 50_000;
+/// One that never ends. It began on the 10th of December.
+const NEVER_ENDS: usize = STREAMS_FROM + 900;
+/// These channels stream for the first time on the 18th of December.
+pub const LATE_STARTERS: std::ops::Range<usize> = 1000..1014;
+
+/// Every fifth channel is over with one stream every three days, and some of these have one that never ends.
+pub fn streams(channel: usize) -> bool {
+    channel.is_multiple_of(5) && channel < LATE_STARTERS.start || LATE_STARTERS.contains(&channel)
+}
+
+/// Where a stream stands, each with the time that the feed gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stream {
+    Coming(Timestamp),
+    Running(Timestamp),
+    Over(Timestamp),
+}
+
+impl Stream {
+    const fn at(self) -> Timestamp {
+        match self {
+            Self::Coming(at) | Self::Running(at) | Self::Over(at) => at,
+        }
+    }
+}
+
+/// Every stream runs for three hours. Every second channel announces it 30 hours before it is over.
+pub fn stream(channel: usize, n: usize, now: Timestamp) -> Option<Stream> {
+    if n == NEVER_ENDS {
+        let began: Timestamp = "2026-12-10T00:00:00Z".parse().unwrap();
+        return (channel.is_multiple_of(25) && now >= began).then_some(Stream::Running(began));
+    }
+    let over = published(channel, n);
+    let first: Timestamp = "2026-12-18T00:00:00Z".parse().unwrap();
+    if !streams(channel) || LATE_STARTERS.contains(&channel) && over < first {
+        return None;
+    }
+    let hours = SignedDuration::from_hours;
+    match (over <= now, over - hours(3) <= now, over - hours(30) <= now) {
+        (true, ..) => Some(Stream::Over(over)),
+        (_, true, _) => Some(Stream::Running(over - hours(3))),
+        (.., true) if channel.is_multiple_of(2) => Some(Stream::Coming(over - hours(30))),
+        _ => None,
+    }
+}
+
+/// All streams of a channel that YouTube shows now, the newest first.
+pub fn streams_of(channel: usize, now: Timestamp) -> Vec<(usize, Stream)> {
+    let numbers = (STREAMS_FROM..STREAMS_FROM + 60).chain([NEVER_ENDS]);
+    let mut all: Vec<_> = numbers
+        .filter_map(|n| Some((n, stream(channel, n, now)?)))
+        .collect();
+    all.sort_by_key(|(_, stream)| std::cmp::Reverse(stream.at()));
+    all
+}
 
 fn chance(parts: &[&str], below: usize) -> usize {
     let hash = Sha256::digest(parts.join("/").as_bytes());
@@ -48,6 +103,16 @@ pub fn number(id: &ChannelId) -> usize {
 
 pub fn video(channel: usize, n: usize) -> VideoId {
     VideoId::new(format!("v{channel:04}x{n:05}")).unwrap()
+}
+
+/// How many minutes the gaps of a night take. The answers come on top: about 0.2 s for a feed, and 0.5 s for others.
+pub fn minutes(clock: &HandClock, now: &ZonedDateTime) -> i64 {
+    Clock::now(clock).duration_since(now.timestamp()).as_mins()
+}
+
+/// Streams have tests of their own.
+pub fn is_stream(id: &VideoId) -> bool {
+    parts(id.as_str()).1 >= STREAMS_FROM
 }
 
 /// The channel and the number of a video.
@@ -103,13 +168,14 @@ fn seconds(id: &str) -> usize {
 /// days.
 pub fn published(channel: usize, n: usize) -> Timestamp {
     let first: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
-    let (n, days) = if n >= STREAMS_FROM {
-        (n - STREAMS_FROM, 3)
+    // Streams of different channels are over on different days.
+    let (n, days, later) = if n >= STREAMS_FROM {
+        (n - STREAMS_FROM, 3, channel % 3)
     } else {
-        (n, 1 + channel % 5)
+        (n, 1 + channel % 5, 0)
     };
-    let every = i64::try_from(days).unwrap() * 24 * 60;
-    let minutes = i64::try_from(n).unwrap() * every + i64::try_from(channel * 37 % 1440).unwrap();
+    let days = n * days + later;
+    let minutes = i64::try_from(days * 24 * 60 + channel * 37 % 1440).unwrap();
     first
         .checked_add(SignedDuration::from_mins(minutes))
         .unwrap()
@@ -181,6 +247,7 @@ pub enum Goes {
 pub struct Counts {
     all: AtomicU32,
     feeds: AtomicU32,
+    signals: AtomicU32,
 }
 
 impl Counts {
@@ -188,12 +255,19 @@ impl Counts {
         self.all.load(Ordering::Relaxed)
     }
 
+    /// Feeds of long videos.
     pub fn feeds(&self) -> u32 {
         self.feeds.load(Ordering::Relaxed)
     }
 
+    /// Feeds of streams.
+    pub fn signals(&self) -> u32 {
+        self.signals.load(Ordering::Relaxed)
+    }
+
+    /// What counts for the limit of 149.
     pub fn others(&self) -> u32 {
-        self.all() - self.feeds()
+        self.all() - self.feeds() - self.signals()
     }
 }
 
@@ -235,17 +309,22 @@ impl Invented {
         if url.contains("/v1/browse") {
             // The list of a channel's streams, or of its uploads when the feeds are down.
             let list = word("browseId");
-            let numbers: Vec<usize> = match list.get(..6) {
-                Some("VLUULV") => self.streams(list_owner(&list)).collect(),
-                Some("VLUULF") => self.uploads(list_owner(&list)).collect(),
+            let now = self.clock.now();
+            let cards: Vec<Value> = match list.get(..6) {
+                Some("VLUULV") => {
+                    let of = list_owner(&list);
+                    let streams = streams_of(of, now).into_iter();
+                    streams
+                        .map(|(n, stream)| self.stream_card(of, n, stream))
+                        .collect()
+                }
+                Some("VLUULF") => {
+                    let of = list_owner(&list);
+                    self.uploads(of).map(|n| self.aged_card(of, n)).collect()
+                }
                 _ => Vec::new(),
             };
-            if !numbers.is_empty() {
-                let channel = list_owner(&list);
-                let cards: Vec<Value> = numbers
-                    .into_iter()
-                    .map(|n| self.aged_card(channel, n))
-                    .collect();
+            if !cards.is_empty() {
                 return (200, json!(cards).to_string());
             }
             return (
@@ -253,14 +332,25 @@ impl Invented {
                 json!({ "alerts": [{ "alertRenderer": { "type": "ERROR" } }] }).to_string(),
             );
         }
-        if let Some(list) = url.split("playlist_id=UULF").nth(1) {
-            let of = number(&ChannelId::new(format!("UC{list}")).unwrap());
-            let before = self.asked.feeds.fetch_add(1, Ordering::Relaxed);
+        if let Some(list) = url.split("playlist_id=").nth(1) {
+            let of = list_owner(&format!("VL{list}"));
+            let signal = list.starts_with("UULV");
+            let count = if signal {
+                &self.asked.signals
+            } else {
+                &self.asked.feeds
+            };
+            let before = count.fetch_add(1, Ordering::Relaxed);
             match self.goes {
                 Goes::FeedsDown => return (503, String::new()),
                 Goes::FeedsDownAfter(at) if before >= at => return (503, String::new()),
                 Goes::SomeFeedsFail if of % 10 == 3 => return (503, String::new()),
                 Goes::FeedsMoved => return (404, String::new()),
+                // A channel that never streamed has no such feed, or an empty one.
+                _ if signal && streams_of(of, self.clock.now()).is_empty() && of % 2 == 1 => {
+                    return (404, String::new());
+                }
+                _ if signal => return (200, self.feed_of_streams(of)),
                 _ => return (200, self.feed(of)),
             }
         }
@@ -271,7 +361,7 @@ impl Invented {
             .split('&')
             .next()
             .unwrap();
-        (200, page(id))
+        (200, page(id, self.clock.now()))
     }
 
     /// The numbers of the last fifteen videos of a channel, the newest first.
@@ -282,51 +372,79 @@ impl Invented {
         (count.saturating_sub(15)..count).rev()
     }
 
-    fn streams(&self, channel: usize) -> impl Iterator<Item = usize> {
-        let over =
-            |n: &usize| channel.is_multiple_of(4) && published(channel, *n) <= self.clock.now();
-        let count = (STREAMS_FROM..STREAMS_FROM + 100).take_while(over).count();
-        (STREAMS_FROM..STREAMS_FROM + count).rev()
-    }
-
-    /// A card as in a list, with an age in whole hours or days.
-    fn aged_card(&self, channel: usize, n: usize) -> Value {
-        let mut card = card(video(channel, n).as_str());
-        let hours = self
-            .clock
-            .now()
-            .duration_since(published(channel, n))
-            .as_hours();
-        let age = if hours < 24 {
+    /// How a list says how long ago something was, in whole hours or days.
+    fn age(&self, at: Timestamp) -> String {
+        let hours = self.clock.now().duration_since(at).as_hours();
+        if hours < 24 {
             format!("{hours} hours ago")
         } else {
             format!("{} days ago", hours / 24)
-        };
-        card["lockupViewModel"]["contentImage"]["thumbnailViewModel"]["thumbnailBadgeViewModel"]
-            ["text"] = json!("20:00");
-        card["lockupViewModel"]["metadata"]["lockupMetadataViewModel"]["metadata"]["contentMetadataViewModel"]
-            ["metadataRows"][1] = json!({ "metadataParts": [{ "text": { "content": "9K views" } }, { "text": { "content": age } }] });
-        card
+        }
     }
 
-    fn feed(&self, n: usize) -> String {
-        let of = channel(n);
-        let entries: String = self
-            .uploads(n)
-            .map(|k| {
-                let id = video(n, k);
-                format!(
-                    "<entry><yt:videoId>{id}</yt:videoId><yt:channelId>{}</yt:channelId><title>{}</title><author><name>{}</name></author><published>{}</published></entry>",
-                    of.id.as_str(),
-                    title(id.as_str()),
-                    of.name,
-                    published(n, k),
-                    id = id.as_str(),
-                )
-            })
-            .collect();
-        format!("<feed xmlns:yt=\"y\">{entries}</feed>")
+    /// A card as in a list, with an age.
+    fn aged_card(&self, channel: usize, n: usize) -> Value {
+        let age = self.age(published(channel, n));
+        said_card(&video(channel, n), "20:00", &["9K views", &age])
     }
+
+    fn stream_card(&self, channel: usize, n: usize, stream: Stream) -> Value {
+        let id = video(channel, n);
+        match stream {
+            Stream::Coming(_) => said_card(
+                &id,
+                "Upcoming",
+                &["5 waiting", "Scheduled for 12/28/26, 3:00 AM"],
+            ),
+            Stream::Running(_) => said_card(&id, "LIVE", &["100 watching"]),
+            Stream::Over(at) => said_card(
+                &id,
+                "1:20:00",
+                &["9K views", &format!("Streamed {}", self.age(at))],
+            ),
+        }
+    }
+
+    fn feed(&self, of: usize) -> String {
+        feed(of, self.uploads(of).map(|n| (n, published(of, n))))
+    }
+
+    /// It names what runs and what is still to come just like what is over.
+    fn feed_of_streams(&self, of: usize) -> String {
+        let streams = streams_of(of, self.clock.now()).into_iter().take(15);
+        feed(of, streams.map(|(n, stream)| (n, stream.at())))
+    }
+}
+
+/// The card of a video with this on its picture, and these words in its last row.
+fn said_card(id: &VideoId, mark: &str, about: &[&str]) -> Value {
+    let mut card = card(id.as_str());
+    let words: Vec<Value> = about
+        .iter()
+        .map(|word| json!({ "text": { "content": word } }))
+        .collect();
+    let lockup = &mut card["lockupViewModel"];
+    lockup["contentImage"]["thumbnailViewModel"]["thumbnailBadgeViewModel"]["text"] = json!(mark);
+    lockup["metadata"]["lockupMetadataViewModel"]["metadata"]["contentMetadataViewModel"]["metadataRows"]
+        [1] = json!({ "metadataParts": words });
+    card
+}
+
+fn feed(of: usize, entries: impl Iterator<Item = (usize, Timestamp)>) -> String {
+    let channel = channel(of);
+    let entries: String = entries
+        .map(|(n, at)| {
+            let id = video(of, n);
+            format!(
+                "<entry><yt:videoId>{id}</yt:videoId><yt:channelId>{}</yt:channelId><title>{}</title><author><name>{}</name></author><published>{at}</published></entry>",
+                channel.id.as_str(),
+                title(id.as_str()),
+                channel.name,
+                id = id.as_str(),
+            )
+        })
+        .collect();
+    format!("<feed xmlns:yt=\"y\">{entries}</feed>")
 }
 
 /// Whose list this is, from `VLUULF` or `VLUULV` and the rest of the channel's id.
@@ -334,12 +452,19 @@ fn list_owner(list: &str) -> usize {
     number(&ChannelId::new(format!("UC{}", &list[6..])).unwrap())
 }
 
-fn page(id: &str) -> String {
+fn page(id: &str, now: Timestamp) -> String {
     let (of, n) = parts(id);
     let channel = channel(of);
+    let stream = if n >= STREAMS_FROM {
+        stream(of, n, now)
+    } else {
+        None
+    };
+    let running = special(id) == Special::Live || matches!(stream, Some(Stream::Running(_)));
+    let coming = matches!(stream, Some(Stream::Coming(_)));
     let details = json!({
-        "videoId": id, "title": title(id), "lengthSeconds": if special(id) == Special::Live { "0".to_owned() } else { seconds(id).to_string() }, "channelId": channel.id.as_str(),
-        "author": channel.name, "isLiveContent": special(id) == Special::Streamed, "isLive": special(id) == Special::Live,
+        "videoId": id, "title": title(id), "lengthSeconds": if running || coming { "0".to_owned() } else { seconds(id).to_string() }, "channelId": channel.id.as_str(),
+        "author": channel.name, "isLiveContent": special(id) == Special::Streamed, "isLive": running, "isUpcoming": coming,
     });
     let when =
         json!({ "playerMicroformatRenderer": { "publishDate": published(of, n).to_string() } });
@@ -411,7 +536,7 @@ impl Shelf {
     /// Eight channels of three subjects, and twenty videos of nine channels.
     pub fn usual() -> Self {
         Self::of(
-            [12, 24, 37, 49, 61, 74, 86, 98],
+            [12, 24, 37, 49, 61, 74, 86, 95],
             (0..20).map(|n| ([12, 24, 37, 110, 122, 133, 145, 157, 170][n % 9], 20 + n)),
         )
     }
@@ -461,6 +586,7 @@ pub fn night(now: ZonedDateTime) -> Night {
         day: Day::at(&now),
         now,
         reads: Reads::of_language("en"),
+        before: NewPage::default(),
     }
 }
 

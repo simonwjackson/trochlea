@@ -42,7 +42,7 @@ fn person() -> (TempDir, Library) {
     let start: Timestamp = "2026-12-20T19:00:00Z".parse().unwrap();
     let (library, trouble) = Library::open(folder.path(), start).unwrap();
     assert_eq!(trouble, None);
-    for of in [12, 24, 37, 49, 61, 74, 86, 98] {
+    for of in [12, 24, 37, 49, 61, 74, 86, 95] {
         library.follow(&channel(of), start).unwrap();
     }
     for n in (0..20).rev() {

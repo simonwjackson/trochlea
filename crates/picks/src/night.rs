@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use trochlea_core::{Channel, ChannelId, Playable, Trouble, Video, VideoId};
-use trochlea_youtube::{Card, YouTube};
+use trochlea_youtube::{Card, Signal, YouTube};
 
 use crate::{
     plan::{FEEDS, REQUESTS},
@@ -38,7 +38,7 @@ pub(crate) enum Checked {
 /// What a step counts for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Limit {
-    /// One request each, up to [`FEEDS`].
+    /// One request each: two feeds for each of [`FEEDS`] channels.
     Feeds,
     /// All others together, up to this many.
     Others(u32),
@@ -49,7 +49,7 @@ pub(crate) enum Limit {
 impl Limit {
     fn leaves_room(self, spent: Spent) -> bool {
         match self {
-            Self::Feeds => (spent.feeds as usize) < FEEDS,
+            Self::Feeds => (spent.feeds as usize) < 2 * FEEDS,
             Self::Others(limit) => spent.others + STEP <= limit,
             Self::Nothing => false,
         }
@@ -78,16 +78,53 @@ pub(crate) enum Missed {
     Rest(Option<Trouble>),
 }
 
-/// What was found for each thing that was asked about, and the last trouble.
-type Answers<'a, I, T> = (Vec<(&'a I, T)>, Option<Trouble>);
+/// What was found for each thing that was asked about.
+#[derive(Debug)]
+pub(crate) struct Answers<'a, I, T> {
+    pub found: Vec<(&'a I, T)>,
+    /// Why others are missing, the last reason.
+    pub trouble: Option<Trouble>,
+    /// The rest was not asked, because it would have failed too.
+    pub gave_up: bool,
+}
 
 /// Channels, each with its newest videos.
 pub(crate) type Newest = Vec<(Channel, Vec<Card>)>;
 
-fn of_channels(found: Vec<(&Channel, Vec<Card>)>) -> Newest {
+/// Channels, each with what the feed of its streams shows.
+pub(crate) type Signals = Vec<(Channel, Vec<Signal>)>;
+
+/// What the feeds of the followed channels brought.
+#[derive(Debug)]
+pub(crate) struct Feeds {
+    pub found: Newest,
+    /// These got no answer.
+    pub silent: Vec<Channel>,
+    /// The server is down, so other feeds would not answer either.
+    pub down: bool,
+}
+
+/// A missing feed is an answer: this channel has nothing of the kind.
+fn when_there<T>(entries: Result<Vec<T>, Trouble>) -> Result<Option<Vec<T>>, Trouble> {
+    match entries {
+        Ok(entries) => Ok(Some(entries)),
+        Err(Trouble::NotFound) => Ok(None),
+        Err(trouble) => Err(trouble),
+    }
+}
+
+fn silent<T>(channels: &[Channel], found: &[(&Channel, T)]) -> Vec<Channel> {
+    let answered: BTreeSet<&ChannelId> = found.iter().map(|(channel, _)| &channel.id).collect();
+    let silent = channels
+        .iter()
+        .filter(|channel| !answered.contains(&channel.id));
+    silent.cloned().collect()
+}
+
+fn of_channels<T>(found: Vec<(&Channel, T)>) -> Vec<(Channel, T)> {
     let owned = found
         .into_iter()
-        .map(|(channel, cards)| (channel.clone(), cards));
+        .map(|(channel, what)| (channel.clone(), what));
     owned.collect()
 }
 
@@ -181,58 +218,68 @@ impl Asking {
                 }
             }
         }
-        Ok((found, last))
+        Ok(Answers {
+            found,
+            trouble: last,
+            gave_up: useless,
+        })
     }
 
-    /// The feeds of these channels. The second list are those that got no answer.
-    pub fn feeds(&mut self, channels: &[Channel]) -> Result<(Newest, Vec<Channel>), Trouble> {
+    /// The feeds of these channels.
+    pub fn feeds(&mut self, channels: &[Channel]) -> Result<Feeds, Trouble> {
         let name = |channel: &Channel| format!("feed {}", channel.id.as_str());
-        let (found, _) = self.each(channels, Limit::Feeds, name, |youtube, channel| {
-            match youtube.feed(&channel.id) {
-                Ok(cards) => Ok(Some(cards)),
-                // A channel without long videos has no feed.
-                Err(Trouble::NotFound) => Ok(None),
-                Err(trouble) => Err(trouble),
-            }
+        let answers = self.each(channels, Limit::Feeds, name, |youtube, channel| {
+            when_there(youtube.feed(&channel.id))
         })?;
+        let down = answers.gave_up;
         // One channel without a feed is usual. When most have none, YouTube moved them, and none of it is true.
-        let without = found.iter().filter(|(_, cards)| cards.is_none()).count();
-        let moved = without > 2 && without * 2 > found.len();
-        let found: Vec<_> = found
-            .into_iter()
-            .filter(|(_, cards)| !moved || cards.is_some())
-            .collect();
-        let answered: BTreeSet<&ChannelId> = found.iter().map(|(channel, _)| &channel.id).collect();
-        let silent = channels
+        let without = answers
+            .found
             .iter()
-            .filter(|channel| !answered.contains(&channel.id));
-        let silent = silent.cloned().collect();
-        let newest = found
+            .filter(|(_, cards)| cards.is_none())
+            .count();
+        let moved = without > 2 && without * 2 > answers.found.len();
+        let found = answers
+            .found
             .into_iter()
-            .map(|(channel, cards)| (channel.clone(), cards.unwrap_or_default()));
-        Ok((newest.collect(), silent))
+            .filter(|(_, cards)| !moved || cards.is_some());
+        let found: Vec<_> = found
+            .map(|(channel, cards)| (channel, cards.unwrap_or_default()))
+            .collect();
+        let silent = silent(channels, &found);
+        Ok(Feeds {
+            found: of_channels(found),
+            silent,
+            down,
+        })
+    }
+
+    /// The feeds of the streams of these channels, and which channels did not answer. A channel that never streamed has
+    /// an empty one.
+    pub fn stream_feeds(
+        &mut self,
+        channels: &[Channel],
+    ) -> Result<(Signals, Vec<Channel>), Trouble> {
+        let name = |channel: &Channel| format!("signal {}", channel.id.as_str());
+        let answers = self.each(channels, Limit::Feeds, name, |youtube, channel| {
+            Ok(when_there(youtube.stream_feed(&channel.id))?.unwrap_or_default())
+        })?;
+        let silent = silent(channels, &answers.found);
+        Ok((of_channels(answers.found), silent))
     }
 
     /// The same from the lists of the channels. They have a length, and only a rounded age.
     pub fn lists(&mut self, channels: &[Channel], limit: u32) -> Result<Newest, Trouble> {
         let name = |channel: &Channel| format!("list {}", channel.id.as_str());
-        let (found, _) = self.each(channels, Limit::Others(limit), name, |youtube, channel| {
+        let answers = self.each(channels, Limit::Others(limit), name, |youtube, channel| {
             youtube.newest_in_list(&channel.id)
         })?;
-        Ok(of_channels(found))
-    }
-
-    pub fn streams(&mut self, channels: &[Channel], limit: u32) -> Result<Newest, Trouble> {
-        let name = |channel: &Channel| format!("streams {}", channel.id.as_str());
-        let (found, _) = self.each(channels, Limit::Others(limit), name, |youtube, channel| {
-            youtube.finished_streams(&channel.id)
-        })?;
-        Ok(of_channels(found))
+        Ok(of_channels(answers.found))
     }
 
     /// For each neutral search, the channels that stand beside its first result.
     pub fn background(&mut self, limit: u32) -> Result<Vec<Vec<ChannelId>>, Trouble> {
-        let (found, _) = self.each(
+        let answers = self.each(
             &NEUTRAL,
             Limit::Others(limit),
             |words| format!("neutral {words}"),
@@ -253,7 +300,11 @@ impl Asking {
                     .collect())
             },
         )?;
-        Ok(found.into_iter().map(|(_, channels)| channels).collect())
+        Ok(answers
+            .found
+            .into_iter()
+            .map(|(_, channels)| channels)
+            .collect())
     }
 
     /// The page of a pick. `None` when nobody could look: the pick stays, and nobody knows whether it plays.

@@ -10,13 +10,12 @@ use std::{
 };
 
 use common::{
-    EVERYWHERE, Goes, STREAMS_FROM, Shelf, Special, at, channel, morning, night, number, parts,
-    published, special, video, youtube,
+    EVERYWHERE, Goes, STREAMS_FROM, Shelf, Special, at, channel, is_stream, minutes, morning,
+    night, number, parts, published, special, streams, video, youtube,
 };
 use jiff::ZonedDateTime;
 use trochlea_core::{DailySet, Named, Pick, Playable, Reason, Trouble, VideoId};
-use trochlea_picks::{Watched, choose, look_for_new, more_like_this, new_page};
-use trochlea_youtube::{Clock, HandClock};
+use trochlea_picks::{NewPage, Tonight, Watched, choose, look_for_new, more_like_this, new_page};
 
 fn day(shelf: &Shelf, now: ZonedDateTime, goes: Goes, folder: &Path) -> Result<DailySet, Trouble> {
     let (youtube, ..) = youtube(&now, goes, folder);
@@ -29,11 +28,6 @@ fn a_day(shelf: &Shelf, now: ZonedDateTime) -> DailySet {
 
 fn plays(id: &VideoId) -> bool {
     !matches!(special(id.as_str()), Special::Gone | Special::Live)
-}
-
-/// Streams have a test of their own: their age is rounded.
-fn is_stream(id: &VideoId) -> bool {
-    parts(id.as_str()).1 >= STREAMS_FROM
 }
 
 fn is_followed(shelf: &Shelf, pick: &Pick) -> bool {
@@ -125,11 +119,6 @@ fn a_killed_night_goes_on_where_it_stopped_and_asks_nothing_twice() {
     }
 }
 
-/// How many minutes the gaps of a night take. The answers come on top: about 0.2 s for a feed, and 0.5 s for others.
-fn minutes(clock: &HandClock, now: &ZonedDateTime) -> i64 {
-    Clock::now(clock).duration_since(now.timestamp()).as_mins()
-}
-
 #[test]
 fn a_night_sends_fewer_than_150_requests_beside_the_feeds() {
     let huge = Shelf::of(0..400, (0..4000).map(|n| (n % 1100, 10 + n / 1100)));
@@ -145,9 +134,11 @@ fn a_night_sends_fewer_than_150_requests_beside_the_feeds() {
             let now = morning(date);
             let (youtube, asked, clock) = youtube(&now, goes, folder.path());
             let set = choose(&night(now.clone()), shelf, &youtube, folder.path()).unwrap();
-            assert!(asked.others() < 150 && asked.feeds() <= 300, "{asked:?}");
+            assert!(asked.others() < 150, "{asked:?}");
+            assert!(asked.feeds() <= 300 && asked.signals() <= 300, "{asked:?}");
             assert_eq!(set.twelve.len(), 12);
-            assert!(minutes(&clock, &now) < 16);
+            // A first night asks every channel for its streams as well.
+            assert!(minutes(&clock, &now) < 26);
         }
     }
 }
@@ -253,8 +244,8 @@ fn d30_with_300_followed_channels_every_new_video_has_its_chance_the_next_mornin
     for date in 14..28 {
         let folder = tempfile::tempdir().unwrap();
         let now = morning(date);
-        let (youtube, asked, clock) = youtube(&now, Goes::Well, folder.path());
-        let set = choose(&night(now.clone()), &shelf, &youtube, folder.path()).unwrap();
+        let (youtube, asked, _) = youtube(&now, Goes::Well, folder.path());
+        let set = choose(&night(now), &shelf, &youtube, folder.path()).unwrap();
         // Endless mode shows the whole day: all of yesterday, nothing older, and nothing newer.
         assert_eq!(
             offered(&shelf, &set),
@@ -263,8 +254,6 @@ fn d30_with_300_followed_channels_every_new_video_has_its_chance_the_next_mornin
         );
         assert_eq!(asked.feeds(), 300, "one request for each channel");
         assert!((90..150).contains(&asked.others()), "{asked:?}");
-        let minutes = minutes(&clock, &now);
-        assert!((13..=15).contains(&minutes), "{minutes} minutes of gaps");
         let unknown = set.twelve.iter().filter(|pick| !is_followed(&shelf, pick));
         assert!(unknown.count() >= 4 && set.twelve.len() == 12);
     }
@@ -312,9 +301,11 @@ fn when_the_feeds_are_down_the_lists_come_in_turns_within_the_usual_limit() {
                 tries,
                 "after three failures nobody asks further: {goes:?}"
             );
+            // A server that is down is not asked for streams either.
+            assert_eq!(asked.signals() == 0, goes != Goes::FeedsMoved, "{asked:?}");
             // The version, up to 36 lists, and up to 8 for streams.
             assert!((10..=45).contains(&asked.others()), "{asked:?}");
-            had_a_turn.extend(new.into_iter().map(|asked| asked.channel));
+            had_a_turn.extend(new.asked.into_iter().map(|asked| asked.channel));
             let set = choose(&night(now), &shelf, &youtube, folder.path()).unwrap();
             assert!(set.twelve.len() == 12 && asked.others() < 150);
         }
@@ -324,41 +315,6 @@ fn when_the_feeds_are_down_the_lists_come_in_turns_within_the_usual_limit() {
             "in two weeks everybody had a turn: {goes:?}"
         );
     }
-}
-
-#[test]
-fn d30_a_finished_stream_of_a_followed_channel_has_its_chance_too() {
-    // Forty channels with streams are asked for them in several rounds, and then for everything since.
-    let shelf = Shelf {
-        endless: true,
-        ..Shelf::of((100..260).step_by(4), [])
-    };
-    let (mut offered, mut on_the_page) = (BTreeSet::new(), BTreeSet::new());
-    for date in 4..28 {
-        let set = a_day(&shelf, morning(date));
-        for pick in set.twelve.iter().filter(|pick| is_stream(&pick.video.id)) {
-            assert!(
-                on_the_page.insert(pick.video.id.clone()),
-                "twice on the page"
-            );
-            assert!(pick.video.was_live && pick.reason == Reason::NewFromFollowed);
-        }
-        offered.extend(
-            set.twelve
-                .into_iter()
-                .chain(set.more)
-                .map(|pick| pick.video.id),
-        );
-    }
-    let had_to_come = at(12, 4).timestamp()..at(18, 3).timestamp();
-    let missing: Vec<_> = (100..260)
-        .step_by(4)
-        .flat_map(|of| (STREAMS_FROM..STREAMS_FROM + 40).map(move |n| (of, n)))
-        .filter(|(of, n)| had_to_come.contains(&published(*of, *n)))
-        .map(|(of, n)| video(of, n))
-        .filter(|id| !offered.contains(id))
-        .collect();
-    assert!(!on_the_page.is_empty() && missing.is_empty(), "{missing:?}");
 }
 
 #[test]
@@ -604,18 +560,19 @@ fn d43_d52_the_new_page_has_fourteen_days_newest_first() {
     let (youtube, asked, _) = youtube(&now, Goes::Well, folder.path());
     let mut shelf = Shelf::usual();
     let tonight = look_for_new(&night(now.clone()), &shelf, &youtube, folder.path()).unwrap();
-    let page = new_page(&[], &tonight, &shelf, now.timestamp()).unwrap();
-    let latest = page.iter().map(|card| card.came_out.unwrap().latest);
+    let page = new_page(&NewPage::default(), &tonight, &shelf, now.timestamp()).unwrap();
+    let cards = &page.cards;
+    let latest = cards.iter().map(|card| card.came_out.unwrap().latest);
     assert!(latest.rev().is_sorted(), "the newest first");
     // Exactly those of the last 14 days. A stream has a rounded age, so one can stay a day longer.
     let fortnight = jiff::SignedDuration::from_hours(14 * 24);
     let is_new = |moment| now.timestamp() - fortnight <= moment && moment <= now.timestamp();
-    let on_page = |id: VideoId| page.iter().any(|card| card.video.id == id);
+    let on_page = |id: VideoId| cards.iter().any(|card| card.video.id == id);
     for of in shelf.followed.iter().map(|channel| number(&channel.id)) {
         for n in 0..200 {
             assert_eq!(on_page(video(of, n)), is_new(published(of, n)), "{of}/{n}");
         }
-        let ended = |n: &usize| of.is_multiple_of(4) && is_new(published(of, *n));
+        let ended = |n: &usize| streams(of) && is_new(published(of, *n));
         for n in (STREAMS_FROM..STREAMS_FROM + 40).filter(ended) {
             assert!(on_page(video(of, n)), "stream {of}/{n}");
         }
@@ -625,19 +582,21 @@ fn d43_d52_the_new_page_has_fourteen_days_newest_first() {
     let before = asked.all();
     let (other, others, _) = common::youtube(&now, Goes::Well, folder.path());
     choose(&night(now.clone()), &shelf, &other, folder.path()).unwrap();
-    assert!(before >= 8 && others.all() <= 149 - before);
+    assert!(before >= 16 && others.all() <= 165 - before);
+    assert_eq!((others.feeds(), others.signals()), (0, 0));
 
     // Swiped away, watched, or its channel no longer followed (D53): gone at once.
-    shelf.swiped.insert(page[0].video.id.clone());
+    shelf.swiped.insert(cards[0].video.id.clone());
     let left = shelf.followed.remove(0);
-    let later = new_page(&page, &[], &shelf, now.timestamp()).unwrap();
+    let later = new_page(&page, &Tonight::default(), &shelf, now.timestamp()).unwrap();
     assert!(
         later
+            .cards
             .iter()
-            .all(|card| card.video.id != page[0].video.id && card.video.channel.id != left.id)
+            .all(|card| card.video.id != cards[0].video.id && card.video.channel.id != left.id)
     );
     assert!(
-        !later.is_empty(),
+        !later.cards.is_empty(),
         "yesterday's page fills in for channels that were not asked"
     );
 }

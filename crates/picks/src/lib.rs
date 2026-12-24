@@ -20,11 +20,12 @@ mod pool;
 mod progress;
 mod rank;
 mod reads;
+mod streams;
 mod votes;
 
 pub use choose::{Night, choose};
 pub use forget::forget;
 pub use more::more_like_this;
-pub use new_page::{Asked, look_for_new, new_page};
+pub use new_page::{Asked, NewPage, Tonight, look_for_new, new_page};
 pub use past::{Past, Watched};
 pub use reads::Reads;

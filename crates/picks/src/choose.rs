@@ -11,8 +11,8 @@ use trochlea_youtube::{Card, YouTube};
 
 use crate::{
     forget::keep_reasons,
-    new_page::tonight,
-    night::{Asking, Checked, Limit},
+    new_page::{NewPage, tonight},
+    night::{Answers, Asking, Checked, Limit},
     past::{Past, Watched},
     plan::{self, BESIDE, CHECKS, HISTORY, REQUESTS, Seed, Why},
     pool::{self, Found, Offer, Standing},
@@ -28,6 +28,9 @@ pub struct Night {
     /// Any moment of that day. Only its time zone counts, so a night that starts late chooses the same.
     pub now: ZonedDateTime,
     pub reads: Reads,
+    /// The New page of the night before, so that this one asks only for streams that nobody knows. The first night has an
+    /// empty one, and asks more. Keep it until the set of this night is in place: a night that goes on needs it again.
+    pub before: NewPage,
 }
 
 /// So many of the videos he watched last say how much he watches a channel he follows.
@@ -53,7 +56,7 @@ pub fn choose(
 ) -> Result<DailySet, Trouble> {
     let mut asking = Asking::new(youtube, Progress::open(progress, night.day));
     let watched = past.watched(HISTORY)?;
-    let new = tonight(night, &past.followed()?, &mut asking)?;
+    let new = tonight(night, past, &mut asking)?;
     let background = asking.background(REQUESTS)?;
 
     let newest: Vec<_> = new
@@ -67,7 +70,11 @@ pub fn choose(
         Why::Watched { .. } => Ok(!past.is_done_with(&seed.video)?),
         Why::Follows { .. } => Ok(false),
     };
-    let (beside, trouble) = asking.each(
+    let Answers {
+        found: beside,
+        trouble,
+        ..
+    } = asking.each(
         &seeds,
         Limit::Others(REQUESTS - CHECKS),
         |seed| format!("beside {}", seed.video.as_str()),

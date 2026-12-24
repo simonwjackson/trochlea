@@ -1,7 +1,8 @@
 //! What one night asks about.
 //!
 //! The feed of every followed channel is asked every night, so that a new video has its one chance the next morning
-//! (D30). Feeds are small and come from a server of their own, so they have a limit of their own, [`FEEDS`].
+//! (D30), and so is the feed of its streams, see [`crate::streams`]. Feeds are small and come from a server of their own,
+//! so they have a limit of their own: [`FEEDS`] channels.
 //!
 //! Everything else together has fewer than 150 requests. An import can bring years of history, so the nights take
 //! turns. Whose turn it is follows from the date alone, and nothing has to be remembered:
@@ -26,8 +27,10 @@ pub(crate) const FEEDS: usize = 300;
 pub(crate) const REQUESTS: u32 = 149;
 /// How many channels are asked for a list, in turns, when the feeds do not answer.
 pub(crate) const LISTS: usize = 36;
-/// How many followed channels are asked for finished streams.
-pub(crate) const STREAMS: usize = 8;
+/// How many channels are asked for a list of their streams, in turns, when the feeds of streams do not answer.
+pub(crate) const LISTS_WITHOUT_SIGNAL: usize = 8;
+/// What the neutral searches take: eight, and what stands beside the first video of each.
+pub(crate) const NEUTRAL_REQUESTS: u32 = 16;
 /// How many videos the night asks for what stands beside them.
 pub(crate) const BESIDE: usize = 68;
 /// Requests kept back for the pages of the picks, to see whether they play: twelve, and some that do not.
