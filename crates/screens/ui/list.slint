@@ -1,0 +1,407 @@
+// A list. The words wait, and the picture comes with the light.
+import { Face, Hand, Keys, Layer, Letters, Line, Lines, Look, Tone, Way } from "tokens.slint";
+import { Bone, CutLine, Finger, CutView, Plate, PlateView, Press, PressView, Sink, Sweep } from "parts.slint";
+
+// A row. It is written twice: as it waits, and in the light.
+export struct RowView {
+    y: length,
+    height: length,
+    on: bool,
+    waiting: [Line],
+    shining: [Line],
+    spoken: string,
+}
+
+// The video in the light: its picture, Play, and what he can do.
+export struct ShotView {
+    there: bool,
+    has-picture: bool,
+    picture: image,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    glow: image,
+    glow-x: length,
+    glow-y: length,
+    glow-width: length,
+    glow-height: length,
+    glow-strength: float,
+    blade: CutView,
+    plate: PlateView,
+    presses: [PressView],
+}
+
+export struct FilterView {
+    press: PressView,
+    there: bool,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+}
+
+export struct HeadView {
+    // The first capitals of the name.
+    x: length,
+    y: length,
+    size: length,
+    name: string,
+    field: bool,
+    hint: string,
+    width: length,
+    has-follow: bool,
+    follow: PressView,
+    filters: [FilterView],
+}
+
+export struct ListView {
+    // He sees it from here to there.
+    top: length,
+    bottom: length,
+    length: length,
+    beside: bool,
+    // A swipe puts a row away.
+    can-go: bool,
+    // The part of the window that rolls.
+    roll-width: length,
+    // How far a finger may miss a row.
+    reach: length,
+    // What rolls away sinks into the dark behind the head.
+    veil: length,
+    veil-width: length,
+    sink-width: length,
+    head: HeadView,
+    days: [Line],
+    has-more: bool,
+    more: PressView,
+    nothing: [Line],
+    has-nothing-act: bool,
+    nothing-act: PressView,
+    cut: CutView,
+}
+
+component Shot inherits Layer {
+    in property <ShotView> shot;
+    in property <bool> on;
+    in property <bool> can-go;
+    in property <bool> rolls;
+    callback press(id: int);
+    callback away();
+    visible: self.opacity > 0;
+    opacity: root.on ? 1 : 0;
+    animate opacity { duration: Look.fade; easing: linear; }
+
+    Image {
+        x: shot.glow-x;
+        y: shot.glow-y;
+        width: shot.glow-width;
+        height: shot.glow-height;
+        source: shot.glow;
+        opacity: shot.glow-strength;
+        image-fit: fill;
+        accessible-role: none;
+    }
+    CutLine { cut: shot.blade; }
+    Image {
+        x: shot.x;
+        y: shot.y;
+        width: shot.width;
+        height: shot.height;
+        source: shot.picture;
+        opacity: shot.has-picture ? 1 : 0;
+        animate opacity { duration: Look.fade; easing: linear; }
+        image-fit: fill;
+        accessible-role: none;
+    }
+    if root.on && root.can-go && shot.there: Finger {
+        x: shot.x;
+        y: shot.y;
+        width: shot.width;
+        height: shot.height;
+        can-go: true;
+        rolls: root.rolls;
+        swept => { root.away(); }
+    }
+    if root.on && shot.there: Plate {
+        plate: shot.plate;
+        act => { root.press(shot.plate.id); }
+    }
+    for press in shot.presses: Press {
+        press: press;
+        enabled: root.on;
+        act => { root.press(press.id); }
+    }
+}
+
+component Row {
+    in property <RowView> view;
+    in property <length> reach;
+    in property <int> place;
+    in property <int> all;
+    callback light();
+    callback away();
+    in property <bool> can-go: false;
+    callback pointed();
+    x: 0px;
+    y: view.y;
+    height: view.height;
+    animate y { duration: Look.row; easing: Way.row; }
+    accessible-role: list-item;
+    accessible-label: view.spoken;
+    accessible-item-index: root.place;
+    accessible-item-count: root.all;
+    accessible-item-selectable: true;
+    accessible-item-selected: view.on;
+    accessible-action-default => { root.light(); }
+
+    Finger {
+        y: -root.reach;
+        height: parent.height + 2 * root.reach;
+        can-go: root.can-go;
+        rolls: true;
+        tapped => { root.light(); }
+        swept => { root.away(); }
+        pointed => { root.pointed(); }
+    }
+    Rectangle {
+        opacity: view.on ? 0 : 1;
+        animate opacity { duration: Look.fade; easing: linear; }
+        Lines { lines: view.waiting; }
+    }
+    Rectangle {
+        opacity: view.on ? 1 : 0;
+        animate opacity { duration: Look.fade; easing: linear; }
+        Lines { lines: view.shining; }
+    }
+}
+
+component Head inherits Layer {
+    in property <HeadView> head;
+    in-out property <string> typed;
+    callback press(id: int);
+    callback edited(text: string);
+    callback entered();
+    public function type() {
+        line.focus();
+        root.to-the-end();
+    }
+    // Behind the last letter, however many there are.
+    public function to-the-end() { line.set-selection-offsets(100000, 100000); }
+
+    if !head.field: Letters {
+        x: head.x;
+        capitals: head.y;
+        size: head.size;
+        face: Face.strong;
+        tone: Tone.bone;
+        text: head.name;
+        accessible-role: text;
+        accessible-label: head.name;
+    }
+    if head.field && line.text == "": Letters {
+        x: head.x;
+        capitals: head.y;
+        size: head.size;
+        face: Face.strong;
+        tone: Tone.third;
+        text: head.hint;
+    }
+    line := TextInput {
+        visible: head.field;
+        enabled: head.field;
+        x: head.x;
+        y: head.y - Look.above-capitals * head.size;
+        width: head.width;
+        text <=> root.typed;
+        font-family: "Asap Page";
+        font-weight: 700;
+        font-size: head.size;
+        color: Look.bone;
+        selection-background-color: Look.bone;
+        selection-foreground-color: Look.night;
+        text-cursor-width: 2px;
+        accessible-role: text-input;
+        accessible-label: head.hint;
+        accessible-value: self.text;
+        edited => { root.edited(self.text); }
+        accepted => { root.entered(); }
+    }
+    // The caret says that he can type here, also while the light is somewhere else.
+    if head.field && line.text != "" && !line.has-focus: Rectangle {
+        x: head.x + written.preferred-width + 3px;
+        y: head.y - 0.2 * head.size;
+        width: 2px;
+        height: 1.1 * head.size;
+        background: Look.bone;
+    }
+    written := Letters {
+        visible: false;
+        size: head.size;
+        face: Face.strong;
+        text: line.text;
+    }
+    if head.has-follow: Press {
+        press: head.follow;
+        act => { root.press(head.follow.id); }
+    }
+    for filter in head.filters: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        if filter.there: Bone {
+            x: filter.x;
+            y: filter.y;
+            width: filter.width;
+            height: filter.height;
+            left: true;
+            right: true;
+        }
+        Press {
+            press: filter.press;
+            act => { root.press(filter.press.id); }
+        }
+    }
+}
+
+export component ListPage inherits Layer {
+    in property <ListView> list;
+    in property <[RowView]> rows;
+    // The picture that comes, and the one that goes.
+    in property <ShotView> shot-a;
+    in property <ShotView> shot-b;
+    in property <bool> a-on;
+    in-out property <string> typed <=> head.typed;
+    out property <length> rolled: -roll.content-y;
+    callback press(id: int);
+    callback light(row: int);
+    callback away(row: int);
+    // The picture in the light is as good as its row.
+    callback away-lit();
+    // A finger swiped here, from the top of the list.
+    callback away-at(y: length);
+    callback edited(text: string);
+    callback entered();
+    accessible-role: main;
+
+    public function type() { head.type(); }
+    public function to-the-end() { head.to-the-end(); }
+    // The list rolls together with its rows, so that the one under the finger stays there.
+    public function roll-to(y: length, at-once: bool) {
+        roll.at-once = at-once;
+        roll.content-y = -y;
+        roll.at-once = true;
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        CutLine { cut: list.cut; }
+        if list.beside: Rectangle {
+            Shot { shot: root.shot-a; on: root.a-on; can-go: list.can-go; press(id) => { root.press(id); } away => { root.away-lit(); } }
+            Shot { shot: root.shot-b; on: !root.a-on; can-go: list.can-go; press(id) => { root.press(id); } away => { root.away-lit(); } }
+        }
+    }
+    // It hears where a finger is, also while the list rolls with it, and decides when the finger has gone.
+    hand := TouchArea {
+        property <length> from-x;
+        property <length> from-y;
+        // How far the list was rolled then.
+        property <length> from-rolled;
+        x: 0px;
+        y: list.top;
+        width: list.roll-width;
+        height: list.bottom - list.top;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.move && event.touch-finger-id == 0 && !self.pressed) { Hand.mouse = true; }
+        }
+        changed has-hover => {
+            if (self.has-hover) {
+                self.from-x = self.mouse-x;
+                self.from-y = self.mouse-y;
+                self.from-rolled = -roll.content-y;
+            } else {
+                // Over the screen, and not in the list: that goes along with a finger that rolls it.
+                if (list.can-go && !Hand.mouse && Sweep.is(self.mouse-x - self.from-x, self.mouse-y - self.from-y)) {
+                    root.away-at(self.from-y + self.from-rolled);
+                }
+                Hand.mouse = false;
+            }
+        }
+        Rectangle {
+            clip: true;
+            roll := Flickable {
+                in-out property <bool> at-once: true;
+                interactive: list.length > list.bottom + 1px;
+                content-width: self.width;
+                content-height: max(list.length - list.top, self.height);
+                animate content-y { duration: self.at-once ? 0ms : Look.row; easing: Way.row; }
+                Rectangle {
+                    x: 0px;
+                    y: -list.top;
+                    width: list.roll-width;
+                    height: list.length;
+                    accessible-role: AccessibleRole.list;
+                    if !list.beside: Rectangle {
+                        Shot { shot: root.shot-a; on: root.a-on; can-go: list.can-go; rolls: true; press(id) => { root.press(id); } away => { root.away-lit(); } }
+                        Shot { shot: root.shot-b; on: !root.a-on; can-go: list.can-go; rolls: true; press(id) => { root.press(id); } away => { root.away-lit(); } }
+                    }
+                    for day in list.days: Letters {
+                        x: day.x;
+                        capitals: day.y;
+                        animate capitals { duration: Look.row; easing: Way.row; }
+                        size: day.size;
+                        face: day.face;
+                        tone: day.tone;
+                        text: day.text;
+                        accessible-role: text;
+                        accessible-label: day.text;
+                    }
+                    for row[i] in root.rows: Row {
+                        width: list.roll-width;
+                        view: row;
+                        reach: list.reach;
+                        place: i;
+                        all: root.rows.length;
+                        light => { root.light(i); }
+                        can-go: list.can-go;
+                        away => { root.away(i); }
+                        // In a narrow window the page would jump under every pointer that passes.
+                        pointed => { if (list.beside && !row.on) { root.light(i); } }
+                    }
+                    if list.has-more: Press {
+                        press: list.more;
+                        animate y { duration: Look.row; easing: Way.row; }
+                        act => { root.press(list.more.id); }
+                    }
+                    Lines { lines: list.nothing; }
+                    if list.has-nothing-act: Press {
+                        press: list.nothing-act;
+                        act => { root.press(list.nothing-act.id); }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        x: 0px;
+        y: list.top;
+        width: list.veil-width;
+        height: list.veil;
+        opacity: clamp(-roll.content-y / 24px, 0, 1);
+        background: @linear-gradient(180deg, Look.night 0%, Look.night 80%, Look.night.transparentize(1) 100%);
+    }
+    head := Head {
+        head: list.head;
+        press(id) => { root.press(id); }
+        edited(text) => { root.edited(text); }
+        entered => { root.entered(); }
+    }
+    if list.length > list.bottom: Sink {
+        x: 0px;
+        y: list.bottom - 40px;
+        width: list.sink-width;
+        height: 40px;
+    }
+}

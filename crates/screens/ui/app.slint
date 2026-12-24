@@ -1,0 +1,113 @@
+import { Keys, Look } from "tokens.slint";
+import { FrameView, Here, NoticeLine, NoticeView, Tools } from "frame.slint";
+import { SayPage, SayView } from "say.slint";
+import { ListPage, ListView, RowView, ShotView } from "list.slint";
+
+export { Look, Keys }
+
+export enum Showing { nothing, words, list }
+
+export component App inherits Window {
+    in property <Showing> showing;
+    in property <FrameView> frame;
+    in property <NoticeView> notice;
+    in property <SayView> say;
+    in property <ListView> list;
+    in property <[RowView]> rows;
+    in property <ShotView> shot-a;
+    in property <ShotView> shot-b;
+    in property <bool> a-on: true;
+    in-out property <string> typed <=> list-page.typed;
+    out property <length> rolled: root.showing == Showing.words ? root.words-rolled : list-page.rolled;
+    property <length> words-rolled;
+
+    // Everything that can be pressed has a number, and only the last drawing knows what it means.
+    callback pressed(id: int);
+    callback back();
+    callback go(here: Here);
+    callback light(row: int);
+    callback swiped(row: int);
+    callback swiped-lit();
+    callback swiped-at(y: length);
+    callback edited(text: string);
+    callback entered();
+    // The arrow keys move the light, and Enter plays what stands in it.
+    callback step(by: int);
+    callback play();
+    callback resized();
+    // Something waits in the queue of the teller.
+    callback told();
+
+    public function type() { list-page.type(); }
+    public function to-the-end() { list-page.to-the-end(); }
+    public function roll-to(y: length, at-once: bool) { list-page.roll-to(y, at-once); }
+    public function listen() { keys.focus(); }
+
+    title: "Trochlea";
+    background: Look.night;
+    default-font-family: "Asap Page";
+    preferred-width: 1100px;
+    preferred-height: 760px;
+    min-width: 300px;
+    min-height: 240px;
+    forward-focus: keys;
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) { Keys.used = true; }
+            return reject;
+        }
+        key-pressed(event) => {
+            if (event.text == Key.Escape || event.text == Key.Back) {
+                root.back();
+                return accept;
+            }
+            if (root.showing == Showing.list && event.text == Key.DownArrow) {
+                root.step(1);
+                return accept;
+            }
+            if (root.showing == Showing.list && event.text == Key.UpArrow) {
+                root.step(-1);
+                return accept;
+            }
+            if (root.showing == Showing.list && event.text == Key.Return) {
+                root.play();
+                return accept;
+            }
+            return reject;
+        }
+        if root.showing == Showing.words: SayPage {
+            init => { root.words-rolled = 0px; }
+            changed rolled => { root.words-rolled = self.rolled; }
+            say: root.say;
+            press(id) => { root.pressed(id); }
+            typed(text) => { root.edited(text); }
+        }
+        list-page := ListPage {
+            visible: root.showing == Showing.list;
+            list: root.list;
+            rows: root.rows;
+            shot-a: root.shot-a;
+            shot-b: root.shot-b;
+            a-on: root.a-on;
+            press(id) => { root.pressed(id); }
+            light(row) => { root.light(row); }
+            away(row) => { root.swiped(row); }
+            away-lit => { root.swiped-lit(); }
+            away-at(y) => { root.swiped-at(y); }
+            edited(text) => { root.edited(text); }
+            entered => { root.entered(); }
+        }
+        if root.notice.there: NoticeLine {
+            notice: root.notice;
+            press(id) => { root.pressed(id); }
+        }
+        if !root.frame.bare: Tools {
+            frame: root.frame;
+            back => { root.back(); }
+            go(here) => { root.go(here); }
+        }
+    }
+}

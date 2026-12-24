@@ -1,0 +1,297 @@
+// The parts of every page: a plate, a word that can be pressed, an icon that can be pressed, and the one cut.
+import { Face, Hand, Keys, Layer, Letters, Look, Tone, Way } from "tokens.slint";
+import { Icon, Mark } from "icons.slint";
+
+// Where something can be pressed, by hand and by key. Everything that acts is one of these.
+export component Pressable inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> checked;
+    in property <bool> is-choice;
+    // How far the frame of the keyboard stands inside of this. Outside of it when less than nothing.
+    in property <length> frame-side: 0px;
+    in property <length> frame-trim: 7px;
+    out property <bool> held: touch.pressed && touch.has-hover;
+    out property <bool> focused: keys.has-focus && Keys.used;
+    callback act();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: root.is-choice;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.act(); }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.act(); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { Keys.used = false; }
+            if (event.kind == PointerEventKind.move && event.touch-finger-id == 0 && !self.pressed) { Hand.mouse = true; }
+        }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.act();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    @children
+    // A thin frame of bone that leans like the cut, and stands clear of the thing itself.
+    if root.focused: Path {
+        property <length> high: self.height;
+        property <length> foot: Look.lean * self.high / 2;
+        x: root.frame-side;
+        y: root.frame-trim;
+        width: root.width - 2 * root.frame-side;
+        height: root.height - 2 * root.frame-trim;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        stroke: Look.bone;
+        stroke-width: 2px;
+        stroke-line-join: miter;
+        MoveTo { x: -parent.foot / 1px; y: 0; }
+        LineTo { x: (parent.width - parent.foot) / 1px; y: 0; }
+        LineTo { x: (parent.width + parent.foot) / 1px; y: parent.height / 1px; }
+        LineTo { x: parent.foot / 1px; y: parent.height / 1px; }
+        Close { }
+    }
+}
+
+// A piece of bone. One or both of its sides are the cut.
+export component Bone inherits Path {
+    in property <bool> left;
+    in property <bool> right;
+    property <float> foot: Look.lean * self.height / 1px;
+    viewbox-width: self.width / 1px;
+    viewbox-height: self.height / 1px;
+    fill: Look.bone;
+    MoveTo { x: 0; y: 0; }
+    LineTo { x: root.width / 1px - (root.right ? root.foot : 0); y: 0; }
+    LineTo { x: root.width / 1px; y: root.height / 1px; }
+    LineTo { x: root.left ? root.foot : 0; y: root.height / 1px; }
+    Close { }
+}
+
+export struct PlateView {
+    id: int,
+    there: bool,
+    text: string,
+    label: string,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    left: bool,
+    right: bool,
+    size: length,
+    mark: Mark,
+    mark-size: length,
+    // The words stand in the middle of what the cut leaves.
+    aside: length,
+}
+
+// The one thing to do.
+export component Plate inherits Pressable {
+    in property <PlateView> plate;
+    x: plate.x;
+    // At least 44 px for a finger, however low it is drawn.
+    y: plate.y + min(0px, plate.height - 44px);
+    width: plate.width;
+    height: max(44px, plate.height);
+    label: plate.label == "" ? plate.text : plate.label;
+    frame-side: -5px;
+    frame-trim: -4px;
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: plate.height;
+        property <length> before: plate.mark == Mark.none ? 0px : plate.mark-size + 8px;
+        property <length> start: (self.width - self.before - words.preferred-width) / 2 + plate.aside;
+        Bone {
+            left: plate.left;
+            right: plate.right;
+            fill: root.held ? Look.held : Look.bone;
+        }
+        Icon {
+            x: parent.start;
+            y: (parent.height - self.height) / 2;
+            width: plate.mark-size;
+            mark: plate.mark;
+            colour: Look.night;
+            line: 2px;
+        }
+        words := Letters {
+            x: parent.start + parent.before;
+            capitals: parent.height / 2 - (Look.half-capitals - 0.011) * plate.size;
+            size: plate.size;
+            face: Face.strong;
+            tone: Tone.night;
+            text: plate.text;
+        }
+    }
+}
+
+export struct PressView {
+    id: int,
+    text: string,
+    label: string,
+    // Of the letters, or of the icon before them.
+    x: length,
+    middle: length,
+    // How far it answers beside its letters.
+    beside: length,
+    // How wide it is with its icon.
+    width: length,
+    size: length,
+    face: Face,
+    tone: Tone,
+    mark: Mark,
+    mark-size: length,
+    after-mark: length,
+    line: length,
+}
+
+// A word that can be pressed. It answers on at least 44 px, both ways.
+export component Press inherits Pressable {
+    in property <PressView> press;
+    x: press.x - press.beside;
+    y: press.middle - 22px;
+    width: press.width + 2 * press.beside;
+    height: 44px;
+    label: press.label == "" ? press.text : press.label;
+    property <length> before: press.mark == Mark.none ? 0px : press.mark-size + press.after-mark;
+
+    Rectangle {
+        opacity: root.held ? 0.6 : 1;
+        Icon {
+            x: press.beside;
+            y: (parent.height - self.height) / 2;
+            width: press.mark-size;
+            mark: press.mark;
+            colour: Look.tone(press.tone);
+            line: press.line;
+        }
+        Letters {
+            x: press.beside + root.before;
+            capitals: parent.height / 2 - (Look.half-capitals - 0.011) * press.size;
+            size: press.size;
+            face: press.face;
+            tone: press.tone;
+            text: press.text;
+        }
+    }
+}
+
+// An icon that can be pressed. x and y are its middle.
+export component IconKey inherits Pressable {
+    in property <Mark> mark;
+    in property <length> size;
+    in property <length> line: 1.6px;
+    in property <Tone> tone: Tone.bone;
+    width: 48px;
+    height: 48px;
+    frame-side: 2px;
+    frame-trim: 2px;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.size;
+        mark: root.mark;
+        line: root.line;
+        colour: Look.tone(root.tone);
+        opacity: root.held ? 0.6 : 1;
+    }
+}
+
+// Whether a movement is a swipe: far enough, and much more across than down.
+export global Sweep {
+    public pure function is(across: length, down: length) -> bool {
+        return abs(across) > 56px && abs(across) > 2 * abs(down);
+    }
+}
+
+// Where a press moves the light, or swipes something away.
+export component Finger inherits TouchArea {
+    in property <bool> can-go;
+    // A list that rolls takes every movement of a finger for itself that goes 8 px down, however far it goes across. So the
+    // list decides about fingers, and here only the mouse counts.
+    in property <bool> rolls;
+    callback tapped();
+    callback swept();
+    // Only a pointer that moves takes the light along. A row that slides under a resting one does not.
+    callback pointed();
+    property <bool> sweeps: root.can-go && Sweep.is(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+    clicked => { if (!root.sweeps) { root.tapped(); } }
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down) { Keys.used = false; }
+        if (event.kind == PointerEventKind.up && root.sweeps && (!root.rolls || event.touch-finger-id == 0)) { root.swept(); }
+        if (event.kind == PointerEventKind.move && event.touch-finger-id == 0 && !self.pressed) {
+            Hand.mouse = true;
+            root.pointed();
+        }
+    }
+}
+
+export struct CutView {
+    there: bool,
+    // Where it stands at its top, and where it begins and ends.
+    x: length,
+    top: length,
+    end: length,
+    // Where it catches light.
+    lit: bool,
+    light-from: length,
+    light-to: length,
+    // All of it is light, and it has no soft ends.
+    bright: bool,
+}
+
+// A piece of the cut, from one height to another.
+component CutPiece inherits Path {
+    in property <length> begins;
+    in property <length> from;
+    in property <length> to;
+    property <length> thick: 1.5px;
+    property <float> foot: Look.lean * self.height / 1px;
+    x: root.begins - root.thick / 2;
+    y: root.from;
+    width: root.thick + Look.lean * self.height;
+    height: max(0px, root.to - root.from);
+    viewbox-width: self.width / 1px;
+    viewbox-height: self.height / 1px;
+    MoveTo { x: 0; y: 0; }
+    LineTo { x: root.thick / 1px; y: 0; }
+    LineTo { x: root.thick / 1px + root.foot; y: root.height / 1px; }
+    LineTo { x: root.foot; y: root.height / 1px; }
+    Close { }
+}
+
+// The one cut: a thin, quiet line in its own dark. It catches light only where the lit picture touches it.
+export component CutLine inherits Layer {
+    in property <CutView> cut;
+    if root.cut.there && !root.cut.bright: CutPiece {
+        begins: root.cut.x;
+        from: root.cut.top;
+        to: root.cut.end;
+        fill: Look.cut;
+    }
+    if root.cut.there && root.cut.lit: CutPiece {
+        begins: root.cut.x + Look.lean * (self.from - root.cut.top);
+        from: root.cut.light-from;
+        to: root.cut.light-to;
+        fill: root.cut.bright ? Look.bone : @linear-gradient(180deg, Look.bone.transparentize(1) 0%, Look.bone 18%, Look.bone 82%, Look.bone.transparentize(1) 100%);
+        animate from, to { duration: Look.row; easing: Way.row; }
+    }
+}
+
+// What goes on below sinks into the dark.
+export component Sink inherits Rectangle {
+    background: @linear-gradient(180deg, Look.night.transparentize(1) 0%, Look.night 100%);
+}

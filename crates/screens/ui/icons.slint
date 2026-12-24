@@ -1,0 +1,42 @@
+// Icons in one stroke, on a grid of 24. Some are redrawn from Lucide.
+import { Look } from "tokens.slint";
+
+export enum Mark { none, play, search, fresh, history, settings, shut, back, plus, check, away }
+
+global Shapes {
+    public pure function of(mark: Mark) -> string {
+        if (mark == Mark.search) { return "M3.5 11a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0-15 0M20.5 20.5l-4.2-4.2"; }
+        if (mark == Mark.fresh) { return "M8 3.5h8M5.5 7h13M4 10.5h16a1 1 0 0 1 1 1v8.500a1 1 0 0 1-1 1h-16a1 1 0 0 1-1-1v-8.500a1 1 0 0 1 1-1zM10.4 13.4l4.2 2.35l-4.2 2.35z"; }
+        if (mark == Mark.history) { return "M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l3.5 2"; }
+        if (mark == Mark.settings) { return "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"; }
+        if (mark == Mark.shut) { return "M15 18l-.722-3.25M2 8a10.645 10.645 0 0 0 20 0M20 15l-1.726-2.05M4 15l1.726-2.05M9 18l.722-3.25"; }
+        if (mark == Mark.back) { return "M12 19l-7-7l7-7M19 12H5"; }
+        if (mark == Mark.plus) { return "M5 12h14M12 5v14"; }
+        if (mark == Mark.check) { return "M5 12.5l4.5 4.5L19 7.5"; }
+        if (mark == Mark.away) { return "M14 4h6v6M20 4l-9.5 9.5M18 14v4.500a1.500 1.500 0 0 1-1.500 1.500h-11a1.500 1.500 0 0 1-1.500-1.500v-11a1.500 1.500 0 0 1 1.500-1.500H10"; }
+        return "";
+    }
+}
+
+// width says how large it is, and line how thick its stroke.
+export component Icon {
+    in property <Mark> mark;
+    in property <color> colour: Look.bone;
+    in property <length> line: 1.6px;
+    height: self.width;
+    if root.mark == Mark.play: Path {
+        viewbox-width: 12;
+        viewbox-height: 12;
+        fill: root.colour;
+        commands: "M1.5 0L12 6L1.5 12z";
+    }
+    if root.mark != Mark.play && root.mark != Mark.none: Path {
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.colour;
+        stroke-width: root.line;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: Shapes.of(root.mark);
+    }
+}

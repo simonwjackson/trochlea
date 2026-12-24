@@ -1,0 +1,188 @@
+// A page of words. Left of the cut stands what it is, across the cut what he can do about it.
+import { Face, Keys, Layer, Letters, Line, Lines, Look, Tone } from "tokens.slint";
+import { Icon, Mark } from "icons.slint";
+import { Bone, CutLine, CutView, Plate, PlateView, Press, PressView, Pressable, Sink } from "parts.slint";
+
+export struct CellView {
+    id: int,
+    text: string,
+    label: string,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    size: length,
+    on: bool,
+}
+
+export enum Across { word, choice, plate }
+
+// One thing that stands across the cut.
+export struct AcrossView {
+    kind: Across,
+    word: PressView,
+    choice: CellView,
+    plate: PlateView,
+}
+
+export struct FieldView {
+    there: bool,
+    hint: string,
+    typed: string,
+    x: length,
+    middle: length,
+    width: length,
+    size: length,
+    mark-size: length,
+}
+
+export struct SayView {
+    // Where the page begins, how high it is, and how long.
+    top: length,
+    height: length,
+    length: length,
+    door: bool,
+    light: image,
+    cut: CutView,
+    lines: [Line],
+    // From top to bottom and from left to right, because Tab goes that way.
+    across: [AcrossView],
+    field: FieldView,
+    // What a screen reader says: every pair, one after the other.
+    spoken: [string],
+}
+
+// One of several choices, side by side. The chosen one stands on bone.
+component Cell inherits Pressable {
+    accessible-role: radio-button;
+    in property <CellView> cell;
+    x: cell.x;
+    y: cell.y + cell.height / 2 - 22px;
+    width: cell.width;
+    height: 44px;
+    label: cell.label;
+    is-choice: true;
+    checked: cell.on;
+    frame-side: cell.on ? -5px : 0px;
+    frame-trim: cell.on ? (44px - cell.height) / 2 - 4px : 2px;
+    if cell.on: Bone {
+        y: (parent.height - self.height) / 2;
+        height: cell.height;
+        left: true;
+        right: true;
+        fill: root.held ? Look.held : Look.bone;
+    }
+    Letters {
+        x: (parent.width - self.width) / 2;
+        capitals: parent.height / 2 - (Look.half-capitals - 0.011) * cell.size;
+        size: cell.size;
+        face: cell.on ? Face.strong : Face.text;
+        tone: cell.on ? Tone.night : Tone.third;
+        text: cell.text;
+    }
+}
+
+export component SayPage inherits Layer {
+    in property <SayView> say;
+    out property <length> rolled: -roll.content-y;
+    callback press(id: int);
+    callback typed(text: string);
+    accessible-role: main;
+
+    if say.door: Image {
+        y: say.top;
+        width: root.width;
+        height: say.height;
+        source: say.light;
+        image-fit: fill;
+        accessible-role: none;
+    }
+    Rectangle {
+        x: 0px;
+        y: say.top;
+        width: root.width;
+        height: say.height;
+        clip: true;
+        CutLine { cut: say.cut; }
+        // A long list rolls. The cut does not, so what stands across it slides along it.
+        roll := Flickable {
+            interactive: say.length > say.height + 1px;
+            content-width: root.width;
+            content-height: max(say.length, say.height);
+            Lines { lines: say.lines; }
+            for spoken in say.spoken: Rectangle {
+                accessible-role: text;
+                accessible-label: spoken;
+                width: 1px;
+                height: 1px;
+            }
+            if say.field.there: Rectangle {
+                x: say.field.x;
+                y: say.field.middle - 22px;
+                width: say.field.width;
+                height: 44px;
+                Icon {
+                    x: 0px;
+                    y: (parent.height - self.height) / 2;
+                    width: say.field.mark-size;
+                    mark: Mark.search;
+                    colour: line.text == "" ? Look.third : Look.bone;
+                }
+                TouchArea {
+                    mouse-cursor: text;
+                    clicked => { line.focus(); }
+                }
+                if line.text == "": Letters {
+                    x: line.x;
+                    capitals: line.y + Look.above-capitals * self.size;
+                    size: say.field.size;
+                    tone: Tone.third;
+                    text: say.field.hint;
+                }
+                line := TextInput {
+                    x: say.field.mark-size + 8px;
+                    y: parent.height / 2 - (Look.half-capitals - 0.011 + Look.above-capitals) * say.field.size;
+                    width: parent.width - self.x;
+                    text: say.field.typed;
+                    font-family: "Asap Page";
+                    font-weight: 500;
+                    font-size: say.field.size;
+                    color: Look.bone;
+                    selection-background-color: Look.bone;
+                    selection-foreground-color: Look.night;
+                    text-cursor-width: 2px;
+                    accessible-role: text-input;
+                    accessible-label: say.field.hint;
+                    accessible-value: self.text;
+                    edited => { root.typed(self.text); }
+                }
+            }
+            Rectangle {
+                x: Look.lean * roll.content-y;
+                y: 0px;
+                width: root.width;
+                height: parent.height;
+                for thing in say.across: Layer {
+                    if thing.kind == Across.word: Press {
+                        press: thing.word;
+                        act => { root.press(thing.word.id); }
+                    }
+                    if thing.kind == Across.choice: Cell {
+                        cell: thing.choice;
+                        act => { root.press(thing.choice.id); }
+                    }
+                    if thing.kind == Across.plate: Plate {
+                        plate: thing.plate;
+                        act => { root.press(thing.plate.id); }
+                    }
+                }
+            }
+        }
+    }
+    // The page goes on below.
+    if say.length > say.height + 1px: Sink {
+        x: 0px;
+        y: say.top + say.height - 36px;
+        height: 36px;
+    }
+}

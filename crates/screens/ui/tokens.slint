@@ -1,0 +1,101 @@
+// Colours, letters and movement. The sizes come from the layout, because they follow the window.
+import "../../layout/fonts/AsapPage-Text.ttf";
+import "../../layout/fonts/AsapPage-Strong.ttf";
+import "../../layout/fonts/AsapPageTight-Text.ttf";
+
+export enum Tone { bone, second, third, gone, night }
+export enum Face { text, strong, tight }
+
+export global Look {
+    // How far the one cut leans: for every px down, x moves by this much. The layout says it, once for everything.
+    in property <float> lean;
+    // He wants less movement.
+    in property <bool> still;
+
+    out property <color> night: #000000;
+    out property <color> bone: #f4f0e7;
+    out property <color> second: #c2bcb0;
+    out property <color> third: #a09a8e;
+    out property <color> gone: #928c80;
+    // The cut, where no light falls on it.
+    out property <color> cut: #6b655a;
+    // Bone under a finger.
+    out property <color> held: #d3cec2;
+
+    // Rows make room, and everything that belongs to them moves with them.
+    out property <duration> row: root.still ? 0ms : 320ms;
+    // Something appears or goes out.
+    out property <duration> fade: root.still ? 0ms : 160ms;
+
+    // From the top of a line to the top of its capitals, and from there to their middle, as parts of the size.
+    out property <float> above-capitals: 0.234;
+    out property <float> half-capitals: 0.35;
+
+    public pure function tone(tone: Tone) -> color {
+        if (tone == Tone.bone) { return root.bone; }
+        if (tone == Tone.second) { return root.second; }
+        if (tone == Tone.third) { return root.third; }
+        if (tone == Tone.gone) { return root.gone; }
+        return root.night;
+    }
+}
+
+// How rows move. Slint cannot show an easing outside of its own files, so it is not in Look.
+export global Way {
+    out property <easing> row: cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+// Whether he uses the keyboard now. Only then something shows where the focus is.
+export global Keys {
+    in-out property <bool> used;
+}
+
+// Holds other things, and has their corner. A component without a base has no size, and Slint then puts it in the middle.
+export component Layer inherits Rectangle {
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 100%;
+}
+
+// Whether a mouse is over the page. It says where it is before it presses, and a finger does not.
+export global Hand {
+    in-out property <bool> mouse;
+}
+
+// One line of text. y is the top of its capitals.
+export struct Line {
+    text: string,
+    x: length,
+    y: length,
+    size: length,
+    face: Face,
+    tone: Tone,
+}
+
+// Letters that stand by their capitals.
+export component Letters inherits Text {
+    in property <length> capitals;
+    in property <length> size;
+    in property <Face> face;
+    in property <Tone> tone;
+    y: root.capitals - Look.above-capitals * root.size;
+    font-family: root.face == Face.tight ? "Asap Page Tight" : "Asap Page";
+    font-weight: root.face == Face.strong ? 700 : 500;
+    font-size: root.size;
+    color: Look.tone(root.tone);
+    vertical-alignment: top;
+    accessible-role: none;
+}
+
+export component Lines inherits Layer {
+    in property <[Line]> lines;
+    for line in root.lines: Letters {
+        x: line.x;
+        capitals: line.y;
+        size: line.size;
+        face: line.face;
+        tone: line.tone;
+        text: line.text;
+    }
+}

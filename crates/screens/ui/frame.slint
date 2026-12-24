@@ -1,0 +1,93 @@
+// What stands around every page: the four ways out, the way back, and one small line above.
+import { Face, Layer, Letters, Look, Tone } from "tokens.slint";
+import { Mark } from "icons.slint";
+import { IconKey, Press, PressView } from "parts.slint";
+
+export enum Here { none, search, fresh, history, settings }
+
+export struct FrameView {
+    // Nothing else works now, so there are no tools.
+    bare: bool,
+    back: bool,
+    here: Here,
+    pad: length,
+    icon: length,
+    // The strip with the tools.
+    top: length,
+    height: length,
+}
+
+// Always here: at the foot of the window, on the right, in the same order, on every page. The way back is on the other side.
+export component Tools inherits Rectangle {
+    in property <FrameView> frame;
+    callback back();
+    callback go(here: Here);
+    property <length> begins: root.width - frame.pad + 13px - 4 * 48px;
+    x: 0px;
+    y: frame.top;
+    height: frame.height;
+    background: Look.night;
+
+    if frame.back: IconKey {
+        x: frame.pad + 11px - 24px;
+        y: 0px;
+        mark: Mark.back;
+        size: 24px;
+        line: 1.7px;
+        label: "Back";
+        act => { root.back(); }
+    }
+    for tool[i] in [
+        { mark: Mark.search, here: Here.search, label: "Search" },
+        { mark: Mark.fresh, here: Here.fresh, label: "New" },
+        { mark: Mark.history, here: Here.history, label: "History" },
+        { mark: Mark.settings, here: Here.settings, label: "Settings" },
+    ]: IconKey {
+        x: root.begins + i * 48px;
+        y: 0px;
+        mark: tool.mark;
+        size: frame.icon;
+        tone: tool.here == frame.here ? Tone.bone : Tone.third;
+        label: tool.label;
+        act => { root.go(tool.here); }
+    }
+}
+
+export struct NoticeView {
+    there: bool,
+    text: string,
+    more: string,
+    x: length,
+    // The middle of its capitals.
+    middle: length,
+    size: length,
+    more-x: length,
+    has-act: bool,
+    act: PressView,
+}
+
+// What is going on, and what follows from it. It never covers anything: the page stands lower by its height.
+export component NoticeLine inherits Layer {
+    in property <NoticeView> notice;
+    callback press(id: int);
+    accessible-role: text;
+    accessible-label: notice.text + ". " + notice.more;
+    Letters {
+        x: notice.x;
+        capitals: notice.middle - Look.half-capitals * notice.size;
+        size: notice.size;
+        tone: Tone.bone;
+        text: notice.text;
+    }
+    Letters {
+        x: notice.more-x;
+        capitals: notice.middle - Look.half-capitals * notice.size;
+        size: notice.size;
+        tone: Tone.third;
+        text: notice.more;
+    }
+    if notice.has-act: Press {
+        press: notice.act;
+        act => { root.press(notice.act.id); }
+    }
+}
