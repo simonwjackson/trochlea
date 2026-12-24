@@ -297,6 +297,8 @@ pub struct Evening {
     events: Arc<Mutex<Vec<Event>>>,
     seen: Arc<Mutex<Vec<Seen>>>,
     went: Arc<AtomicU32>,
+    /// The screen is busy with something else, and takes no frame.
+    busy: Arc<AtomicBool>,
     samples: Samples,
 }
 
@@ -342,7 +344,8 @@ impl Evening {
             Arc::default(),
             Samples::default(),
         );
-        let frames = screen(&seen, &went);
+        let busy: Arc<AtomicBool> = Arc::default();
+        let frames = screen(&seen, &went, &busy);
         let sound_to = if says.speaker {
             SoundTo::Speaker
         } else {
@@ -393,6 +396,7 @@ impl Evening {
             events: told,
             seen,
             went,
+            busy,
             samples,
         }
     }
@@ -476,12 +480,29 @@ impl Evening {
         self.seen.lock().unwrap().clone()
     }
 
-    /// The first frame of the place that he went to. Before it, one of the old place may still have come: the video
-    /// played until the order arrived.
-    pub fn first_near(&self, at_ms: u32) -> Seen {
-        let seen = self.seen();
-        let near = |frame: &&Seen| frame.at_ms.abs_diff(at_ms.into()) < 5000;
-        *seen.iter().find(near).expect("a frame of the new place")
+    /// Comes back when the player has done everything that it was told before. This call waits, and the orders go one
+    /// after another.
+    pub fn orders_done(&self) {
+        self.player.forget(&VideoId::new("nobodysfilm").unwrap());
+    }
+
+    /// Sends an order and forgets everything until it was obeyed. What is seen after this comes after the order.
+    pub fn go(&self, command: Command) {
+        self.player.send(command);
+        self.orders_done();
+        self.forget();
+    }
+
+    /// The screen takes no frame until it is `free` again. Comes back when one waits for it.
+    pub fn screen_is_busy(&self) {
+        self.busy.store(true, SeqCst);
+        // Only a frame that nobody took can be replaced by the next one.
+        let missed = self.frames.missed();
+        self.wait_until("a frame waits", || self.frames.missed() > missed);
+    }
+
+    pub fn screen_is_free(&self) {
+        self.busy.store(false, SeqCst);
     }
 
     /// How often the picture went away.
@@ -528,16 +549,22 @@ impl Evening {
 }
 
 /// A screen that takes each frame when it is told, and reads it.
-fn screen(seen: &Arc<Mutex<Vec<Seen>>>, went: &Arc<AtomicU32>) -> Frames {
+fn screen(seen: &Arc<Mutex<Vec<Seen>>>, went: &Arc<AtomicU32>, busy: &Arc<AtomicBool>) -> Frames {
     let (wake, woken) = mpsc::channel();
     let frames = Frames::new(move || {
         let _ = wake.send(());
     });
     let (taken, seen, went) = (frames.clone(), seen.clone(), went.clone());
+    let busy = busy.clone();
     thread::spawn(move || {
         while woken.recv().is_ok() {
+            while busy.load(SeqCst) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            // From the frame to the note without a gap, so that `forget` never misses one that is on its way.
+            let mut seen = seen.lock().unwrap();
             match taken.take() {
-                Some(Next::Show(frame)) => seen.lock().unwrap().push(Seen {
+                Some(Next::Show(frame)) => seen.push(Seen {
                     at_ms: frame.at_ms,
                     number: read_bars(&frame),
                 }),

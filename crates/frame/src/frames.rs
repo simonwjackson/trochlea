@@ -76,6 +76,15 @@ impl Frames {
         self.put(Next::Show(frame));
     }
 
+    /// The player goes to another place. A frame that still waits is of the old one, and nobody shall see it any more.
+    /// What is on the screen stays there until the next one comes.
+    pub fn take_back(&self) {
+        let mut next = self.next();
+        let old = next.take_if(|next| matches!(next, Next::Show(_)));
+        drop(next);
+        drop(old);
+    }
+
     /// The player has no picture any more.
     pub fn nothing(&self) {
         self.put(Next::Nothing);
@@ -168,6 +177,19 @@ mod tests {
         frames.show(frame(0));
         frames.nothing();
         assert!(matches!(frames.take(), Some(Next::Nothing)));
+    }
+
+    #[test]
+    fn a_frame_of_an_old_place_is_taken_back_and_a_missing_picture_is_not() {
+        let (frames, asked) = counted();
+        frames.show(frame(0));
+        frames.take_back();
+        assert!(frames.take().is_none());
+        frames.nothing();
+        frames.take_back();
+        assert!(matches!(frames.take(), Some(Next::Nothing)));
+        frames.show(frame(16));
+        assert_eq!(asked.load(SeqCst), 3, "and the screen is still asked");
     }
 
     #[test]

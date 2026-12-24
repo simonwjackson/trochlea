@@ -11,16 +11,13 @@
 use std::{
     fmt,
     ops::Deref,
-    sync::{
-        Arc, Mutex, PoisonError,
-        atomic::{AtomicBool, Ordering::SeqCst},
-    },
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
 use gst::prelude::*;
 use trochlea_core::Trouble;
-use trochlea_frame::Frames;
+use trochlea_frame::{Frame, Frames};
 
 use crate::{
     decoder::{Decoder, Way},
@@ -103,12 +100,65 @@ pub(crate) enum Word {
     Broken(Broken),
 }
 
+/// Which frames the screen may see now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wanted {
+    /// The video is on its way to another place. A pipeline gets ready at the start of the video, also when it has to
+    /// begin somewhere else, and nobody wants to see the start flash by.
+    Nothing,
+    /// The video begins at its start.
+    FromTheStart,
+    /// Only those that came after this jump.
+    After(gst::Seqnum),
+}
+
+/// Lets frames through to the screen, but none of a place that he has left.
+///
+/// Every jump has a number. GStreamer writes it on everything that follows the jump, so a frame that was on its way when
+/// he jumped still has the old one. The last wish and the frame that waits for the screen change together, under one
+/// lock: otherwise an old frame could slip in between.
+#[derive(Clone)]
+struct Gate {
+    frames: Frames,
+    wanted: Arc<Mutex<Wanted>>,
+}
+
+impl Gate {
+    fn new(frames: &Frames, wanted: Wanted) -> Self {
+        Self {
+            frames: frames.clone(),
+            wanted: Arc::new(Mutex::new(wanted)),
+        }
+    }
+
+    fn want(&self, new: Wanted) {
+        let mut wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
+        // A pipeline that nobody wants anything of has no frame that waits. The one there is belongs to the next.
+        if *wanted != Wanted::Nothing {
+            self.frames.take_back();
+        }
+        *wanted = new;
+    }
+
+    /// `after` is the number of the jump that the frame came after.
+    fn show(&self, frame: Frame, after: Option<gst::Seqnum>) -> bool {
+        let wanted = self.wanted.lock().unwrap_or_else(PoisonError::into_inner);
+        let let_through = match *wanted {
+            Wanted::Nothing => false,
+            Wanted::FromTheStart => true,
+            Wanted::After(jump) => after == Some(jump),
+        };
+        if let_through {
+            self.frames.show(frame);
+        }
+        let_through
+    }
+}
+
 /// One running pipeline.
 pub(crate) struct Show {
     pipeline: gst::Pipeline,
-    /// Whether frames go to the screen. A pipeline gets ready at the start of the video, also when it has to begin
-    /// somewhere else, and nobody wants to see the start flash by.
-    lit: Arc<AtomicBool>,
+    gate: Gate,
 }
 
 impl fmt::Debug for Show {
@@ -227,7 +277,7 @@ fn drawable(way: Way) -> gst::Caps {
         .build()
 }
 
-fn screen(decoder: Decoder, frames: &Frames, lit: &Arc<AtomicBool>) -> gst_app::AppSink {
+fn screen(decoder: Decoder, gate: &Gate) -> gst_app::AppSink {
     let by_processor = decoder.way == Way::Processor;
     let sink = gst_app::AppSink::builder()
         .caps(&drawable(decoder.way))
@@ -240,8 +290,7 @@ fn screen(decoder: Decoder, frames: &Frames, lit: &Arc<AtomicBool>) -> gst_app::
     // The first frame after a jump comes twice: at once, also in a pause, and again when the video goes on.
     let first = Arc::new(Mutex::new(None));
     let last = first.clone();
-    let (before, after) = (frames.clone(), frames.clone());
-    let lit = lit.clone();
+    let (before, after) = (gate.clone(), gate.clone());
     let place = |sample: &gst::Sample| sample.buffer().and_then(|buffer| buffer.pts());
     let held = |place: &Mutex<Option<gst::ClockTime>>, new| {
         std::mem::replace(
@@ -253,19 +302,17 @@ fn screen(decoder: Decoder, frames: &Frames, lit: &Arc<AtomicBool>) -> gst_app::
         gst_app::AppSinkCallbacks::builder()
             .new_preroll(move |sink| {
                 let sample = sink.pull_preroll().map_err(|_| gst::FlowError::Flushing)?;
-                if !lit.load(SeqCst) {
-                    return Ok(gst::FlowSuccess::Ok);
-                }
-                held(&first, place(&sample));
-                show(&before, &sample)
+                let shown = show(&before, &sample, sink)?;
+                held(&first, place(&sample).filter(|_| shown));
+                Ok(gst::FlowSuccess::Ok)
             })
             .new_sample(move |sink| {
                 let sample = sink.pull_sample().map_err(|_| gst::FlowError::Flushing)?;
                 let shown = held(&last, None);
-                if shown.is_some() && shown == place(&sample) {
-                    return Ok(gst::FlowSuccess::Ok);
+                if shown.is_none() || shown != place(&sample) {
+                    show(&after, &sample, sink)?;
                 }
-                show(&after, &sample)
+                Ok(gst::FlowSuccess::Ok)
             })
             // The decoder asks how many buffers the screen keeps, and whether it knows where the planes are.
             .propose_allocation(|_, query| {
@@ -278,22 +325,21 @@ fn screen(decoder: Decoder, frames: &Frames, lit: &Arc<AtomicBool>) -> gst_app::
     sink
 }
 
-fn show(frames: &Frames, sample: &gst::Sample) -> Result<gst::FlowSuccess, gst::FlowError> {
-    match frame(sample) {
-        Some(frame) => {
-            frames.show(frame);
-            Ok(gst::FlowSuccess::Ok)
-        }
-        None => Err(gst::FlowError::NotSupported),
-    }
+/// Hands a frame on with the number of its jump. The sink holds the segment that the frame belongs to, because both come
+/// one after another on one thread. Says whether the screen may see it.
+fn show(
+    gate: &Gate,
+    sample: &gst::Sample,
+    sink: &gst_app::AppSink,
+) -> Result<bool, gst::FlowError> {
+    let frame = frame(sample).ok_or(gst::FlowError::NotSupported)?;
+    let segment = sink
+        .static_pad("sink")
+        .and_then(|pad| pad.sticky_event::<gst::event::Segment>(0));
+    Ok(gate.show(frame, segment.map(|segment| segment.seqnum())))
 }
 
-fn picture_line(
-    reader: &Arc<Reader>,
-    decoder: Decoder,
-    frames: &Frames,
-    lit: &Arc<AtomicBool>,
-) -> Result<gst::Bin, Trouble> {
+fn picture_line(reader: &Arc<Reader>, decoder: Decoder, gate: &Gate) -> Result<gst::Bin, Trouble> {
     let bin = gst::Bin::with_name(PICTURE);
     let source: gst::Element = Source::new(reader.clone()).upcast();
     let (parse, parser) = (make("parsebin")?, make(decoder.parser)?);
@@ -306,7 +352,7 @@ fn picture_line(
     }
     // Two seconds at 60 frames before the decoder. Behind it only two, because more would hold back its buffers.
     let (before, after) = (queue(120, Duration::ZERO)?, queue(2, Duration::ZERO)?);
-    let sink = screen(decoder, frames, lit).upcast();
+    let sink = screen(decoder, gate).upcast();
     let mut line = vec![before.clone(), parser, decode, after];
     if decoder.way == Way::Processor {
         // Does nothing when the decoder gives what the screen can draw.
@@ -415,8 +461,8 @@ pub(crate) struct Lines<'a> {
     /// From 0 to 1.
     pub volume: f64,
     pub frames: &'a Frames,
-    /// It begins somewhere else, so its first frame is not shown. See [`Show::light`].
-    pub dark: bool,
+    /// It begins at the start of the video, and not only after a jump.
+    pub from_the_start: bool,
 }
 
 impl Show {
@@ -427,12 +473,17 @@ impl Show {
     ) -> Result<Self, Trouble> {
         let pipeline = gst::Pipeline::new();
         // From here on an error drops the pipeline, and it has to be at rest then.
-        let lit = Arc::new(AtomicBool::new(!lines.dark));
-        let show = Self { pipeline, lit };
+        let wanted = if lines.from_the_start {
+            Wanted::FromTheStart
+        } else {
+            Wanted::Nothing
+        };
+        let gate = Gate::new(lines.frames, wanted);
+        let show = Self { pipeline, gate };
         if let Some((reader, decoder)) = lines.picture {
             fits(
                 show.pipeline
-                    .add(&picture_line(reader, decoder, lines.frames, &show.lit)?),
+                    .add(&picture_line(reader, decoder, &show.gate)?),
             )?;
         }
         if let Some(reader) = lines.sound {
@@ -466,24 +517,28 @@ impl Show {
         self.state(gst::State::Playing);
     }
 
-    /// From now on its frames go to the screen.
-    pub fn light(&self) {
-        self.lit.store(true, SeqCst);
+    /// He has left the place where this is. Until the next jump no frame goes to the screen.
+    pub fn go_dark(&self) {
+        self.gate.want(Wanted::Nothing);
     }
 
     /// Both streams land on the same moment, so the jump is always exact. With a jump to the next key frame the picture
     /// would be early, and the sound where it was sent.
     pub fn jump(&self, to_ms: u32, speed: Speed) -> bool {
-        self.pipeline
-            .seek(
-                speed.rate(),
-                gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
-                gst::SeekType::Set,
-                gst::ClockTime::from_mseconds(to_ms.into()),
-                gst::SeekType::Set,
-                gst::ClockTime::NONE,
-            )
-            .is_ok()
+        let number = gst::Seqnum::next();
+        // Before the jump begins, so that nothing of the old place comes after this line.
+        self.gate.want(Wanted::After(number));
+        let jump = gst::event::Seek::builder(
+            speed.rate(),
+            gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE,
+            gst::SeekType::Set,
+            gst::ClockTime::from_mseconds(to_ms.into()),
+            gst::SeekType::Set,
+            gst::ClockTime::NONE,
+        )
+        .seqnum(number)
+        .build();
+        self.pipeline.send_event(jump)
     }
 
     /// `None` in the middle of a jump.
@@ -502,6 +557,7 @@ impl Show {
         let Some(picture) = self.pipeline.by_name(PICTURE) else {
             return;
         };
+        self.go_dark();
         picture.set_locked_state(true);
         let _ = picture.set_state(gst::State::Null);
         let _ = self.pipeline.remove(&picture);
@@ -510,9 +566,14 @@ impl Show {
 
 impl Drop for Show {
     fn drop(&mut self) {
+        self.go_dark();
         if let Some(bus) = self.pipeline.bus() {
             bus.unset_sync_handler();
         }
         self.state(gst::State::Null);
     }
 }
+
+#[cfg(test)]
+#[path = "gate_tests.rs"]
+mod tests;

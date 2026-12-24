@@ -182,7 +182,8 @@ When a chip's decoder fails or hangs, or the screen cannot draw its frames (`Fra
 `crates/player/src/director.rs` has one thread. It takes orders and looks at the video five times a second, and at the very moment when a part or a caption begins.
 
 - **A pipeline gets ready at the start of the video**, also when it has to begin somewhere else. It cannot jump before that. Its frames stay back until the first jump, or the start would flash by.
-- **One jump at a time.** While GStreamer gets ready, only the last place that was asked for counts.
+- **One jump at a time.** While GStreamer gets ready, only the last place that was asked for counts, and nothing of the places before it is shown.
+- **No frame of a place that he has left.** A frame can wait for the screen, or be between the decoder and the screen, while he jumps. Each jump has a number (`seqnum`). GStreamer writes it on the segment that follows the jump, and only frames of the last number go on. The store before the screen is emptied under the same lock. This holds for every jump, "Go back", a change of speed, a replay, another quality, and a decoder that was replaced. What is on the screen stays until the next frame comes.
 - **Another quality** opens its stream beside the one that plays. Then the pipeline is put together again at the same place, with the same sound reader. Sound and picture are gone for the time of a jump.
 - **Speed** is a jump to the same place with another rate.
 - **A part is skipped only when the video plays into it.** A jump by hand into a part plays it to its end.
@@ -196,6 +197,7 @@ When a chip's decoder fails or hangs, or the screen cannot draw its frames (`Fra
 | mpv through VA-API on the phone | No picture, and it hangs. The phone's VA-API driver needs the decoder to hand back pictures in the order of decoding. The kernel there does not offer that, so the driver waits for ever (the reason is read from its log and the kernel's source, not traced) | V4L2 directly, without VA-API and without mpv |
 | That VA-API driver, also where it works | copies every frame with the processor by default | the same |
 | A jump to a key frame with two streams | sound and picture stay apart | `ACCURATE` |
+| An old frame after a jump | The place before flashes up for one frame. It happens when the screen is slow, and a test that jumps finds it only now and then | The number of the jump, see [What the player does by itself](#what-the-player-does-by-itself) |
 | A jump in MP4 without the index | seconds of waiting, hundreds of megabytes | [The index](#the-index) |
 | One long HTTP request | slowed down to 7 Mbit/s | pieces |
 | Too few buffers for the decoder | it runs out, or GStreamer copies (read, not tried) | `propose_allocation` with four more |

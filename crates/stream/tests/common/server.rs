@@ -27,6 +27,8 @@ pub struct Rules {
     pub fails: Option<(u16, u32)>,
     /// Takes the connection and says nothing: what a phone in a tunnel sees.
     pub silent: bool,
+    /// Says nothing to those who ask for this file from this byte on.
+    pub silent_after: Option<(&'static str, u64)>,
     /// Bytes in a second.
     pub speed: Option<u64>,
     /// Gives another place of the file than the one that was asked for, this many times.
@@ -158,17 +160,22 @@ fn once(counter: &mut u32) -> bool {
 fn serve(mut connection: TcpStream, state: &Mutex<State>, over: &AtomicBool) {
     let _ = connection.set_nodelay(true);
     while let Some((path, headers)) = request(&mut connection) {
-        while state.lock().unwrap().rules.silent {
-            if over.load(SeqCst) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(5));
-        }
         let range = headers
             .get("range")
             .and_then(|range| range.strip_prefix("bytes=")?.split_once('-'))
             .map(|(from, to)| (from.parse().unwrap_or(0), to.parse().ok()));
         let (from, to) = range.unwrap_or((0, None));
+        let is_silent = || {
+            let rules = &state.lock().unwrap().rules;
+            let after = rules.silent_after;
+            rules.silent || after.is_some_and(|(file, end)| path.starts_with(file) && from >= end)
+        };
+        while is_silent() {
+            if over.load(SeqCst) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
         let mut held = state.lock().unwrap();
         let reply = decide(&mut held, &path, from, to);
         let (breaks, speed) = (

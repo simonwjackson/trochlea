@@ -464,7 +464,12 @@ impl Director {
         let to_ms = to_ms.min(last);
         showing.at_ms = to_ms;
         match (&mut showing.is, &showing.show) {
-            (Is::Settling { then }, _) => *then = Some(to_ms),
+            (Is::Settling { then }, show) => {
+                *then = Some(to_ms);
+                if let Some(show) = show {
+                    show.go_dark();
+                }
+            }
             (Is::Steady | Is::Dry | Is::Ended, Some(show)) => {
                 showing.is = Is::Settling { then: None };
                 showing.ready_since = Instant::now();
@@ -714,7 +719,7 @@ impl Director {
             sound_to: &self.hands.sound_to,
             volume: self.hands.volume,
             frames: &self.hands.frames,
-            dark: !begins,
+            from_the_start: begins,
         };
         let show = Show::build(&lines, move |word| {
             let _ = orders.send(Order::Said(number, word));
@@ -744,9 +749,6 @@ impl Director {
             (Word::Settled, Is::Settling { then: Some(to) }) => {
                 // The length is known now, and with it where the video ends.
                 showing.length_ms = showing.show.as_ref().and_then(Show::length);
-                if let Some(show) = &showing.show {
-                    show.light();
-                }
                 showing.is = Is::Steady;
                 self.jump(to);
             }
@@ -871,7 +873,8 @@ impl Director {
         self.pipeline = 0;
         showing.is = Is::Finding;
         if let Some(show) = showing.show.take() {
-            // One that hangs may never come to rest. It must not take the player with it.
+            // One that hangs may never come to rest. It must not take the player with it, and nobody wants its frames.
+            show.go_dark();
             thread::spawn(move || drop(show));
         }
         self.waits();

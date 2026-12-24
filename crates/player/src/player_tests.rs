@@ -14,6 +14,7 @@ use trochlea_stream::Codec;
 use trochlea_youtube::{CaptionLine, Part, PartKind};
 
 use super::*;
+use crate::server::Rules;
 use crate::{
     messages::{Extra, Quality, Speed},
     outside::InLibrary,
@@ -69,10 +70,9 @@ fn a_jump_lands_on_the_exact_frame_with_its_sound() {
         evening.wait_for_place(id, 300);
         // Into the middle of a frame: WebM rounds its times to whole milliseconds.
         for (to_ms, number) in [(47_115, 1413), (9515, 285), (30_015, 900)] {
-            evening.forget();
-            evening.player.send(Command::Jump { to_ms });
+            evening.go(Command::Jump { to_ms });
             evening.wait_for_place(id, to_ms + 700);
-            let first = evening.first_near(to_ms);
+            let first = evening.seen()[0];
             assert_eq!(first.number, number, "{id}: jump to {to_ms}");
             let second = i64::from(to_ms / 1000);
             assert_eq!(
@@ -109,21 +109,16 @@ fn only_the_last_of_many_jumps_counts() {
     let evening = Evening::new();
     evening.open(film());
     evening.wait_for_place("the start", 300);
-    evening.forget();
     for to_ms in (5000..=40_000).step_by(1000) {
         evening.player.send(Command::Jump { to_ms });
     }
-    evening.wait_for_place("the last jump", 40_500);
-    let stops: Vec<_> = evening
-        .seen()
-        .iter()
-        .map(|frame| frame.at_ms / 1000)
-        .collect();
-    let others = stops
-        .iter()
-        .filter(|second| (6..40).contains(*second))
-        .count();
-    assert!(others <= 2, "it went from place to place: {stops:?}");
+    evening.go(Command::Jump { to_ms: 45_015 });
+    evening.wait_for_place("the last jump", 45_500);
+    assert_eq!(
+        evening.seen()[0].number,
+        1350,
+        "nothing of the places before"
+    );
 }
 
 #[test]
@@ -172,15 +167,12 @@ fn the_speed_changes_and_the_pitch_does_not() {
     let evening = Evening::new();
     evening.open(film());
     evening.wait_for_place("the start", 300);
-    for (percent, slowest, fastest, start) in [(200, 1.5, 2.5, 10), (50, 0.35, 0.65, 40)] {
-        // The second place lies behind the first, so that nobody takes an old place for the new one.
+    for (percent, slowest, fastest, start) in [(200, 1.5, 2.5, 10), (50, 0.35, 0.65, 10)] {
         evening.player.send(Command::Jump {
             to_ms: start * 1000,
         });
-        evening.player.send(Command::Speed(Speed::percent(percent)));
-        evening.wait_for_place("the new speed", start * 1000 + 100);
-        evening.forget();
-        evening.wait_for_frame();
+        evening.go(Command::Speed(Speed::percent(percent)));
+        assert_eq!(evening.wait_for_frame().number, start * 30, "{percent} %");
         let (from, started) = (evening.place(), std::time::Instant::now());
         thread::sleep(Duration::from_secs(4));
         let (to, passed) = (evening.place(), started.elapsed().as_secs_f64());
@@ -282,10 +274,9 @@ fn d40_a_sponsor_is_skipped_and_go_back_brings_it_back_for_ever() {
         "it lands on the frame after it"
     );
 
-    evening.forget();
-    evening.player.send(Command::GoBack);
+    evening.go(Command::GoBack);
     evening.wait_for_place("the sponsor", 3500);
-    assert_eq!(evening.first_near(2000).number, 60, "its first frame");
+    assert_eq!(evening.seen()[0].number, 60, "its first frame");
     assert_eq!(evening.kept.parts(), [(2000, 30_000)], "R3");
     assert!(!evening.heard(|event| matches!(event, Event::Skipped { .. })));
 
@@ -796,4 +787,86 @@ fn d31_a_video_that_he_deletes_while_it_plays_does_not_come_back() {
     let kept = evening.kept.clone();
     drop(evening);
     assert_eq!((kept.saved(), kept.saves.load(SeqCst)), (None, saves));
+}
+
+/// What he does while an old frame still waits for a screen that is busy.
+fn leaves_an_old_frame(
+    evening: &Evening,
+    what: &str,
+    silent: impl Fn(&mut Rules),
+    command: Command,
+) {
+    evening.screen_is_busy();
+    evening.server.change(silent);
+    evening.forget();
+    evening.player.send(command);
+    // The player has gone away from the old place, and the new one is not there: the server says nothing.
+    evening.wait(what, |event| matches!(event, Event::Waiting { .. }));
+    evening.screen_is_free();
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(
+        evening.seen(),
+        [],
+        "{what}: a frame of the old place came after it"
+    );
+    evening
+        .server
+        .change(|rules| (rules.silent, rules.silent_after) = (false, None));
+}
+
+#[test]
+fn after_a_jump_no_frame_of_the_old_place_comes() {
+    let evening = Evening::new();
+    evening.open(film());
+    evening.wait_for_place("the start", 1000);
+    let jump = Command::Jump { to_ms: 50_015 };
+    leaves_an_old_frame(&evening, "a jump", |rules| rules.silent = true, jump);
+    assert_eq!(evening.wait_for_frame().number, 1500);
+}
+
+#[test]
+fn after_go_back_no_frame_from_behind_the_sponsor_comes() {
+    let evening = Evening::with(Says {
+        parts: Ok(vec![part(2000, 30_000, PartKind::Sponsor)]),
+        ..Says::default()
+    });
+    evening.open(film());
+    evening.wait_for_place("behind the sponsor", 31_000);
+    leaves_an_old_frame(
+        &evening,
+        "go back",
+        |rules| rules.silent = true,
+        Command::GoBack,
+    );
+    assert_eq!(evening.wait_for_frame().number, 60);
+}
+
+#[test]
+fn after_another_quality_no_frame_of_the_old_picture_comes() {
+    let evening = Evening::with(Says {
+        pictures: vec![
+            picture("h264.mp4", Codec::H264, 1080),
+            picture("vp9.webm", Codec::Vp9, 720),
+        ],
+        ..Says::default()
+    });
+    evening.open(film());
+    evening.wait_for_place("the start", 1000);
+    let silent = |rules: &mut Rules| rules.silent_after = Some(("vp9", 1));
+    let smaller = Command::Quality(Quality { lines: 720 });
+    leaves_an_old_frame(&evening, "another quality", silent, smaller);
+    assert!(evening.wait_for_frame().at_ms >= 1000);
+}
+
+#[test]
+fn a_jump_that_was_replaced_shows_nothing() {
+    let evening = Evening::new();
+    evening.open(film());
+    evening.wait_for_place("the start", 1000);
+    evening.server.change(|rules| rules.silent = true);
+    evening.go(Command::Jump { to_ms: 50_015 });
+    evening.go(Command::Jump { to_ms: 20_015 });
+    evening.server.change(|rules| rules.silent = false);
+    evening.wait_for_place("the last jump", 20_500);
+    assert_eq!(evening.seen()[0].number, 600);
 }
