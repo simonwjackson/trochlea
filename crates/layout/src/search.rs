@@ -21,6 +21,9 @@ const EDGE: f64 = 0.03;
 /// The largest picture that is tried, against the smallest one that fills the panel.
 const MOST: f64 = 2.2;
 
+/// For sums that round.
+const HAIR: f64 = 1e-6;
+
 /// What a broken promise costs. Wishes about size and place cost 0 to 3.
 pub(crate) mod price {
     /// For each twelfth of the outline of a face that is outside, to the power of 0.8.
@@ -157,6 +160,9 @@ struct Column {
     /// The sides of the panel, as parts of the picture.
     from: f64,
     to: f64,
+    /// Words that are in sight here if the row shows them, and those that a side cuts then. One bit for each word.
+    shows: u64,
+    cuts: u64,
 }
 
 /// What a column cuts through, from the top of the picture down.
@@ -182,6 +188,9 @@ struct Row {
     price: f64,
     /// Around the upper and the lower edge. Twice the same level where the picture ends.
     edges: [(Level, Level); 2],
+    /// Words that this row shows if the column does, and those of them that its upper or lower edge cuts.
+    shows: u64,
+    cuts: u64,
     /// Where `Scratch::faces` and `Scratch::words` have what this row does to them, when somebody asked.
     known: Option<(usize, usize)>,
 }
@@ -224,6 +233,8 @@ pub(crate) struct Scratch {
     faces: Vec<FaceRow>,
     words: Vec<Option<WordRow>>,
     cramped: Vec<Cramped>,
+    /// What each word costs at least when it is cut, for this size.
+    cut_prices: Vec<f64>,
 }
 
 /// One size of the picture, and what it costs wherever the picture lies.
@@ -253,10 +264,19 @@ impl Cramped {
             }
     }
 
-    /// Letters under 6 px are texture.
     fn tiny(&self, need: f64) -> f64 {
-        if self.high < need * 0.57 { 0.12 } else { 1.0 }
+        tiny(self.high, need)
     }
+}
+
+/// Letters under 6 px are texture.
+fn tiny(high: f64, need: f64) -> f64 {
+    if high < need * 0.57 { 0.12 } else { 1.0 }
+}
+
+/// What it costs to cut a word. The guide's search keeps it as a smaller number.
+fn cut_price(word: &Area) -> f64 {
+    f64::from((price::WORDS * (0.6 + 8.0 * word.height())) as f32)
 }
 
 /// What it costs that an edge of this length, as a part of the picture, cuts through something, for each part that stands
@@ -380,6 +400,8 @@ impl<'a> Search<'a> {
                 + near,
             from: (self.start - left) / width,
             to: (end - left) / width,
+            shows: 0,
+            cuts: 0,
         }
     }
 
@@ -430,6 +452,8 @@ impl<'a> Search<'a> {
             to: Level::at(to),
             price: through(to - from),
             edges: [edge(from, from > 0.012), edge(to, to < 0.988)],
+            shows: 0,
+            cuts: 0,
             known: None,
         }
     }
@@ -581,10 +605,10 @@ impl<'a> Search<'a> {
                     cost += shift.weight * self.word_lost * part;
                     continue;
                 };
-                // The guide's search keeps these two as smaller numbers, so the edges are the same here.
+                // The guide's search keeps this as a smaller number, so the edges are the same here.
                 let inside = f64::from(row.level.min(start - row.low).min(row.high - end) as f32);
                 let cut = if inside < -0.004 {
-                    f64::from((price::WORDS * (0.6 + 8.0 * word.height())) as f32)
+                    cut_price(word)
                 } else {
                     0.0
                 };
@@ -601,8 +625,7 @@ impl<'a> Search<'a> {
                     };
                     if inside < least {
                         sure += word.price(least) * word.tiny(most);
-                        // The sum may be a hair larger than the price itself, so there is some play.
-                        if cost + sure > limit + 1e-9 {
+                        if cost + sure > limit + HAIR {
                             return f64::INFINITY;
                         }
                     }
@@ -738,10 +761,48 @@ impl Search<'_> {
         }
     }
 
+    /// Marks for every column and row which words they show and which ones they cut. Together the marks tell of nearly every
+    /// place at once whether it cuts a word, and most places do.
+    fn mark_words(&self, size: Size, scratch: &mut Scratch) {
+        let (width, high) = (size.width, size.width / self.look.ratio);
+        let Some(shift) = self.panel.shifts.first() else {
+            return;
+        };
+        // A slanted side is somewhere between these at every height of the panel.
+        let lean = |slanted: bool| if slanted { SLOPE / 2.0 } else { 0.0 };
+        let (left, right) = (lean(self.panel.cut_left), lean(self.panel.cut_right));
+        let (from, to) = (shift.left, self.panel.aspect + shift.right);
+        scratch.cut_prices.clear();
+        for (n, word) in self.look.words.iter().take(64).enumerate() {
+            let tall = word.height() * high;
+            let plate = PLATE * tall;
+            let price = shift.weight * self.panel.dearer * cut_price(word);
+            scratch.cut_prices.push(price * tiny(tall, self.needs[0]));
+            for column in &mut scratch.columns {
+                let (start, end) = (
+                    column.left + word.left * width,
+                    column.left + word.right * width,
+                );
+                let shows = end + plate > from + left + HAIR && start - plate < to - right - HAIR;
+                let cut = start < from - left - 0.004 - HAIR || end > to + right + 0.004 + HAIR;
+                column.shows |= u64::from(shows) << n;
+                column.cuts |= u64::from(cut) << n;
+            }
+            for row in &mut scratch.rows {
+                let (start, end) = (row.top + word.top * high, row.top + word.bottom * high);
+                let shows = end + plate > HAIR && start - plate < 1.0 - HAIR;
+                let cut = start < -0.004 - HAIR || end > 1.004 + HAIR;
+                row.shows |= u64::from(shows) << n;
+                row.cuts |= u64::from(cut) << n;
+            }
+        }
+    }
+
     /// Tries the place of the grid that has this number.
     fn try_one(&self, scratch: &mut Scratch, number: u32, best: &mut [Best]) {
         let size = self.size(number >> 16);
         self.lay_out(size, scratch);
+        self.mark_words(size, scratch);
         scratch
             .columns
             .retain(|column| column.number == number >> 8 & 0xff);
@@ -760,6 +821,7 @@ impl Search<'_> {
                 break;
             }
             self.lay_out(*size, scratch);
+            self.mark_words(*size, scratch);
             scratch
                 .columns
                 .sort_unstable_by(|a, b| a.cost.total_cmp(&b.cost));
@@ -782,6 +844,7 @@ impl Search<'_> {
             faces,
             words,
             cramped,
+            cut_prices,
             ..
         } = scratch;
         let shifts = self.panel.shifts.len();
@@ -792,20 +855,29 @@ impl Search<'_> {
         let least_row = rows.first().map_or(0.0, |row| row.cost);
         let mut limit = worst(best);
         for column in columns.iter() {
-            let so_far = size.cost + column.cost + self.lost;
-            let matters = self.look.sums.strip(column.from, column.to);
-            // However high the picture lies, this much of it is left out.
-            let least = so_far - self.lost_part * matters[ROWS];
-            if so_far - self.lost + least_row > limit {
+            let so_far = size.cost + column.cost;
+            if so_far + least_row > limit {
                 break;
             }
-            let mut edges = None;
+            let (mut matters, mut edges) = (None, None);
             for row in rows.iter_mut() {
-                if least + row.cost > limit {
+                let cost = so_far + row.cost;
+                if cost > limit {
                     break;
                 }
-                let seen = row.to.of(&matters) - row.from.of(&matters);
-                let mut cost = so_far + row.cost - self.lost_part * seen;
+                let mut cut = column.shows & row.shows & (column.cuts | row.cuts);
+                let mut sure = cost;
+                while cut != 0 && sure <= limit + HAIR {
+                    sure += cut_prices[cut.trailing_zeros() as usize];
+                    cut &= cut - 1;
+                }
+                if sure > limit + HAIR {
+                    continue;
+                }
+                let matters: &Strip =
+                    matters.get_or_insert_with(|| self.look.sums.strip(column.from, column.to));
+                let seen = row.to.of(matters) - row.from.of(matters);
+                let mut cost = cost + self.lost - self.lost_part * seen;
                 if cost > limit {
                     continue;
                 }
