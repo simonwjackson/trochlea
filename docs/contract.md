@@ -79,6 +79,7 @@ YouTube::new(net, clock, visitor_file)           for_the_night() -> YouTube
 search(words, when, length, next) -> Listed      channel(&ChannelId, next) -> ChannelPage
 new_videos(&ChannelId) -> Vec<Card>              finished_streams(&ChannelId) -> Vec<Card>
 feed(&ChannelId) -> Vec<Card>                    newest_in_list(&ChannelId) -> Vec<Card>
+stream_feed(&ChannelId) -> Vec<Signal>           // also what runs or is still to come
 related(&VideoId, next) -> Listed                playlist(&ListId, next) -> Listed
 video(&VideoId) -> Known { video, playable, chapters, moments, captions, related }
 meaning(link) -> Meaning                         is_short(&VideoId) -> bool
@@ -99,9 +100,9 @@ thumbnail(&VideoId) -> Vec<u8>                   picture(address) -> Vec<u8>
 ## picks
 
 ```rust
-choose(&Night { day, now, reads }, &impl Past, &YouTube, progress: &Path) -> DailySet
-look_for_new(&Night, &impl Past, &YouTube, progress: &Path) -> Vec<Asked>
-new_page(before: &[Card], tonight: &[Asked], &impl Past, now) -> Vec<Card>       // D43, D52
+choose(&Night { day, now, reads, before }, &impl Past, &YouTube, progress: &Path) -> DailySet
+look_for_new(&Night, &impl Past, &YouTube, progress: &Path) -> Tonight
+new_page(before: &NewPage, &Tonight, &impl Past, now) -> NewPage                 // D43, D52
 more_like_this(&VideoId, &Reads, &impl Past, &YouTube) -> Vec<Video>             // D54, at most twelve
 forget(&VideoId, progress: &Path, Option<&mut DailySet>)                         // D31, after that of library
 ```
@@ -112,9 +113,11 @@ forget(&VideoId, progress: &Path, Option<&mut DailySet>)                        
 - `progress` is a folder for this night. It writes there after each step, so a killed night goes on where it stopped. The folder names videos he watched: the app deletes it when the page is in place.
 - When he deletes a video from his history, call `forget` of `library` and then `forget` of `picks`, also while a night runs. The second one cleans the folder of the night and the finished set, and may be called again. The app saves the set. A pick that he watched and deleted stays on the page: it is an offer, and the page stays the same all day (D11, D31).
 - The feed of every followed channel is asked every night, so that a new video has its one chance the next morning (D30). That is one small request for each, up to 300 channels, with a limit of its own. More than 300 take turns.
-- All other requests of a night are fewer than 150. A night takes about 5 minutes, and with 300 followed channels about 16.
+- All other requests of a night are fewer than 150. A night takes about 5 minutes, and with 300 followed channels about 20.
 - When feeds do not answer, up to 36 of their channels are asked for their lists, in turns, within the limit of the others. The log says how many.
-- Up to 8 channels are asked for finished streams each night, in turns.
+- `Night::before` is the `NewPage` of the night before. The app keeps it as one file, and replaces it only when the set of the night is in place. Beside its cards it holds what the next night must know about streams: which followed channels never stream, and which streams are not over. Without it a night asks more and finds the same.
+- When he watches a video or unfollows a channel, `new_page` with an empty `Tonight` gives the page as it is then, without anything about them. The app saves it.
+- The feed of the streams of every followed channel is asked every night too, and of those that never stream once a week. A list is asked only when that feed shows something unknown, up to 44 a night within the limit of the others.
 - Nobody followed and nothing watched gives `Trouble::NotFound`: there is nothing to start from (D44).
 - `look_for_new` is the first step of `choose` and shares its progress, so the New page can be shown before the picks are ready.
 - If YouTube refuses half-way, it finishes with what it has. Fewer than twelve is allowed, none is `Trouble`. `Trouble::Offline` ends it at once, and the next call goes on from there. `Trouble::Changed` means that yesterday's page is better.
