@@ -583,12 +583,11 @@ impl<'a> Search<'a> {
     }
 }
 
-/// What is known before a search.
+/// What is known before a search. It never changes what is found, only how soon.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Start {
-    Anywhere,
-    /// This place of the grid is good, because it was the best one for words that need nearly the same.
-    At(u32),
+pub(crate) enum Start<'a> {
+    /// These places of the grid may be good, because they were the best ones for nearly the same panel.
+    At(&'a [u32]),
     /// Only places that are as good as this one count.
     From(Best),
 }
@@ -621,8 +620,11 @@ pub(crate) fn search<const N: usize>(
     let mut best = [nowhere; N];
     let found = &mut best[..asked.len()];
     match start {
-        Start::Anywhere => {}
-        Start::At(number) => search.try_one(scratch, number, found),
+        Start::At(numbers) => {
+            for number in numbers {
+                search.try_one(scratch, *number, found);
+            }
+        }
         Start::From(known) => found.fill(Best {
             number: u32::MAX,
             ..known

@@ -1,5 +1,7 @@
 //! What the search for a crop must know about a picture.
 
+use std::cell::Cell;
+
 use serde::{Deserialize, Serialize};
 
 /// A place in a picture, as parts of its size: 0 is left or top, 1 is right or bottom.
@@ -130,6 +132,8 @@ pub(crate) struct Look {
     /// The same with what stands out counting more.
     pub hard: Sums,
     pub all: f64,
+    /// Where on the grid the last crop was found. The next one is mostly near it.
+    pub last: Cell<u32>,
 }
 
 impl Look {
@@ -191,6 +195,7 @@ impl Look {
             y,
             // A picture in which nothing matters loses everything everywhere.
             all: sums.all().max(1.0),
+            last: Cell::new(0),
             hard: Sums::of(|at| grid(at) * grid(at) / 99.0),
             sums,
         }

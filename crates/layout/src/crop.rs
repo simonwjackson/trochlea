@@ -86,8 +86,7 @@ impl Prices {
         let key = usize::from(sides.left) + 2 * usize::from(sides.right);
         let mut tables = self.0.borrow_mut();
         let table = tables[key].get_or_insert_with(|| Box::new([[None; HEIGHTS.len()]; SHAPES]));
-        let prices = &mut table[shape];
-        if let Some(price) = prices[height] {
+        if let Some(price) = table[shape][height] {
             return f64::from(price.cost);
         }
         let aspect = FIRST_SHAPE * NEXT_SHAPE.powi(i32::try_from(shape).unwrap_or(0));
@@ -96,13 +95,22 @@ impl Prices {
             across: 18,
             down: 10,
         };
-        // The best place for the next height is a good one for this height too. And who looks for this height finds the
-        // best places for all greater ones on the way, because words need less of those.
-        let next = prices[height..].iter().flatten().next();
-        let start = next.map_or(Start::Anywhere, |price| Start::At(price.number));
+        // The best place for the next height is a good one for this height too, and so are those of the next shapes. And who
+        // looks for this height finds the best places for all greater ones on the way, because words need less of those.
+        let near = |prices: &[Option<Price>; HEIGHTS.len()]| prices[height];
+        let starts: Vec<u32> = [
+            table[shape][height..].iter().find_map(|price| *price),
+            table[..shape].iter().rev().take(3).find_map(near),
+            table[shape + 1..].iter().take(3).find_map(near),
+        ]
+        .iter()
+        .flatten()
+        .map(|price| price.number)
+        .collect();
+        let prices = &mut table[shape];
         let needs = std::array::from_fn(|n| NEED / HEIGHTS[n.max(height)]);
         let panel = sides.panel(aspect, &STILL);
-        let found: [Best; HEIGHTS.len()] = find(look, &panel, &needs, grid, start);
+        let found: [Best; HEIGHTS.len()] = find(look, &panel, &needs, grid, Start::At(&starts));
         for (n, (price, best)) in prices.iter_mut().zip(found).enumerate() {
             if n >= height || look.words.is_empty() {
                 *price = Some(Price {
@@ -208,7 +216,8 @@ pub(crate) fn crop(look: &Look, width: f64, height: f64, sides: Sides, wish: Wis
         across: 24,
         down: 14,
     };
-    let [mut best] = find(look, &panel, &needs, steps, Start::Anywhere);
+    let [mut best] = find(look, &panel, &needs, steps, Start::At(&[look.last.get()]));
+    look.last.set(best.number);
     for fine in [1.0, 0.3, 0.09] {
         let around = Grid::Around(Around {
             place: best.place,
