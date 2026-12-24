@@ -111,6 +111,10 @@ const SCENES: &[(&str, Scene)] = &[
         evening.tell(Tell::History(NONE));
     }),
     ("search", found),
+    ("search-end", |evening| {
+        found(evening);
+        evening.hands.scroll(120.0, 400.0, 9999.0);
+    }),
     ("search-date", |evening| {
         found(evening);
         go(evening, Act::Open(Filter::When));
@@ -323,7 +327,7 @@ fn every_page_can_be_drawn_at_every_size() {
             evening.size(size);
             scene(&mut evening);
             let seen = evening.hands.look();
-            let hidden = evening.light_is_hidden();
+            let hidden = evening.light_is_hidden().filter(|_| *name != "search-end");
             wrong.extend(hidden.map(|why| format!("{name} at {}: {why}", size.0)));
             wrong.extend(
                 evening

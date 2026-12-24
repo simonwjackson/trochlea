@@ -184,5 +184,7 @@ export component SayPage inherits Layer {
         x: 0px;
         y: say.top + say.height - 36px;
         height: 36px;
+        // At the end nothing goes on, so nothing sinks.
+        opacity: clamp((roll.content-height - roll.height + roll.content-y) / 24px, 0, 1);
     }
 }

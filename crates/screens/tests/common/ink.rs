@@ -30,7 +30,7 @@ fn lines(words: &Words) -> impl Iterator<Item = Line> + '_ {
 }
 
 /// Everything between these two heights, and the lines in it.
-fn expected(shown: &Shown, window: &Window) -> (f64, f64, Vec<Line>) {
+fn expected(shown: &Shown, window: &Window, rolled: f64) -> (f64, f64, Vec<Line>) {
     match &shown.view {
         View::Saying(saying) => {
             let said = say::<Act>(saying, window);
@@ -39,7 +39,7 @@ fn expected(shown: &Shown, window: &Window) -> (f64, f64, Vec<Line>) {
                 ..line
             });
             // Where a page goes on, words sink into the dark at its foot.
-            let sink = if said.rolls() > 0.0 { 40.0 } else { 0.0 };
+            let sink = if rolled + 1.0 < said.rolls() { 40.0 } else { 0.0 };
             (
                 said.scale.top,
                 said.scale.top + said.height - sink,
@@ -59,11 +59,19 @@ fn expected(shown: &Shown, window: &Window) -> (f64, f64, Vec<Line>) {
                 })
             });
             let other = listed.days.iter().chain(&listed.nothing).flat_map(lines);
-            // At the foot, words sink into the dark.
+            let more = listed.more.iter().map(|more| Line {
+                text: more.text.clone(),
+                x: more.x,
+                y: more.middle - 0.35 * more.size,
+                size: more.size,
+                font: more.font,
+            });
+            // At the foot, words sink into the dark, as long as something follows.
+            let goes_on = rolled + 1.0 < listed.length - listed.bottom;
             (
                 listed.top,
-                listed.bottom - 40.0,
-                rows.chain(other).collect(),
+                listed.bottom - if goes_on { 40.0 } else { 0.0 },
+                rows.chain(other).chain(more).collect(),
             )
         }
         View::Today => (0.0, 0.0, Vec::new()),
@@ -76,7 +84,7 @@ fn is_ink(pixel: &image::Rgba<u8>) -> bool {
 
 /// Words that come nearer to the cut, or to the edge of the window, than their capitals are high (D67).
 pub fn crowded(shown: &Shown, window: &Window) -> Vec<String> {
-    let (.., lines) = expected(shown, window);
+    let (.., lines) = expected(shown, window, 0.0);
     let cut = match &shown.view {
         View::Saying(saying) => {
             let said = say::<Act>(saying, window);
@@ -113,7 +121,7 @@ pub fn misplaced(
     pixels: f64,
     rolled: f64,
 ) -> Vec<String> {
-    let (mut top, bottom, mut lines) = expected(shown, window);
+    let (mut top, bottom, mut lines) = expected(shown, window, rolled);
     if rolled > 0.0 {
         lines.iter_mut().for_each(|line| line.y -= rolled);
         // What rolls away in a list sinks into the dark behind its head.
