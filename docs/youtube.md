@@ -136,7 +136,9 @@ GET https://www.youtube.com/feeds/videos.xml?playlist_id=UULF...
 - 15 entries, newest first: id, title, channel, `published` with the exact second, `updated`, views, the start of the description, a picture.
 - **No Shorts, no streams and no members-only videos are in it.** The feed by `channel_id` mixes Shorts and streams in, and cannot tell them apart.
 - There is no length. Take it from the Videos tab, and only for channels that have something new. That one request also brings members-only videos, with their badge.
-- For finished streams of a followed channel, ask for the list `VLUULV...` below. The feed with `UULV` lists coming and running streams too, and cannot tell them apart; the list can, and it has the length.
+- **Streams of a followed channel take two questions.** The feed with `UULV` names what is over, what runs and what is still to come in the same way, so it only tells that something is new. The list `VLUULV...` below says which is which, and how long it was. Ask for it only when the feed shows something unknown.
+- `published` in that feed is the time of the announcement or of the start, and once the stream is over, the time of the recording. In the one case where the end was known too, that was 5 minutes after it. `updated` is the last change of the entry.
+- A channel that never streamed has no such feed: 404, asked once. Whether some channel gives an empty feed instead is not known, so both mean the same.
 - The feed is cached for 15 minutes (`Cache-Control: max-age=900`). Asking more often gives the same answer.
 - A list that does not exist gives 404. What a channel without long videos gives was not checked.
 - **The feed server fails at times.** In one evening it gave 503 for 15 of 16 requests over 43 minutes, and it had not come back when the checks ended. Three hours earlier it had answered every request. Search, channels and lists went on working. It is not known if this was for everybody or only for this address. Four and a half hours after the last failure it answered 11 of 11 requests again. When it fails, ask for the list `VLUULF...` below, and take the exact time of a new video from its watch page.

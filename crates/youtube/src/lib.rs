@@ -29,6 +29,7 @@ pub use clock::{Clock, HandClock, SystemClock};
 pub use http::Http;
 pub use links::Meaning;
 pub use net::{Answer, Method, Net, NetTrouble, Request};
+pub use new::Signal;
 pub use parts::{Part, PartKind, usable_parts};
 pub use playlist::ListId;
 pub use queue::{Kind, REFUSED_FOR};

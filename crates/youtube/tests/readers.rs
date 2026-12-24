@@ -265,6 +265,15 @@ fn a_feed_alone_is_one_request_and_says_what_is_missing() {
     assert!(down.youtube.newest_in_list(&kiln()).unwrap().len() > 15);
     let none = with(vec![("/feeds/", Says::Status(404))]);
     assert_eq!(none.youtube.feed(&kiln()).unwrap_err(), Trouble::NotFound);
+    assert_eq!(
+        none.youtube.stream_feed(&kiln()).unwrap_err(),
+        Trouble::NotFound
+    );
+    let sent = &none.asked.lock().unwrap()[1].url;
+    assert!(
+        sent.ends_with("playlist_id=UULVinventedchannel0000002"),
+        "{sent}"
+    );
 }
 
 #[test]
