@@ -4,7 +4,6 @@ import { page, video } from '../layout/page.mjs'
 import { words } from '../layout/words.mjs'
 import { moments, watch } from '../layout/watch.mjs'
 import { SIZES } from '../layout/sizes.mjs'
-globalThis.ROWS = process.env.ROWS && process.env.ROWS.split('-').map(Number); globalThis.TELL = process.env.TELL
 const [root, out, only = ''] = process.argv.slice(2), here = new URL('..', import.meta.url), read = f => JSON.parse(readFileSync(`${root}/${f}`)), part = f => readFileSync(new URL(`draw/${f}`, here), 'utf8')
 const P = read('pictures.json'), DAYS = read('days.json'), chosen = read('chosen.json')
 mkdirSync(`${out}/fonts`, { recursive: true }); for (const f of readdirSync(new URL('fonts/', here))) copyFileSync(new URL(`fonts/${f}`, here), `${out}/fonts/${f}`)

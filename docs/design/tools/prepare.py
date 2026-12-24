@@ -132,19 +132,19 @@ def margin(found, people):
 
 
 def continued(bgr, room, found):
-    """Mirrored at the edge as far as no letter shows, then drawn out, and softer the farther out."""
+    """The picture goes on past its edge as a mirror of the strip that holds no letter, back and forth, and only a little softer the
+    farther out. A strip that is drawn out, or blurred at once, shows as a band as soon as light falls on it."""
     h, w = bgr.shape[:2]; l, t, r, b = [round(m * k) for m, k in zip(room, (w, h, w, h))]
     if not (l or t or r or b): return bgr
     free = [min([1.] + [x[0] for x in found]), min([1.] + [x[1] for x in found]), min([1.] + [1 - x[2] for x in found]), min([1.] + [1 - x[3] for x in found])]
-    fl, ft, fr, fb = [max(0, int(f * k) - 10) for f, k in zip(free, (w, h, w, h))]
-    xs = np.concatenate([np.minimum(np.arange(l, 0, -1), fl), np.arange(w), w - 1 - np.minimum(np.arange(1, r + 1), fr)])
-    ys = np.concatenate([np.minimum(np.arange(t, 0, -1), ft), np.arange(h), h - 1 - np.minimum(np.arange(1, b + 1), fb)])
-    wide = bgr[ys][:, xs]; H, W = wide.shape[:2]; gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
-    out = np.maximum.reduce([l - gx, t - gy, gx - (l + w - 1), gy - (t + h - 1), np.zeros((H, W), np.float32)])
-    inside = (out > 0).astype(np.float32)[..., None] # the margin is softened with itself, so that no letter leaks out
-    soft = cv2.GaussianBlur(wide.astype(np.float32) * inside, (0, 0), 12) / np.maximum(cv2.GaussianBlur(inside, (0, 0), 12), 1e-3).reshape(H, W, 1)
-    k = np.clip(out / 14, 0, 1)[..., None]
-    return (wide * (1 - k) + soft * k).astype(np.uint8)
+    fl, ft, fr, fb = [max(2, int(f * k) - 8) for f, k in zip(free, (w, h, w, h))]
+    def mirror(n, strip): d = np.arange(1, n + 1) % (2 * strip); return np.where(d < strip, d, 2 * strip - 1 - d) # how far inside each step outside lands
+    xs = np.concatenate([mirror(l, fl)[::-1], np.arange(w), w - 1 - mirror(r, fr)]); ys = np.concatenate([mirror(t, ft)[::-1], np.arange(h), h - 1 - mirror(b, fb)])
+    out = bgr[ys][:, xs].astype(np.float32); H, W = out.shape[:2]; gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
+    far = np.maximum.reduce([l - gx, t - gy, gx - (l + w - 1), gy - (t + h - 1), np.zeros((H, W), np.float32)]); inside = (far > 0).astype(np.float32)[..., None]
+    for blur, start in ((3, 6), (9, 34)): # the margin is softened with itself, so that no letter leaks out
+        soft = cv2.GaussianBlur(out * inside, (0, 0), blur) / np.maximum(cv2.GaussianBlur(inside, (0, 0), blur), 1e-3).reshape(H, W, 1); k = np.clip((far - start) / 40, 0, 1)[..., None]; out = out * (1 - k) + soft * k
+    return out.astype(np.uint8)
 
 
 def detail(bgr):
@@ -164,7 +164,7 @@ def picture(root, models, path):
     room = margin(found, [f["box"] for f in people]); l, t, r, b = room; W, H = 1 + l + r, 1 + t + b
     image = continued(bgr, room, found); mx, my = detail(bgr)
     known = dict(size=[image.shape[1], image.shape[0]], faces=[dict(box=[(f["box"][0] + l) / W, (f["box"][1] + t) / H, f["box"][2] / W, f["box"][3] / H], eye=(f["eye"] + t) / H) for f in people],
-                 words=[[(x0 + l) / W, (y0 + t) / H, (x1 + l) / W, (y1 + t) / H] for x0, y0, x1, y1 in found], detail=[(mx + l) / W, (my + t) / H])
+                 words=[[(x0 + l) / W, (y0 + t) / H, (x1 + l) / W, (y1 + t) / H] for x0, y0, x1, y1 in found], detail=[(mx + l) / W, (my + t) / H], own=[l / W, t / H, (1 + l) / W, (1 + t) / H]) # own: where the picture itself lies, without its margin
     cv2.imwrite(str(root / "night" / path.name), night(image, [f["box"] for f in known["faces"]], known["detail"]), [cv2.IMWRITE_JPEG_QUALITY, 90])
     cv2.imwrite(str(root / "lit" / path.name), lit(image), [cv2.IMWRITE_JPEG_QUALITY, 90])
     return path.stem, short(known)

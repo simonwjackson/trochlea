@@ -14,7 +14,8 @@ const GRID = 96                       // the search puts upright edges on a grid
 const FALL = .90, LEAD = [1.6, 2.2]   // every video is wanted 10 % smaller than the one before it, and the first about twice as big: less on a small window, more on a large one
 const GOOD = 60, AT_ONCE = 45         // a page that costs less than GOOD stays as it is; else a longer one may win, but to see all twelve at once is worth AT_ONCE
 const LONGER = 40                     // what it costs to put the end farther away, for each e times
-const ALONE = 24                      // on a narrow window the first video has the first row for itself, unless another page is this much better
+const ALONE = 34                      // on a narrow window the first video has the first row for itself, unless another page is this much better
+const FEW = 16                        // on a wide window the first row holds three at most, on the same terms: fewer in a row makes them larger
 const WIDE = 16 / 9, FLAT = 2.7, FLAT_FIRST = 3.45 // wider than this a picture is a stripe; a first video alone in its row may be wider
 
 export const video = (v, picture) => ({ ...v, short: shorten(v.title), look: look(picture) })
@@ -39,7 +40,7 @@ function search(videos, T, { W, A, long }) {
   let want = []
   // ---- the price of one panel, without its neighbours
   const shape = (i, w, h) => { const a = Math.log(w * h / want[i]), r = Math.log(w / h / WIDE), flat = !i && w > W * .95 ? FLAT_FIRST : FLAT
-    return 2.6 * Math.abs(a) + (i ? 0 : 20 * Math.max(0, a - .4)) + 2.2 * Math.abs(r) ** 1.5 + 14 * Math.max(0, Math.log(w / h / flat)) + 9 * Math.max(0, Math.log(1.3 * h / w)) + 24 * Math.max(0, Math.log(minA / (w * h))) + 30 * Math.max(0, Math.log(minW / w)) + 40 * Math.max(0, Math.log(.95 * minH / h)) }
+    return 2.6 * Math.abs(a) + (i ? 0 : 20 * Math.max(0, a - .4)) + 2.2 * Math.abs(r) ** 1.5 + 60 * Math.max(0, Math.log(w / h / flat)) + 9 * Math.max(0, Math.log(1.3 * h / w)) + 24 * Math.max(0, Math.log(minA / (w * h))) + 30 * Math.max(0, Math.log(minW / w)) + 40 * Math.max(0, Math.log(.95 * minH / h)) }
   const roomOf = (w, h, sl, sr) => w + (sr ? CUT * h / 2 : 0) - (sl ? CUT * (h / 2 + 2 * T.title.lead) : 0) - T.pad - T.right
   const panel = (i, w, h, sl, sr, n, moves) => { const q = videos[i].look; let c = cropPrice(q, w, h, sl, sr)
     if (moves && (sl || sr)) c += .7 * Math.max(0, cropPrice(q, w + over * (sl - sr), h, sl, sr) - c) // the same row after it has slid along the cut
@@ -48,7 +49,7 @@ function search(videos, T, { W, A, long }) {
   // ---- first in steps: every split into rows, every place for the cut, every height
   const g = W / GRID, q = Math.max(4, Math.round(long ? W / 150 : A / 200)), found = [], sums = v => v.reduce((a, b) => a + b, 0), memo = new Map(), base = Math.floor(minH * .9 / q) * q
   let shortest = Infinity // of the pages that are longer than the window
-  for (const rows of globalThis.ROWS ? [globalThis.ROWS] : splits(N, most).sort((a, b) => a.length - b.length)) for (const loose of long ? [1, 1.2, 1.4] : [1]) {
+  for (const rows of splits(N, most).sort((a, b) => a.length - b.length)) for (const loose of long ? [1, 1.2, 1.4] : [1]) {
     const R = rows.length; if (R < 2 && N > 2) continue
     const low = rows.map((n, r) => Math.max(minH * (long ? 1 : .94), W / n / (n === 1 ? 3.45 : 2.75))), good = rows.map((n, r) => Math.max(minH * 1.12, W / n / (n === 1 ? 3 : 2.05)))
     const lines = rows.map((n, r) => r || n > 1 ? 1 : 0), words = T.open + sums(rows.map((n, r) => (r === R - 1 ? F : S)[lines[r]]))
@@ -96,7 +97,7 @@ function search(videos, T, { W, A, long }) {
       if (n === 1 && !last) put(0, 0, W, 0, 0)
       else { edges.forEach((a, j) => put(j, a + (j ? g : 0), (j === k - 1 ? x : edges[j + 1]) - g, 0, j === k - 1 ? 1 : 0)); if (!last) [x, ...tail].forEach((a, j, all) => put(k + j, a + g, j === all.length - 1 ? W : all[j + 1] - g, j ? 0 : 1, 0)) }
       y += h + line + (r ? 0 : T.open) }); return out }
-  const order = list => { let c = 0; const a = list.map(q => q.w * q.h); for (let i = 1; i < a.length; i++) { c += 5 * Math.max(0, Math.log(a[i] / a[i - 1]) - .05) + 24 * Math.max(0, Math.log(at(1.4, 1.7) * a[i] / a[0])); for (let k = 1; k <= i - 3; k++) c += 6 * Math.max(0, Math.log(a[i] / a[k]) - .08) } return c }
+  const order = list => { let c = 0; const a = list.map(q => q.w * q.h); for (let i = 1; i < a.length; i++) { c += 7 * Math.max(0, Math.log(a[i] / a[i - 1]) - .05) + 40 * Math.max(0, Math.log(at(1.4, 1.7) * a[i] / a[0])); for (let k = 1; k <= i - 3; k++) c += 6 * Math.max(0, Math.log(a[i] / a[k]) - .08) } return c }
   const cost = p => { want = p.want; const list = build(p); let c = order(list); const e = W - list.at(-1).x - list.at(-1).w; c += .4 * Math.max(0, end[0] - e, e - end[1])
     p.H.forEach((h, r) => { if (r) c += 30 * Math.max(0, Math.log(h / p.H[r - 1])) })
     for (const q of list) { if (q.w < 40 || q.h < 40) return 1e9; c += panel(q.i, q.w, q.h, q.sl, q.sr, q.n, q.row > 0 && q.row < p.rows.length - 1) }
@@ -116,10 +117,11 @@ function search(videos, T, { W, A, long }) {
         for (const u of p.ups) for (let k = 0; k < u.length; k++) better = attempt(() => u[k] += d, () => u[k] -= d) || better }
       for (let a = 0; a < R; a++) for (let b = 0; b < R; b++) if (a !== b) better = attempt(() => { p.H[a] += s; p.H[b] -= s }, () => { p.H[a] -= s; p.H[b] += s }) || better
       for (let r = 0; r < R; r++) for (const d of [-1, 1]) { const n = p.n[r] + d, of = r === R - 1 ? F : S; if (n < 1 || n > 3 || T.step > .5 && n > 2) continue; const own = [...p.H], more = of[n - 1] - of[p.n[r] - 1]; better = attempt(() => { p.n[r] = n; p.H = p.H.map(h => h - more / R) }, () => { p.n[r] = n - d; p.H = own }) || better } }
-    p.price = now; return p }
-  const price = p => p.price + LONGER * Math.log(p.P / A) + (W < 600 && p.rows[0] > 1 ? ALONE : 0)
+    for (let r = 0, list = build(p); r < R; r++) while (p.n[r] > 1 && list.every(q => q.row !== r || titlePrice(videos[q.i].needs[T.title.size], roomOf(q.w, q.h, q.sl, q.sr), p.n[r] - 1) <= titlePrice(videos[q.i].needs[T.title.size], roomOf(q.w, q.h, q.sl, q.sr), p.n[r]))) {
+      const of = r === R - 1 ? F : S; p.n[r]--; p.H[r] += of[p.n[r]] - of[p.n[r] - 1] } // a line that is still not used goes to the pictures of its own row
+    p.price = cost(p); return p }
+  const price = p => p.price + LONGER * Math.log(p.P / A) + (W < 600 && p.rows[0] > 1 ? ALONE : 0) + (W > 1000 && p.rows[0] > 3 ? FEW : 0)
   const ready = found.sort((a, b) => price(a) - price(b)).slice(0, 8).map(read).map(polish).sort((a, b) => price(a) - price(b))
-  if (globalThis.TELL) for (const p of ready) globalThis.TELL > 1 && (want = p.want, console.log('order', order(build(p)).toFixed(1), build(p).map(q => `${q.i + 1}: ${Math.round(q.w)}x${Math.round(q.h)} crop ${cropPrice(videos[q.i].look, q.w, q.h, q.sl, q.sr).toFixed(1)} shape ${shape(q.i, q.w, q.h).toFixed(1)} title ${titlePrice(videos[q.i].needs[T.title.size], roomOf(q.w, q.h, q.sl, q.sr), q.n).toFixed(1)} all ${panel(q.i, q.w, q.h, q.sl, q.sr, q.n, q.row > 0 && q.row < p.rows.length - 1).toFixed(1)}`).join('\n      '))), console.log('   ', p.rows.join('-'), p.price.toFixed(1), 'H', p.H.map(Math.round).join(' '), 'n', p.n.join(''), 'P', p.P)
   let best = null
   for (const p of ready.slice(0, 3)) { const list = build(p), rest = list.map(q => crop(videos[q.i].look, q.w, q.h, q.sl, q.sr)), total = price(p) + sums(rest.map(c => 25 * c.faces + 14 * c.words + 5 * c.close)); if (!best || total < best.total) best = { total, p, list, rest } }
   return finish(videos, T, { W, A, long, across }, best.p, best.list, best.rest) }
@@ -129,7 +131,8 @@ function finish(videos, T, { W, A, long, across }, p, list, rest) {
   const R = p.rows.length, over = CUT * T.open, r2 = v => Math.round(v * 100) / 100, moves = r => r > 0 && r < R - 1
   const keep = c => ({ W: r2(c.W), left: r2(c.left), top: r2(c.top), grow: c.grow ?? 0, faults: [c.faces, c.words, c.close] }), bad = c => 9 * c.faces + 9 * c.words + 2 * c.close + (c.close ? (10 - c.least) / 10 : 0)
   // Under the light a panel reaches down over the place of its title and shows more of its picture, as far as that cuts nothing new
-  const lit = (q, c, w, more) => { for (let g = Math.floor(more); g > 8; g -= 4) { const low = CUT * g / 2, k = crop(videos[q.i].look, w + low * (q.sr - q.sl), q.h + g, q.sl, q.sr, { ...c, hold: .3 }); if (bad(k) <= bad(c) + .05 && k.W <= 1.5 * c.W) return { ...k, left: k.left + low * q.sl, grow: g } } return { ...c, grow: 0 } }
+  const lit = (q, c, w, more) => { const look = videos[q.i].look, own = crop(look, w, q.h, q.sl, q.sr, { ...c, hold: .3 }, true), still = bad(own) <= bad(c) + .05 ? own : c
+    for (let g = Math.floor(more); g > 8; g -= 4) { const low = CUT * g / 2, k = crop(look, w + low * (q.sr - q.sl), q.h + g, q.sl, q.sr, { ...c, hold: .3 }, true); if (bad(k) <= bad(c) + .05 && k.W <= 1.5 * c.W) return { ...k, left: k.left + low * q.sl, grow: g } } return { ...still, grow: 0 } }
   const panels = list.map((q, k) => { const look = videos[q.i].look, wide = q.w + over * (q.sl - q.sr) * moves(q.row), a = rest[k], b = moves(q.row) && (q.sl || q.sr) ? crop(look, wide, q.h, q.sl, q.sr, { ...a, hold: .3 }) : a
     const d = CUT * q.h / 2, width = q.w + (q.sr ? d : 0) - (q.sl ? CUT * (q.h / 2 + 2 * T.title.lead) : 0) - T.pad - T.right, title = set(videos[q.i].short, T.title.size, width, q.n)
     // With the words below it the panel may reach down to them; with the words above it, it stops a gutter before the next row

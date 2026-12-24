@@ -4,6 +4,7 @@ function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled 
   const T = lay.type, W = lay.w, P = lay.h, R = lay.rows.length, { panels, tops, line, open, H } = lay, cut = y => lay.cut.x + CUT * (y - lay.cut.y), g = T.gut / 2, y0 = lay.lone ? tops[1] - open - 4 : 0
   const scroll = add(view, '<div class="scroll" tabindex="-1"></div>', { top: T.top, width: W, height: lay.window })
   const root = add(scroll, '<div class="page still"></div>', { height: P }), under = add(root, '<div class="side"></div>')
+  const said = [0, 1].map(() => add(root, '<div class="words"></div>', { height: open })) // under the pictures, so that a row that slides uncovers its words
   // Two sheets. Each is clipped once, by the cut, and never again. The rows slide past it.
   const whole = add(root, '<div class="side"></div>')
   const left = put(add(root, '<div class="side"></div>'), { clipPath: poly([[0, y0], [cut(y0) - g, y0], [cut(P) - g, P], [0, P]]) })
@@ -20,7 +21,7 @@ function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled 
     p.name = text(root, p.title.lines, { y: 0, size: T.title.size, lead: T.title.lead, kind: `short ${p.title.font === 'tight' ? 'tight' : ''} ${gone ? 'gone' : ''}`, top: 0 }) })
   // the end: the only place where the cut is drawn, and nothing stands behind it
   add(root, '<div class="abs line" style="inset:0;background:var(--bone);opacity:.5"></div>', { clipPath: poly([[cut(lay.end.from) - .75, lay.end.from], [cut(lay.end.from) + .75, lay.end.from], [cut(P) + .75, P], [cut(P) - .75, P]]), pointerEvents: 'none' })
-  const glows = [add(under, '<div class="glow"></div>'), add(under, '<div class="glow"></div>')], words = add(root, '<div class="words"></div>', { height: open })
+  const glows = [add(under, '<div class="glow"></div>'), add(under, '<div class="glow"></div>')]
   // How the light gets over an edge: the lit picture of the neighbour, with the falloff in its alpha. Prepared once for each pair.
   const box = i => { const p = panels[i], up = p.row > 0 ? open : 0; return [p.x, p.y - up, p.x + p.w, p.y - up + p.h] }, masks = new Map() // the rows as they stand without the open line
   function mask(from, to) { const key = from + ',' + to; if (masks.has(key)) return masks.get(key)
@@ -30,12 +31,14 @@ function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled 
     x.putImageData(im, 0, 0); masks.set(key, any && { url: `url(${c.toDataURL()})`, w: c.width * q, h: c.height * q }); return masks.get(key) }
 
   let lit = -1, gap = 0, later = 0
-  function say(n) { const v = day[n], s = says[n], { title, facts, plate, no } = s, slant = plate.h * CUT; words.innerHTML = ''
+  function say(n, from, now) { const v = day[n], words = said.reverse()[0], old = said[1]; old.classList.remove('on')
+    put(words, { transition: 'none', opacity: 0, top: tops[gap] - (moves(gap) ? open : 0) + H[gap] + line[gap], transform: `translateY(${from}px)` }); words.classList.add('on'), s = says[n], { title, facts, plate, no } = s, slant = plate.h * CUT; words.innerHTML = ''
     text(words, title.lines, { x: s.x, y: title.y, size: title.size, lead: title.lead, kind: 'strong title' })
     text(words, v.channel, { x: s.x, y: facts.y, size: facts.size, kind: 'channel', color: 'var(--second)', width: facts.channel, overflow: 'hidden', textOverflow: 'ellipsis' })
     text(words, v.why, { x: s.x + facts.channel + facts.gap, y: facts.y, size: facts.size, color: 'var(--third)' })
     add(words, `<div class="plate" role="button"><span class="strong" style="font-size:${plate.text}px;gap:8px;${T.beside ? `padding-right:${slant / 2}px` : `padding-left:${slant / 2}px`}">${triangle(plate.tri)}<b>${v.length}</b></span></div>`, { left: plate.x, top: plate.y, width: plate.w, height: plate.h, '--shape': T.beside ? poly([[0, 0], [plate.w - slant, 0], [plate.w, plate.h], [0, plate.h]]) : poly([[0, 0], [plate.w, 0], [plate.w, plate.h], [slant, plate.h]]) })
-    add(words, `<div class="no" role="button" style="font-size:${facts.size}px;gap:9px">${icon('shut', no.eye)}<span>Not for me</span></div>`, { left: no.x, top: no.y, height: no.h }) }
+    add(words, `<div class="no" role="button" style="font-size:${facts.size}px;gap:9px">${icon('shut', no.eye)}<span>Not for me</span></div>`, { left: no.x, top: no.y, height: no.h })
+    if (now) put(words, { transform: 'none', opacity: '' }); else { words.offsetHeight; put(words, { transition: '', transform: 'none', opacity: '' }) } }
   function place() { panels.forEach((p, i) => { const up = moves(p.row) && gap >= p.row, on = i === lit, c = p[(up ? 'slid' : 'rest') + (on ? 'Lit' : '')], drop = p.y + p.h + slotAbove - caps(T.title.size, T.title.lead) - (up ? open : 0)
     put(p.el, { transform: `translateY(${up ? -open : 0}px)`, height: p.h + (on ? c.grow : 0) }); for (const m of [p.night, p.lit, ...p.spills]) m.style.transform = pic(p, i, c, up)
     put(p.name, { transform: `translate(${at[i].foot - (up && p.sl ? at[i].s : 0)}px,${drop}px)`, opacity: on ? 0 : 1 }); p.name.style.transitionDelay = on ? '0ms' : '0ms, 120ms' }) }
@@ -53,10 +56,12 @@ function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled 
     panels.forEach((p, i) => { p.el.classList.toggle('on', i === n); const near = i !== n && day[n].state !== 'watched' && Math.abs(p.row - r) <= 1 && mask(n, i), across = p.row !== r && Math.min(p.row, r) === to
       if (p.spills.length) { p.spills.reverse(); const [a, b] = p.spills; b.style.opacity = 0; b.classList.remove('on'); if (near) { fit(a, p, i, near); a.style.opacity = SPILL * (across ? .4 : 1); a.classList.add('on') } }
       p.shade.style.opacity = i === n || near ? 0 : SINK })
-    words.classList.remove('on'); clearTimeout(later)
-    const shift = () => { gap = to; say(n); words.style.top = tops[gap] - (moves(gap) ? open : 0) + H[gap] + line[gap] + 'px'; place(); pool(); see() }, show = () => words.classList.add('on')
-    if (now) { shift(); show() } else later = setTimeout(() => { shift(); later = setTimeout(show, same ? 0 : 140) }, 90) }
-  function see() { if (P <= lay.window) return; const p = panels[lit], up = moves(p.row) && gap >= p.row, a = p.y - (up ? open : 0), w = parseFloat(words.style.top), top = Math.min(a, w) - 8, foot = Math.max(a + p.h, w + open) + 8, s = scroll.scrollTop
+    // The words never arrive later than their row. When the open line moves down, they ride up with the row above them, out from under
+    // the next pictures; when it moves up, they stand still and the row below uncovers them; when it stays, one set follows the other.
+    clearTimeout(later); if (!now) said[0].classList.remove('on')
+    const shift = () => { const from = to > gap ? open : 0; gap = to; say(n, from, now); place(); pool(); see() }
+    if (now) shift(); else later = setTimeout(shift, same ? 40 : 60) }
+  function see() { if (P <= lay.window) return; const p = panels[lit], up = moves(p.row) && gap >= p.row, a = p.y - (up ? open : 0), w = parseFloat(said[0].style.top), top = Math.min(a, w) - 8, foot = Math.max(a + p.h, w + open) + 8, s = scroll.scrollTop
     const to = top < s ? top : foot > s + lay.window ? foot - lay.window : s; if (to !== s) scroll.scrollTo({ top: to, behavior: root.classList.contains('still') || calm.matches ? 'auto' : 'smooth' }) }
 
   // Only a hand moves the light: a row that slides under a resting pointer does not.

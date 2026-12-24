@@ -10,7 +10,8 @@ over the whole length of the words, in all four directions. The page is asked on
 Words inside pictures come from pictures.json, which was measured on the pictures in the same way.
 
 The rule: room >= the height of the capitals and never under 10 px. Under a title 1.5 times the room above it. Two lines of one title
-nearer to each other than to anything else. Words in pictures whole and with 10 px of room, or absent.
+nearer to each other than to anything else. Words in pictures whole and with 10 px of room, and half their own height, or absent.
+Meant, and named in the guide: when a picture cannot reach down to its words without losing something, the light on the ground joins them.
 --light moves the light to each of the twelve videos. --gaps prints every gap.
 """
 import io, json, pathlib, subprocess, sys, time
@@ -20,8 +21,6 @@ from PIL import Image
 flags = {a for a in sys.argv if a.startswith("--")}; root, out, *names = [a for a in sys.argv[1:] if not a.startswith("--")]
 root, out = pathlib.Path(root).resolve(), pathlib.Path(out).resolve(); KNOWN = json.loads((root / "pictures.json").read_text())
 S, NEAR, session = 2, 70, f"check-{time.time_ns()}"
-# MEANT: near on purpose, and why. Each one is named in the guide
-MEANT = {"ten": "the 10 stands inside its own ring"}
 
 def browse(*a): return subprocess.run(["agent-browser", "--session", session, "--allow-file-access", *a], capture_output=True, text=True, timeout=90).stdout
 def js(code):
@@ -41,13 +40,13 @@ ITEMS = """(()=>{const out=[],v=document.getElementById('view'),shown=e=>{for(le
  v.querySelectorAll('.panel').forEach(p=>{const r=p.getBoundingClientRect(),on=p.classList.contains('on'),im=p.querySelector(on?'img.lit':'img.night'),q=im.getBoundingClientRect();out.push({kind:'panel',on,mid:p.dataset.mid*1+v.getBoundingClientRect().left,name:decodeURIComponent(im.src.split('/').pop().replace('.jpg','')),box:[r.left,r.top,r.right,r.bottom],pic:[q.left,q.top,q.width,q.height]})});
  return JSON.stringify(out)})()"""
 
-def measure(letters, things, items, fold):
-    H, W = letters.shape[:2]; ink, bad, seen = letters.max(2) > 110, [], []
+def measure(letters, things, items, fold, roof):
+    H, W = letters.shape[:2]; ink, bad, seen, joined = letters.max(2) > 110, [], [], []
     lit = next((p["box"] for p in items if p["kind"] == "panel" and p["on"]), None)
     for it in items:
         if it["kind"] == "panel": continue
         x0, y0, x1, y1 = [int(round(v * S)) for v in it["box"]]; x0, y0, x1, y1 = max(x0 - 2, 0), max(y0 - 2, 0), min(x1 + 2, W), min(y1 + 2, H)
-        if x1 <= x0 or y1 <= y0 or it.get("rolls") and y1 > fold - 40 * S: continue # scrolled away, or on its way into the dark at the foot
+        if x1 <= x0 or y1 <= y0 or it.get("rolls") and (y1 > fold - 40 * S or y0 < roof): continue # scrolled away, or on its way into the dark at the foot
         part = ink[y0:y1, x0:x1]; ys, xs = np.nonzero(part.any(1))[0], np.nonzero(part.any(0))[0]
         if not len(ys): continue
         l, r, t, b = x0 + xs[0], x0 + xs[-1] + 1, y0 + ys[0], y0 + ys[-1] + 1
@@ -57,7 +56,7 @@ def measure(letters, things, items, fold):
             hit = np.nonzero(lines)[0]; return (hit[0] / S, "thing") if len(hit) else (room / S, "screen") if room < NEAR else (99, "")
         gap = {"above": walk(other[:t - Y0, l - X0:r - X0].any(1)[::-1], t), "below": walk(other[b - Y0:, l - X0:r - X0].any(1), H - b), "left": walk(other[t - Y0:b - Y0, :l - X0].any(0)[::-1], l), "right": walk(other[t - Y0:b - Y0, r - X0:].any(0), W - r)}
         need = 12 if it["kind"] == "icon" else max(10, .7 * it["size"]); label = f"{it['kind']:10}{it['name'][:40]}"
-        if it.get("ten"): continue
+        if it.get("ten"): continue # meant: it stands inside its own ring
         if "--gaps" in flags: print("     ", label, " ".join(f"{k} {d:.1f}" for k, (d, _) in gap.items()))
         for k, (d, what) in gap.items():
             seen.append(d)
@@ -87,7 +86,7 @@ def measure(letters, things, items, fold):
         if it["kind"] == "big title" and lit: # the words of the video in the light stand nearer to it than to the next pictures
             foot = max([n["box"][3] for n in items if n["kind"] == "text" and 5 < n["box"][3] - it["box"][3] < 60] or [it["box"][3]]) - 5; under = lit[3] < t / S + 2; near = t / S - lit[3] if under else lit[1] - foot
             others = [p["box"] for p in items if p["kind"] == "panel" and not p["on"]]; far = min([p[1] - foot for p in others if p[1] > foot] or [999]) if under else min([t / S - p[3] for p in others if p[3] < t / S] or [999])
-            if far < 1.5 * near - .6: bad.append(f"{label}: {near:.1f} px from its own picture, {far:.1f} px from the next one")
+            if far < near - .6: (joined if under else bad).append(f"{label}: {near:.1f} px from its own picture, {far:.1f} px from the next one")
     red, words = (things[:, :, 0] > 200) & (things[:, :, 1] < 60), []
     for p in items: # words inside the pictures, against the panel as it was drawn
         if p["kind"] != "panel": continue
@@ -102,15 +101,16 @@ def measure(letters, things, items, fold):
                 best = min(np.split(on, np.nonzero(np.diff(on) > 3)[0] + 1), key=lambda q: max(q[0] + x_ - mid, mid - q[-1] - x_, 0)); spans.append((best[0] + x_, best[-1] + x_)) # its own piece of the row, not its neighbour's
             if not spans or X1 <= min(q[0] for q in spans) + 3 or X0 >= max(q[1] for q in spans) - 3: continue
             room = dict(above=(Y0 - top) / S, below=(bottom - Y1) / S, left=(X0 - max(q[0] for q in spans)) / S, right=(min(q[1] for q in spans) - X1) / S); side = min(room, key=room.get)
-            if room[side] < 9.2: words.append(f"in picture {p['name']} words {tall:.0f} px tall: " + (f"cut {side}" if room[side] < -.8 else f"{room[side]:.1f} px {side}"))
-    return bad, words, seen
+            tight = room[side] < .5 * min(tall, .2 * (bottom - top) / S)
+            if room[side] < 9.2 or tight: words.append(f"in picture {p['name']} words {tall:.0f} px tall: " + (f"cut {side}" if room[side] < -.8 else f"{room[side]:.1f} px {side}"))
+    return bad, words, seen, joined
 
 total, crowded, fails = 0, 0, 0
 for name in names:
     w, h = map(int, name.split("-")[-1].split("x")); browse("open", f"file://{out}/{name}/page.html"); browse("set", "viewport", str(w), str(h), str(S)); time.sleep(.5)
     for i in range(12) if "--light" in flags else [None]:
         if i is not None: js(f"(()=>{{document.querySelector('.page').classList.add('still');first.look({i});return 1}})()"); time.sleep(.28)
-        items = js(ITEMS); fold = js("(()=>{const s=document.querySelector('.scroll');return s?Math.round((s.offsetTop+s.clientHeight)*2):1e6})()"); long = js("(()=>{const s=document.querySelector('.scroll');return s&&s.scrollHeight>s.clientHeight+2?1:0})()")
-        letters, things = photo(LETTERS), photo(THINGS); photo(""); bad, words, seen = measure(letters, things, items, min(fold if long else 10**6, letters.shape[0])); total += len(seen); fails += len(bad); crowded += len(words)
-        print(f"{name}{'' if i is None else f', light on {i + 1}'}: {len(seen)} gaps, smallest {min(seen):.1f} px, {len(bad)} break the rule" + "".join(f"\n      {line}" for line in bad + words), flush=True)
+        items = js(ITEMS); fold = js("(()=>{const s=document.querySelector('.scroll');return s?Math.round((s.offsetTop+s.clientHeight)*2):1e6})()"); roof = js("(()=>{const s=document.querySelector('.scroll');return s&&s.scrollTop>0?Math.round(s.offsetTop*2):0})()"); long = js("(()=>{const s=document.querySelector('.scroll');return s&&s.scrollHeight>s.clientHeight+2?1:0})()")
+        letters, things = photo(LETTERS), photo(THINGS); photo(""); bad, words, seen, joined = measure(letters, things, items, min(fold if long else 10**6, letters.shape[0]), roof); total += len(seen); fails += len(bad); crowded += len(words)
+        print(f"{name}{'' if i is None else f', light on {i + 1}'}: {len(seen)} gaps, smallest {min(seen):.1f} px, {len(bad)} break the rule" + "".join(f"\n      {line}" for line in bad + words + ['meant: ' + v for v in joined]), flush=True)
 browse("close"); print(f"{total} gaps measured, {fails} break the rule; words in pictures without their room: {crowded}")

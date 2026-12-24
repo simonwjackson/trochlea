@@ -7,27 +7,30 @@ export const NEED = 10.5 // px between the words in a picture and any edge
 const PLATE = .3         // words often stand on a plate that reaches this much of their height past them: it goes with them
 const EYE = .42          // the eyes stand a little above the middle
 
-// what a broken promise costs. Wishes about size and place cost 0 to 3
+// what a broken promise costs. room: words nearer than NEED to an edge. tight: words that have less room than they are high. margin: the
+// part of the panel that shows the continued margin of a picture instead of the picture, for each tenth of its width or height.
+// Wishes about size and place cost 0 to 3
 // face: for each twelfth of its outline that is outside; half: the same for a second face; away: a second face that is left out
-export const PRICE = { face: 13, near: 5, half: 8, away: 5, words: 44, room: 40 }
+export const PRICE = { face: 13, near: 5, half: 8, away: 5, words: 44, room: 40, tight: 12, margin: 5 }
 
 export function look(p) { // from pictures.json
   const tallest = Math.max(0, ...p.faces.map(f => f.box[3])), people = p.faces.filter(f => f.box[3] >= .6 * tallest && f.box[3] >= .05).slice(0, 4), ratio = p.size[0] / p.size[1] // an audience does not count
   const f = people.map(({ box: [x, y, w, h] }) => ({ x, y, r: x + w, b: y + h })), mean = v => v.reduce((a, b) => a + b, 0) / v.length
   const mass = p.words.reduce((a, [l, t, r, b]) => a + (r - l) * (b - t), 0) || 1
-  return { mass, ratio, faces: f, tall: Math.max(0, ...f.map(f => f.b - f.y)), words: p.words, tables: new Map(),
+  return { mass, own: p.own ?? [0, 0, 1, 1], ratio, faces: f, tall: Math.max(0, ...f.map(f => f.b - f.y)), words: p.words, tables: new Map(),
     x: f.length ? (Math.min(...f.map(f => f.x)) + Math.max(...f.map(f => f.r))) / 2 : p.detail[0], y: f.length ? mean(people.map(f => f.eye)) : p.detail[1] } }
 
 const RING = Array.from({ length: 12 }, (_, k) => [.5 + Math.cos(k * Math.PI / 6) / 2, .5 + Math.sin(k * Math.PI / 6) / 2])
 
 // The best crops for a panel of aspect a: one for each distance in `needs` (in panel heights) that words must keep.
 // near: the crop that this one moves from. It stays as close to it as it can.
-export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10, most = 2.2, near = null, around = null } = {}) {
-  const d = CUT / 2, x0 = sl ? -d : 0, wide = a + (sr ? d : 0) - x0, R = q.ratio, base = Math.max(wide, R), eye = q.faces.length ? EYE : .5, first = q.faces[0]
+export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10, most = 2.2, margin = PRICE.margin, near = null, around = null } = {}) {
+  const d = CUT / 2, x0 = sl ? -d : 0, wide = a + (sr ? d : 0) - x0, R = q.ratio, base = Math.max(wide, R), eye = q.faces.length ? EYE : .5, first = q.faces[0], dear = first ? 1.2 : 4 // without a face nobody knows what matters, so as much as possible stays in sight
   const L = y => sl ? CUT * (y - .5) : 0, E = y => a + (sr ? CUT * (y - .5) : 0), best = needs.map(() => ({ cost: Infinity })), n = q.words.length
   const inside = new Float32Array(n), cut = new Float32Array(n); let limit = Infinity
   const weigh = (W, left, top) => { const H = W / R, seen = wide / (W * H)
-    let cost = 1.2 * (1 - seen) + 10 * Math.max(0, .5 - seen) + 1.5 * Math.abs((left + q.x * W) / a - .5) + Math.abs(top + q.y * H - eye) + 3 * Math.max(0, .34 - (first ? q.tall * H : .34))
+    let cost = dear * (1 - seen) + 10 * Math.max(0, .5 - seen) + 1.5 * Math.abs((left + q.x * W) / a - .5) + Math.abs(top + q.y * H - eye) + 3 * Math.max(0, .34 - (first ? q.tall * H : .34))
+    const o = q.own, beyond = Math.max(0, left + o[0] * W - x0) / wide + Math.max(0, x0 + wide - left - o[2] * W) / wide + Math.max(0, top + o[1] * H) + Math.max(0, 1 - top - o[3] * H); cost += margin * 10 * beyond
     if (near) cost += near.hold * (9 * Math.abs(W / Math.max(near.W, base) - 1) + 3 * Math.abs(left + q.x * W - near.left - q.x * near.W) / a + 2 * Math.abs(top + q.y * H - near.top - q.y * near.W / R))
     if (cost >= limit) return
     for (let k = 0; k < q.faces.length; k++) { const f = q.faces[k], l = left + f.x * W, w = (f.r - f.x) * W, t = top + f.y * H, h = (f.b - f.y) * H; let out = 0, gap = 9
@@ -36,8 +39,10 @@ export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10
       else { const own = f.y < .02 || f.b > .98 || f.x < .02 || f.r > .98; if (gap < .03 && !own) cost += k ? 2 : PRICE.near; cost += 2.5 * Math.max(0, .2 * h - t) } // hair
       if (cost >= limit) return }
     for (let k = 0; k < n; k++) { const b = q.words[k], l = left + b[0] * W, t = top + b[1] * H, r = left + b[2] * W, u = top + b[3] * H, t1 = Math.max(0, t), u1 = Math.min(1, u), o = PLATE * (u - t); inside[k] = 9; cut[k] = 0
-      if (u + o <= 0 || t - o >= 1 || r + o <= Math.min(L(t1), L(u1)) || l - o >= Math.max(E(t1), E(u1))) { cost += (first ? .9 : 4) * (b[2] - b[0]) * (b[3] - b[1]) / q.mass; continue } // left out: a small loss, or a large one when the words are the picture
+      if (u + o <= 0 || t - o >= 1 || r + o <= Math.min(L(t1), L(u1)) || l - o >= Math.max(E(t1), E(u1))) { cost += (first ? .9 : 7) * (b[2] - b[0]) * (b[3] - b[1]) / q.mass; continue } // left out: a small loss, or a large one when the words are the picture
       inside[k] = Math.min(t, 1 - u, l - Math.max(L(t1), L(u1)), Math.min(E(t1), E(u1)) - r); cut[k] = inside[k] < -.004 ? PRICE.words * (.6 + 8 * (b[3] - b[1])) : 0 }
+    let crammed = 0; for (let k = 0; k < n; k++) { const tall = Math.min(.2, (q.words[k][3] - q.words[k][1]) * H); if (inside[k] < tall) crammed = Math.max(crammed, (tall - inside[k]) / .2) } // large letters want more room, as much as they are high
+    cost += PRICE.tight * Math.min(1, crammed)
     let worst = 0
     for (let j = 0; j < needs.length; j++) { const need = needs[j]; let c = cost
       for (let k = 0; k < n && c < best[j].cost; k++) { if (inside[k] >= need) continue
@@ -51,7 +56,7 @@ export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10
       const grown = W / w0, left = Math.min(x0, Math.max(x0 + wide - W, l0 - q.x * w0 * (grown - 1) + dx * j / 4)), top = Math.min(0, Math.max(1 - W / R, t0 - q.y * w0 / R * (grown - 1) + dy * k / 4)); weigh(W, left, top) } }
     return best }
   for (let z = 0; z <= zooms; z++) { const W = base * (1 + (most - 1) * z / zooms), H = W / R, sx = W - wide, sy = H - 1
-    if (1.2 * (1 - wide / (W * H)) >= limit) break
+    if (dear * (1 - wide / (W * H)) >= limit) break
     for (let i = 0; i <= across; i++) { if (i && sx < .004) break; for (let j = 0; j <= down; j++) { if (j && sy < .004) break; weigh(W, x0 - sx * i / across, -sy * j / down) } } }
   return best }
 
@@ -67,10 +72,10 @@ export function price(q, w, h, sl, sr) { // read between two shapes; where the p
   const k = Math.floor(i), f = i - k, u = row[k], v = row[k + 1]; return Math.abs(u - v) < 3 ? u + (v - u) * f : f < .2 ? u : f > .8 ? v : Math.max(u, v) }
 
 // The crop of one real panel, in px: W is the width of the whole picture, left and top its corner from the corner of the panel.
-export function crop(q, w, h, sl, sr, near = null) {
-  const a = w / h, needs = [NEED / h], n = near && { W: near.W / h, left: near.left / h, top: near.top / h, hold: near.hold ?? 1 }
-  let c = search(q, a, sl, sr, needs, { zooms: 24, across: 24, down: 14, near: n })[0]
-  for (const s of [1, .3, .09]) { const next = search(q, a, sl, sr, needs, { near: n, around: { W: c.W, left: c.left, top: c.top, dz: .05 * s, dx: .08 * s, dy: .08 * s } })[0]; if (next.cost <= c.cost) c = next }
+export function crop(q, w, h, sl, sr, near = null, light = false) { // light: the panel is lit, and a margin would show
+  const a = w / h, needs = [NEED / h], n = near && { W: near.W / h, left: near.left / h, top: near.top / h, hold: near.hold ?? 1 }, margin = light ? 4 * PRICE.margin : PRICE.margin
+  let c = search(q, a, sl, sr, needs, { zooms: 24, across: 24, down: 14, near: n, margin })[0]
+  for (const s of [1, .3, .09]) { const next = search(q, a, sl, sr, needs, { near: n, margin, around: { W: c.W, left: c.left, top: c.top, dz: .05 * s, dx: .08 * s, dy: .08 * s } })[0]; if (next.cost <= c.cost) c = next }
   return { W: c.W * h, left: c.left * h, top: c.top * h, cost: c.cost, ...faults(q, w, h, sl, sr, c.W * h, c.left * h, c.top * h) } }
 
 // An independent look at a finished panel, in px: what is cut, and what stands too near an edge.

@@ -24,8 +24,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .glow.on { opacity: 1; transition: opacity var(--light-in) }
 .short { position: absolute; left: 0; top: 0; color: var(--second); cursor: pointer; white-space: nowrap; transition: transform var(--row), opacity 120ms linear }
 .short.gone { color: var(--gone) }
-.words { position: absolute; left: 0; width: 100%; opacity: 0; pointer-events: none; transition: opacity 80ms linear }
-.words.on { opacity: 1; pointer-events: auto; transition: opacity 160ms linear }
+.words { position: absolute; left: 0; width: 100%; opacity: 0; pointer-events: none; transition: opacity 160ms linear }
+.words.on { opacity: 1; pointer-events: auto; transition: transform var(--row), opacity 120ms linear }
 .plate { position: absolute; color: #000; cursor: pointer } .plate::before { content: ""; position: absolute; inset: 0; background: var(--bone); clip-path: var(--shape) }
 .plate > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center }
 .no { position: absolute; display: flex; align-items: center; color: var(--third); cursor: pointer }

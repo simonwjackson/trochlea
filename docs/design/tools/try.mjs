@@ -2,7 +2,6 @@
 import { readFileSync } from 'node:fs'
 import { page, video } from '../layout/page.mjs'
 import { SIZES } from '../layout/sizes.mjs'
-globalThis.TELL = process.env.TELL
 const root = process.argv[2], read = f => JSON.parse(readFileSync(`${root}/${f}`)), P = read('pictures.json'), DAYS = read('days.json').map(d => d.map(v => video(v, P[v.id])))
 const days = process.argv[3] ? process.argv[3].split(',').map(Number) : DAYS.map((_, i) => i), sizes = process.argv[4] ? process.argv[4].split(',') : Object.keys(SIZES), all = { faults: 0, titles: [0, 0, 0, 0, 0], panels: 0 }
 for (const s of sizes) for (const d of days) { const t = performance.now(), p = page(DAYS[d], SIZES[s]), ms = performance.now() - t

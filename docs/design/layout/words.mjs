@@ -1,5 +1,5 @@
 // The words of the video in the light: what it is on the left, what he can do on the right. Every line is placed by its capitals.
-import { CAP, CUT, clamp, room as clearance } from './type.mjs'
+import { CAP, CUT, UP, clamp, room as clearance } from './type.mjs'
 import { lines, measure } from './titles.mjs'
 
 export function words(v, page, i) {
@@ -21,7 +21,7 @@ export function words(v, page, i) {
   const channel = measure(v.channel, fact, 'text'), why = measure(v.why, fact, 'text'), gap = .9 * fact, both = channel + gap + why, foot = q.x + (q.sl ? CUT * q.h / 2 : 0) + T.pad
   const x = T.beside ? clamp(T.pad, foot, w - T.pad - acts - apart - Math.max(title.w, Math.min(both, most))) : T.pad, right = T.beside ? x + Math.max(title.w, Math.min(both, most)) + apart : w - T.pad - plate.w
   const facts = T.words.facts + (T.beside ? 0 : tall - place), room = (T.beside ? right - apart : w - T.pad - (title.lines.length > 1 ? no.w : plate.w) - 16) - x
-  const under = T.beside || x + Math.min(both, room) < right - apart ? 0 : T.words.top + place / 2 + plate.h / 2 + clearance(fact) // facts that reach under the plate keep their distance from it
+  const under = T.beside || x + Math.min(both, room) < right - apart ? 0 : T.words.top + place / 2 + plate.h / 2 + clearance(fact) + (UP - CAP) * fact + 1.5 // facts that reach under the plate keep their distance from it
   const middle = T.beside ? T.words.top + (T.words.facts + CAP * fact - T.words.top) / 2 : T.words.top + place / 2
   return { x, title: { ...title, y: T.words.top + shift }, facts: { y: Math.max(facts, under), size: fact, gap, channel: Math.min(channel, room - gap - why) + 1 },
     plate: { ...plate, x: right, y: Math.round(middle - plate.h / 2) }, no: { ...no, x: T.beside ? right + plate.w + 22 : w - T.pad - no.w, y: Math.round((T.beside ? middle : T.words.facts + CAP * fact / 2 + Math.max(0, tall - place)) - no.h / 2) } } }
