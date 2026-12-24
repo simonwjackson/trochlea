@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     day::Day,
-    video::{Playable, Video},
+    video::{Playable, Video, VideoId},
 };
 
 /// How many videos the first page has (D11).
@@ -19,8 +19,18 @@ pub enum Reason {
     NewFromFollowed,
     /// YouTube places it beside videos of these followed channels, the strongest first.
     BesideFollowed { channels: Vec<String> },
-    /// YouTube places it beside videos he watched. The titles, the latest first.
-    BesideWatched { titles: Vec<String> },
+    /// YouTube places it beside videos he watched, the latest first.
+    ///
+    /// Each has its id, so that a video he deletes can be taken out again (D31): two videos can have one title. Empty
+    /// when he deleted all of them. A screen then says that he watched something, and not what.
+    BesideWatched { videos: Vec<Named> },
+}
+
+/// A video by its name, for a sentence.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Named {
+    pub id: VideoId,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

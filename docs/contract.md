@@ -78,6 +78,7 @@ trait Net { fn send(&self, request: Request) -> Result<Answer, NetTrouble>; }
 YouTube::new(net, clock, visitor_file)           for_the_night() -> YouTube
 search(words, when, length, next) -> Listed      channel(&ChannelId, next) -> ChannelPage
 new_videos(&ChannelId) -> Vec<Card>              finished_streams(&ChannelId) -> Vec<Card>
+feed(&ChannelId) -> Vec<Card>                    newest_in_list(&ChannelId) -> Vec<Card>
 related(&VideoId, next) -> Listed                playlist(&ListId, next) -> Listed
 video(&VideoId) -> Known { video, playable, chapters, moments, captions, related }
 meaning(link) -> Meaning                         is_short(&VideoId) -> bool
@@ -102,13 +103,18 @@ choose(&Night { day, now, reads }, &impl Past, &YouTube, progress: &Path) -> Dai
 look_for_new(&Night, &impl Past, &YouTube, progress: &Path) -> Vec<Asked>
 new_page(before: &[Card], tonight: &[Asked], &impl Past, now) -> Vec<Card>       // D43, D52
 more_like_this(&VideoId, &Reads, &impl Past, &YouTube) -> Vec<Video>             // D54, at most twelve
+forget(&VideoId, progress: &Path, Option<&mut DailySet>)                         // D31, after that of library
 ```
 
-- Every call gives `Result<_, Trouble>`. `Past` is what the picks ask of the library, five questions.
+- Every call gives `Result<_, Trouble>`. `Past` is what the picks ask of the library, five questions, and `Library` answers them.
 - `Reads::of_language("de_DE.UTF-8")` says which scripts he reads (D15). The app takes it from the system.
 - D11, D12, D15, D16, D30, D43 and D49 are its rules. The same day, library and answers always give the same set, at whatever hour.
-- `progress` is a folder for this night. It writes there after each step, so a killed night goes on where it stopped. The folder names videos he watched: the app deletes it when the page is in place, and also after `forget` (D31).
-- A night sends fewer than 150 requests and takes about 5 minutes. Up to 36 followed channels are asked every night. More of them take turns, and then a new video has its one chance on the first morning on which its channel is asked.
+- `progress` is a folder for this night. It writes there after each step, so a killed night goes on where it stopped. The folder names videos he watched: the app deletes it when the page is in place.
+- When he deletes a video from his history, call `forget` of `library` and then `forget` of `picks`, also while a night runs. The second one cleans the folder of the night and the finished set, and may be called again. The app saves the set. A pick that he watched and deleted stays on the page: it is an offer, and the page stays the same all day (D11, D31).
+- The feed of every followed channel is asked every night, so that a new video has its one chance the next morning (D30). That is one small request for each, up to 300 channels, with a limit of its own. More than 300 take turns.
+- All other requests of a night are fewer than 150. A night takes about 5 minutes, and with 300 followed channels about 16.
+- When feeds do not answer, up to 36 of their channels are asked for their lists, in turns, within the limit of the others. The log says how many.
+- Up to 8 channels are asked for finished streams each night, in turns.
 - Nobody followed and nothing watched gives `Trouble::NotFound`: there is nothing to start from (D44).
 - `look_for_new` is the first step of `choose` and shares its progress, so the New page can be shown before the picks are ready.
 - If YouTube refuses half-way, it finishes with what it has. Fewer than twelve is allowed, none is `Trouble`. `Trouble::Offline` ends it at once, and the next call goes on from there. `Trouble::Changed` means that yesterday's page is better.

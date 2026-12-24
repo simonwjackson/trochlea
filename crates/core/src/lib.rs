@@ -8,6 +8,6 @@ pub mod trouble;
 pub mod video;
 
 pub use day::Day;
-pub use pick::{DailySet, Pick, Reason};
+pub use pick::{DailySet, Named, Pick, Reason};
 pub use trouble::{Helper, Trouble};
 pub use video::{Channel, ChannelId, Playable, Video, VideoId};
