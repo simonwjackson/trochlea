@@ -17,6 +17,7 @@ trochlea-library = { path = "crates/library" }
 trochlea-picks = { path = "crates/picks" }
 trochlea-pictures = { path = "crates/pictures" }
 trochlea-player = { path = "crates/player" }
+trochlea-screens = { path = "crates/screens" }
 trochlea-stream = { path = "crates/stream" }
 trochlea-youtube = { path = "crates/youtube" }
 base64 = "0.23"
@@ -47,6 +48,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg"] }
+slint-build = "1.19"
 tempfile = "3"
 thiserror = "2"
 tracing = "0.1"
@@ -79,3 +81,7 @@ opt-level = 2
 # One unit is a little faster than several, and the crate is small.
 [profile.release.package.trochlea-layout]
 codegen-units = 1
+
+# It cuts and blurs whole pictures.
+[profile.dev.package.trochlea-screens]
+opt-level = 1

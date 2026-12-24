@@ -52,6 +52,8 @@
                 (lib.fileset.maybeMissing ./material)
                 # pictures: its two models. layout: its fonts. Both: what their tests compare with.
                 (lib.fileset.fileFilter (file: file.hasExt "onnx" || file.hasExt "ttf" || file.hasExt "json") ./crates)
+                # screens: what is drawn.
+                (lib.fileset.fileFilter (file: file.hasExt "slint") ./crates)
                 # library: files that earlier versions wrote.
                 (lib.fileset.fileFilter (file: file.hasExt "db") ./crates/library/tests)
                 # stream: how it starts yt-dlp, whose key it trusts, and one real signed list.
@@ -126,8 +128,9 @@
             runtime
             // material
             // {
-              inherit (common) buildInputs nativeBuildInputs;
-              packages = [
+              inherit (common) buildInputs;
+              # The shell of crane drops nativeBuildInputs, and without pkg-config nothing links.
+              packages = common.nativeBuildInputs ++ [
                 pkgs.rust-analyzer
                 pkgs.strace # for the tests of library, see below
               ];

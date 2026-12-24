@@ -1,0 +1,32 @@
+[package]
+name = "trochlea-screens"
+description = "Everything that is seen and touched, in Slint. It sends commands and shows what it is told."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+image.workspace = true
+jiff.workspace = true
+# raw-window-handle: Slint cannot keep the screen on while a video plays, so the window's own handle is needed.
+slint = { workspace = true, features = ["accessibility", "raw-window-handle-06"] }
+tracing.workspace = true
+trochlea-core.workspace = true
+trochlea-layout.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+image = { workspace = true, features = ["png"] }
+# Only its events: a finger has no public one, and a mouse is no finger.
+i-slint-core = "=1.19.1"
+khronos-egl.workspace = true
+serde_json.workspace = true
+# Makes the copies of the invented day, as the night does.
+trochlea-pictures.workspace = true
+
+[lints]
+workspace = true
