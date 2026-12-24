@@ -10,10 +10,11 @@ use trochlea_core::{
 use trochlea_youtube::{Card, YouTube};
 
 use crate::{
+    forget::keep_reasons,
     new_page::tonight,
-    night::{Asking, Checked},
+    night::{Asking, Checked, Limit},
     past::{Past, Watched},
-    plan::{self, BESIDE, CHECKS, HISTORY, REQUESTS},
+    plan::{self, BESIDE, CHECKS, HISTORY, REQUESTS, Seed, Why},
     pool::{self, Found, Offer, Standing},
     progress::Progress,
     rank::{Ranking, Strongest},
@@ -37,7 +38,7 @@ const WATCHED_AT_MOST: usize = 3;
 /// Chooses the twelve of a day, and the rest of it for endless mode.
 ///
 /// `progress` is a folder for this night. A killed night goes on from it. It names videos he watched, so delete it
-/// when the page is ready.
+/// when the page is ready, and call [`crate::forget`] when he deletes a video before that.
 ///
 /// # Errors
 /// - [`Trouble::Offline`] at once. What the night has so far stays, and the next call goes on from there.
@@ -61,11 +62,26 @@ pub fn choose(
         .map(|(channel, cards)| (channel.clone(), names(cards)))
         .collect();
     let seeds = plan::seeds(&watched, &newest, &new.turn, BESIDE, night.day);
+    // He may delete a video while the night runs. Then nothing more is written about it (D31).
+    let gone = |seed: &Seed| match seed.why {
+        Why::Watched { .. } => Ok(!past.is_done_with(&seed.video)?),
+        Why::Follows { .. } => Ok(false),
+    };
     let (beside, trouble) = asking.each(
         &seeds,
-        REQUESTS - CHECKS,
+        Limit::Others(REQUESTS - CHECKS),
         |seed| format!("beside {}", seed.video.as_str()),
-        |youtube, seed| Ok(youtube.related(&seed.video, None)?.cards),
+        |youtube, seed| {
+            if gone(seed)? {
+                return Err(Trouble::NotFound);
+            }
+            let cards = youtube.related(&seed.video, None)?.cards;
+            if gone(seed)? {
+                Err(Trouble::NotFound)
+            } else {
+                Ok(cards)
+            }
+        },
     )?;
     if beside.is_empty()
         && let Some(trouble @ Trouble::Changed { .. }) = trouble
@@ -92,17 +108,21 @@ pub fn choose(
     } else {
         Vec::new()
     };
-    tracing::info!(
-        asked = asking.asked(),
-        twelve = twelve.len(),
-        more = more.len(),
-        "the day is chosen"
-    );
-    Ok(DailySet {
+    let mut set = DailySet {
         day: night.day,
         twelve,
         more,
-    })
+    };
+    keep_reasons(&mut set, |watched| past.is_done_with(watched))?;
+    let spent = asking.spent();
+    tracing::info!(
+        feeds = spent.feeds,
+        others = spent.others,
+        twelve = set.twelve.len(),
+        more = set.more.len(),
+        "the day is chosen"
+    );
+    Ok(set)
 }
 
 fn names(cards: &[Card]) -> Vec<(VideoId, String)> {

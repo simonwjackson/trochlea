@@ -9,24 +9,29 @@ use trochlea_youtube::{Card, YouTube};
 
 use crate::{
     choose::Night,
-    night::Asking,
+    night::{Asking, Newest},
     past::Past,
-    plan::{FEEDS, FOR_FEEDS, STREAMS, Turn, Window},
+    plan::{FEEDS, LISTS, STREAMS, Turn, Window},
     progress::Progress,
 };
 
 /// A video is new for so long (D43).
 const NEW_FOR: SignedDuration = SignedDuration::from_hours(14 * 24);
 
+/// How many requests the lists may take together, when they have to stand in for the feeds.
+const FOR_LISTS: u32 = 60;
+/// How many the streams may take on top of that.
+const FOR_STREAMS: u32 = 16;
+
 /// What the followed channels of this night brought.
 #[derive(Debug)]
 pub(crate) struct New {
     pub followed: Vec<Channel>,
     pub turn: Turn,
-    pub videos: Vec<(Channel, Vec<Card>)>,
-    pub streams: Vec<(Channel, Vec<Card>)>,
-    /// The time in which a video came out that gets its one chance today (D30). Channels take turns for streams more
-    /// often than for videos, so a stream has a longer time.
+    pub videos: Newest,
+    pub streams: Newest,
+    /// The time in which a video came out that gets its one chance today (D30): since yesterday morning. Only a few
+    /// channels can be asked for streams each night, so a stream has a longer time.
     windows: (Window, Window),
 }
 
@@ -47,7 +52,7 @@ impl New {
     }
 }
 
-/// Asks the followed channels whose turn it is.
+/// Asks the feed of every followed channel, and some of them for finished streams.
 pub(crate) fn tonight(
     night: &Night,
     followed: &[Channel],
@@ -57,18 +62,28 @@ pub(crate) fn tonight(
     let turn = Turn::of(followed, FEEDS, night.day);
     let turn_of_streams = Turn::of(followed, STREAMS, night.day);
     let window = |turn: &Turn| turn.window(night.day, zone).ok_or(Trouble::NotFound);
-    let windows = (window(&turn)?, window(&turn_of_streams)?);
-    let videos = asking.new_videos(&turn.channels, FOR_FEEDS)?;
-    let streams = asking.streams(
-        &turn_of_streams.channels,
-        FOR_FEEDS + 2 * u32::try_from(STREAMS).unwrap_or_default(),
-    )?;
+    let (since, mut since_for_streams) = (window(&turn)?, window(&turn_of_streams)?);
+    // After 14 days nothing is new any more (D43).
+    let oldest = since_for_streams.1.checked_sub(NEW_FOR);
+    since_for_streams.0 = since_for_streams.0.max(oldest.unwrap_or(Timestamp::MIN));
+
+    let (mut videos, silent) = asking.feeds(&turn.channels)?;
+    if !silent.is_empty() {
+        let by_list = Turn::of(&silent, LISTS, night.day).channels;
+        videos.extend(asking.lists(&by_list, FOR_LISTS)?);
+        tracing::warn!(
+            silent = silent.len(),
+            asked = by_list.len(),
+            "feeds did not answer, so some of these channels were asked for their lists instead, in turns"
+        );
+    }
+    let streams = asking.streams(&turn_of_streams.channels, FOR_LISTS + FOR_STREAMS)?;
     Ok(New {
         followed: followed.to_vec(),
         turn,
         videos,
         streams,
-        windows,
+        windows: (since, since_for_streams),
     })
 }
 
@@ -79,7 +94,7 @@ pub struct Asked {
     pub videos: Vec<Card>,
 }
 
-/// The newest videos of the followed channels whose turn it is, for the New page.
+/// The newest videos of the followed channels, for the New page.
 ///
 /// It is the first step of [`crate::choose`], with the same progress: whichever comes second asks nothing again.
 ///
@@ -115,7 +130,7 @@ pub fn look_for_new(
 
 /// The New page: everything of the last 14 days that he has not watched or swiped away, the newest first (D43, D52).
 ///
-/// `before` is the page of yesterday. It fills in for channels that were not asked tonight.
+/// `before` is the page of yesterday. It fills in for channels that did not answer tonight.
 ///
 /// # Errors
 /// What the library says when it cannot be read.

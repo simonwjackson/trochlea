@@ -56,7 +56,13 @@ fn the_reason_names_what_he_did_before_whom_he_follows() {
         follows("Moss and Mortar"),
     );
     let titles = |titles: &[&str]| Reason::BesideWatched {
-        titles: titles.iter().map(ToString::to_string).collect(),
+        videos: titles
+            .iter()
+            .map(|title| Named {
+                id: VideoId::new("inv0001cloc").unwrap(),
+                title: (*title).to_owned(),
+            })
+            .collect(),
     };
     assert_eq!(
         reason(&[&one, &kiln, &two]),

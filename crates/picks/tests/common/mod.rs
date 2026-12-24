@@ -1,4 +1,4 @@
-//! An invented YouTube with 1,200 channels, and a library in memory.
+//! An invented YouTube with 1,200 channels, and an invented person.
 //!
 //! The network answers in the shapes of `tests/material`, worked out from the ids alone, so every run is the same.
 //! What goes wrong, and when, is a setting.
@@ -166,14 +166,42 @@ pub enum Goes {
     RefusedAfter(u32),
     /// Related videos come in a form that nobody knows.
     Changed,
+    /// The feed server is down, and the lists answer.
     FeedsDown,
+    /// The same, from the so many-th feed on.
+    FeedsDownAfter(u32),
+    /// Every tenth channel gets no answer from the feed server.
+    SomeFeedsFail,
+    /// YouTube gave the feeds another address.
+    FeedsMoved,
+}
+
+/// What the network was asked.
+#[derive(Debug, Default)]
+pub struct Counts {
+    all: AtomicU32,
+    feeds: AtomicU32,
+}
+
+impl Counts {
+    pub fn all(&self) -> u32 {
+        self.all.load(Ordering::Relaxed)
+    }
+
+    pub fn feeds(&self) -> u32 {
+        self.feeds.load(Ordering::Relaxed)
+    }
+
+    pub fn others(&self) -> u32 {
+        self.all() - self.feeds()
+    }
 }
 
 #[derive(Debug)]
 pub struct Invented {
     pub clock: Arc<HandClock>,
     pub goes: Goes,
-    pub asked: Arc<AtomicU32>,
+    pub asked: Arc<Counts>,
 }
 
 impl Invented {
@@ -209,9 +237,7 @@ impl Invented {
             let list = word("browseId");
             let numbers: Vec<usize> = match list.get(..6) {
                 Some("VLUULV") => self.streams(list_owner(&list)).collect(),
-                Some("VLUULF") if self.goes == Goes::FeedsDown => {
-                    self.uploads(list_owner(&list)).collect()
-                }
+                Some("VLUULF") => self.uploads(list_owner(&list)).collect(),
                 _ => Vec::new(),
             };
             if !numbers.is_empty() {
@@ -228,13 +254,15 @@ impl Invented {
             );
         }
         if let Some(list) = url.split("playlist_id=UULF").nth(1) {
-            if self.goes == Goes::FeedsDown {
-                return (503, String::new());
+            let of = number(&ChannelId::new(format!("UC{list}")).unwrap());
+            let before = self.asked.feeds.fetch_add(1, Ordering::Relaxed);
+            match self.goes {
+                Goes::FeedsDown => return (503, String::new()),
+                Goes::FeedsDownAfter(at) if before >= at => return (503, String::new()),
+                Goes::SomeFeedsFail if of % 10 == 3 => return (503, String::new()),
+                Goes::FeedsMoved => return (404, String::new()),
+                _ => return (200, self.feed(of)),
             }
-            return (
-                200,
-                self.feed(number(&ChannelId::new(format!("UC{list}")).unwrap())),
-            );
         }
         let id = url
             .split("watch?v=")
@@ -332,7 +360,7 @@ fn page(id: &str) -> String {
 
 impl Net for Invented {
     fn send(&self, request: Request) -> Result<Answer, NetTrouble> {
-        let asked = self.asked.fetch_add(1, Ordering::Relaxed);
+        let asked = self.asked.all.fetch_add(1, Ordering::Relaxed);
         let (status, body) = match self.goes {
             Goes::OfflineAfter(at) if asked >= at => return Err(NetTrouble::Offline),
             Goes::RefusedAfter(at) if asked >= at => (429, String::new()),
@@ -441,9 +469,9 @@ pub fn youtube(
     now: &ZonedDateTime,
     goes: Goes,
     folder: &Path,
-) -> (YouTube, Arc<AtomicU32>, Arc<HandClock>) {
+) -> (YouTube, Arc<Counts>, Arc<HandClock>) {
     let clock = Arc::new(HandClock::at(now.timestamp()));
-    let asked = Arc::new(AtomicU32::new(0));
+    let asked = Arc::<Counts>::default();
     let net = Invented {
         clock: clock.clone(),
         goes,

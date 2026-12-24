@@ -109,7 +109,7 @@ fn few_channels_give_several_videos_each() {
 #[test]
 fn a_followed_channel_is_asked_in_every_round_and_the_windows_touch() {
     let zone = TimeZone::fixed(jiff::tz::offset(-7));
-    for count in [0, 1, 36, 37, 150, 400] {
+    for count in [0, 1, 36, 300, 301, 700] {
         let followed: Vec<_> = (0..count).map(channel).collect();
         let mut last = BTreeMap::new();
         for n in 0..40 {
@@ -130,9 +130,9 @@ fn a_followed_channel_is_asked_in_every_round_and_the_windows_touch() {
 #[test]
 fn following_somebody_new_moves_nobody_else() {
     let mut followed: Vec<_> = (0..100).map(channel).collect();
-    let before = Turn::of(&followed, FEEDS, day(0));
+    let before = Turn::of(&followed, LISTS, day(0));
     followed.push(channel(500));
-    let after = Turn::of(&followed, FEEDS, day(0));
+    let after = Turn::of(&followed, LISTS, day(0));
     assert_eq!(before.days, after.days);
     assert!(
         before

@@ -1,10 +1,15 @@
 //! Asks YouTube, step by step. Every answer is kept, and a step that has one is not asked again.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use trochlea_core::{Channel, ChannelId, Playable, Trouble, Video, VideoId};
 use trochlea_youtube::{Card, YouTube};
 
-use crate::{plan::REQUESTS, progress::Progress};
+use crate::{
+    plan::{FEEDS, REQUESTS},
+    progress::{Progress, Spent},
+};
 
 /// Searches that say nothing about him. What YouTube places beside their results, it places beside everything.
 const NEUTRAL: [&str; 8] = [
@@ -17,7 +22,8 @@ const NEUTRAL: [&str; 8] = [
     "car review",
     "workout at home",
 ];
-/// How many requests one step can take: a feed and then the list, or a page and then the player alone.
+/// How many requests one step can take: a search and what stands beside its first video, or a page and then the player
+/// alone.
 const STEP: u32 = 2;
 /// After so many failures one after the other, the rest would fail too.
 const FAILURES: u32 = 3;
@@ -27,6 +33,40 @@ const FAILURES: u32 = 3;
 pub(crate) enum Checked {
     There { video: Video, playable: Playable },
     Gone,
+}
+
+/// What a step counts for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Limit {
+    /// One request each, up to [`FEEDS`].
+    Feeds,
+    /// All others together, up to this many.
+    Others(u32),
+    /// Only what is known already.
+    Nothing,
+}
+
+impl Limit {
+    fn leaves_room(self, spent: Spent) -> bool {
+        match self {
+            Self::Feeds => (spent.feeds as usize) < FEEDS,
+            Self::Others(limit) => spent.others + STEP <= limit,
+            Self::Nothing => false,
+        }
+    }
+
+    const fn spent(self, asked: u32) -> Spent {
+        match self {
+            Self::Feeds => Spent {
+                feeds: asked,
+                others: 0,
+            },
+            Self::Others(_) | Self::Nothing => Spent {
+                feeds: 0,
+                others: asked,
+            },
+        }
+    }
 }
 
 /// Something could not be asked. The night goes on without it, but it remembers why.
@@ -40,6 +80,16 @@ pub(crate) enum Missed {
 
 /// What was found for each thing that was asked about, and the last trouble.
 type Answers<'a, I, T> = (Vec<(&'a I, T)>, Option<Trouble>);
+
+/// Channels, each with its newest videos.
+pub(crate) type Newest = Vec<(Channel, Vec<Card>)>;
+
+fn of_channels(found: Vec<(&Channel, Vec<Card>)>) -> Newest {
+    let owned = found
+        .into_iter()
+        .map(|(channel, cards)| (channel.clone(), cards));
+    owned.collect()
+}
 
 #[derive(Debug)]
 pub(crate) struct Asking {
@@ -58,8 +108,8 @@ impl Asking {
     }
 
     /// How many requests this night sent, also before it was killed.
-    pub const fn asked(&self) -> u32 {
-        self.progress.asked
+    pub const fn spent(&self) -> Spent {
+        self.progress.spent
     }
 
     /// One step: from the progress, or from YouTube.
@@ -68,7 +118,7 @@ impl Asking {
     fn step<T>(
         &mut self,
         name: &str,
-        limit: u32,
+        limit: Limit,
         ask: impl FnOnce(&YouTube) -> Result<T, Trouble>,
     ) -> Result<Result<T, Missed>, Trouble>
     where
@@ -77,22 +127,23 @@ impl Asking {
         if let Some(known) = self.progress.get(name) {
             return Ok(Ok(known));
         }
-        if self.asked() + STEP > limit {
+        if !limit.leaves_room(self.spent()) {
             return Ok(Err(Missed::Rest(None)));
         }
         let before = self.youtube.asked();
         let answer = ask(&self.youtube);
-        let asked = self.youtube.asked() - before;
+        let spent = limit.spent(self.youtube.asked() - before);
         match answer {
             Ok(got) => {
                 self.failures = 0;
-                self.progress.keep(name, asked, &got);
+                self.progress.keep(name, spent, &got);
                 Ok(Ok(got))
             }
             Err(Trouble::Offline) => Err(Trouble::Offline),
             Err(trouble) => {
-                self.progress.asked += asked;
-                self.failures += 1;
+                self.progress.count(spent);
+                // Something that is not there says nothing about the next one.
+                self.failures += u32::from(trouble != Trouble::NotFound);
                 tracing::info!(%trouble, "a step of the night failed");
                 let rest = matches!(trouble, Trouble::Refused { .. }) || self.failures >= FAILURES;
                 Ok(Err(if rest {
@@ -108,7 +159,7 @@ impl Asking {
     pub fn each<'a, I, T>(
         &mut self,
         items: &'a [I],
-        limit: u32,
+        limit: Limit,
         name: impl Fn(&I) -> String,
         ask: impl Fn(&YouTube, &I) -> Result<T, Trouble>,
     ) -> Result<Answers<'a, I, T>, Trouble>
@@ -120,7 +171,7 @@ impl Asking {
         let mut useless = false;
         for item in items {
             // What an earlier start of this night has is used, also after a refusal in this one.
-            let limit = if useless { 0 } else { limit };
+            let limit = if useless { Limit::Nothing } else { limit };
             match self.step(&name(item), limit, |youtube| ask(youtube, item))? {
                 Ok(got) => found.push((item, got)),
                 Err(Missed::One(trouble)) => last = Some(trouble),
@@ -133,43 +184,57 @@ impl Asking {
         Ok((found, last))
     }
 
-    pub fn new_videos(
-        &mut self,
-        channels: &[Channel],
-        limit: u32,
-    ) -> Result<Vec<(Channel, Vec<Card>)>, Trouble> {
-        let (found, _) = self.each(
-            channels,
-            limit,
-            |channel| format!("new {}", channel.id.as_str()),
-            |youtube, channel| youtube.new_videos(&channel.id),
-        )?;
-        Ok(found
+    /// The feeds of these channels. The second list are those that got no answer.
+    pub fn feeds(&mut self, channels: &[Channel]) -> Result<(Newest, Vec<Channel>), Trouble> {
+        let name = |channel: &Channel| format!("feed {}", channel.id.as_str());
+        let (found, _) = self.each(channels, Limit::Feeds, name, |youtube, channel| {
+            match youtube.feed(&channel.id) {
+                Ok(cards) => Ok(Some(cards)),
+                // A channel without long videos has no feed.
+                Err(Trouble::NotFound) => Ok(None),
+                Err(trouble) => Err(trouble),
+            }
+        })?;
+        // One channel without a feed is usual. When most have none, YouTube moved them, and none of it is true.
+        let without = found.iter().filter(|(_, cards)| cards.is_none()).count();
+        let moved = without > 2 && without * 2 > found.len();
+        let found: Vec<_> = found
             .into_iter()
-            .map(|(channel, cards)| (channel.clone(), cards))
-            .collect())
+            .filter(|(_, cards)| !moved || cards.is_some())
+            .collect();
+        let answered: BTreeSet<&ChannelId> = found.iter().map(|(channel, _)| &channel.id).collect();
+        let silent = channels
+            .iter()
+            .filter(|channel| !answered.contains(&channel.id));
+        let silent = silent.cloned().collect();
+        let newest = found
+            .into_iter()
+            .map(|(channel, cards)| (channel.clone(), cards.unwrap_or_default()));
+        Ok((newest.collect(), silent))
     }
 
-    pub fn streams(
-        &mut self,
-        channels: &[Channel],
-        limit: u32,
-    ) -> Result<Vec<(Channel, Vec<Card>)>, Trouble> {
+    /// The same from the lists of the channels. They have a length, and only a rounded age.
+    pub fn lists(&mut self, channels: &[Channel], limit: u32) -> Result<Newest, Trouble> {
+        let name = |channel: &Channel| format!("list {}", channel.id.as_str());
+        let (found, _) = self.each(channels, Limit::Others(limit), name, |youtube, channel| {
+            youtube.newest_in_list(&channel.id)
+        })?;
+        Ok(of_channels(found))
+    }
+
+    pub fn streams(&mut self, channels: &[Channel], limit: u32) -> Result<Newest, Trouble> {
         let name = |channel: &Channel| format!("streams {}", channel.id.as_str());
-        let (found, _) = self.each(channels, limit, name, |youtube, channel| {
+        let (found, _) = self.each(channels, Limit::Others(limit), name, |youtube, channel| {
             youtube.finished_streams(&channel.id)
         })?;
-        Ok(found
-            .into_iter()
-            .map(|(channel, cards)| (channel.clone(), cards))
-            .collect())
+        Ok(of_channels(found))
     }
 
     /// For each neutral search, the channels that stand beside its first result.
     pub fn background(&mut self, limit: u32) -> Result<Vec<Vec<ChannelId>>, Trouble> {
         let (found, _) = self.each(
             &NEUTRAL,
-            limit,
+            Limit::Others(limit),
             |words| format!("neutral {words}"),
             |youtube, words| {
                 let first = youtube
@@ -193,19 +258,18 @@ impl Asking {
 
     /// The page of a pick. `None` when nobody could look: the pick stays, and nobody knows whether it plays.
     pub fn check(&mut self, video: &VideoId) -> Result<Option<Checked>, Trouble> {
-        let step =
-            self.step(
-                &format!("check {}", video.as_str()),
-                REQUESTS,
-                |youtube| match youtube.video(video) {
-                    Ok(known) => Ok(Checked::There {
-                        video: known.video,
-                        playable: known.playable,
-                    }),
-                    Err(Trouble::NotFound) => Ok(Checked::Gone),
-                    Err(trouble) => Err(trouble),
-                },
-            )?;
+        let step = self.step(
+            &format!("check {}", video.as_str()),
+            Limit::Others(REQUESTS),
+            |youtube| match youtube.video(video) {
+                Ok(known) => Ok(Checked::There {
+                    video: known.video,
+                    playable: known.playable,
+                }),
+                Err(Trouble::NotFound) => Ok(Checked::Gone),
+                Err(trouble) => Err(trouble),
+            },
+        )?;
         Ok(step.ok())
     }
 }

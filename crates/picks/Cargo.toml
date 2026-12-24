@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 trochlea-core.workspace = true
+trochlea-library.workspace = true
 trochlea-youtube.workspace = true
 jiff.workspace = true
 serde.workspace = true

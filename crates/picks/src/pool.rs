@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::Timestamp;
-use trochlea_core::{ChannelId, Day, Playable, Reason, Trouble, Video, VideoId};
+use trochlea_core::{ChannelId, Day, Named, Playable, Reason, Trouble, Video, VideoId};
 use trochlea_youtube::{CameOut, Card};
 
 use crate::{
@@ -230,17 +230,21 @@ pub(crate) fn is_in(window: Window, at: Timestamp) -> bool {
 /// Why this video, from the videos it stands beside (D15). What he did himself says more than whom he follows, so
 /// it is named when it leads there at least as often.
 fn reason(seeds: &[&Seed]) -> Reason {
-    let (mut titles, mut names) = (Vec::new(), BTreeMap::<&str, usize>::new());
+    let (mut videos, mut names) = (Vec::new(), BTreeMap::<&str, usize>::new());
     for seed in seeds {
         match &seed.why {
-            Why::Watched { place } => titles.push((*place, seed.title.clone())),
+            Why::Watched { place } => videos.push((*place, *seed)),
             Why::Follows { name } => *names.entry(name).or_default() += 1,
         }
     }
-    if titles.len() >= names.len() {
-        titles.sort();
+    if videos.len() >= names.len() {
+        videos.sort_by_key(|(place, _)| *place);
+        let named = videos.into_iter().map(|(_, seed)| Named {
+            id: seed.video.clone(),
+            title: seed.title.clone(),
+        });
         return Reason::BesideWatched {
-            titles: titles.into_iter().map(|(_, title)| title).collect(),
+            videos: named.collect(),
         };
     }
     let mut channels: Vec<_> = names.into_iter().collect();

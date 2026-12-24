@@ -1,21 +1,22 @@
 //! What a night has so far, so that a killed night goes on where it stopped.
 //!
 //! One line for each answer, in a file that belongs to one day. It names videos he watched, so it must go when the
-//! page is ready: the caller owns the folder, and deletes it (D31).
+//! page is ready: the caller owns the folder, and deletes it (D31). Until then, [`forget`] takes out a video he deletes.
 
 use std::{
     collections::BTreeMap,
-    fs::{File, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
 };
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use trochlea_core::Day;
+use trochlea_core::{Day, Trouble, VideoId};
 
 /// Another number when the lines change their form. An old file is then no use, and the night starts again.
-const FORM: u32 = 1;
+const FORM: u32 = 2;
+const FILE: &str = "picks.jsonl";
 
 #[derive(PartialEq, Serialize, Deserialize)]
 struct Head {
@@ -23,30 +24,44 @@ struct Head {
     day: Day,
 }
 
+/// How many requests something took. The feeds come from another server and have a limit of their own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Spent {
+    pub feeds: u32,
+    pub others: u32,
+}
+
+impl Spent {
+    pub const fn add(&mut self, more: Self) {
+        self.feeds += more.feeds;
+        self.others += more.others;
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct Line {
-    step: String,
-    /// How many requests it took.
-    asked: u32,
+    /// Missing for requests that brought nothing, or nothing that may stay. They count all the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    step: Option<String>,
+    spent: Spent,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     got: Value,
 }
 
 #[derive(Debug)]
 pub(crate) struct Progress {
-    file: PathBuf,
     /// Missing when the disk refuses. The night goes on then, and only a killed one has to start again.
-    out: Option<File>,
+    file: Option<PathBuf>,
     got: BTreeMap<String, Value>,
-    pub asked: u32,
+    pub spent: Spent,
 }
 
 impl Progress {
     /// Goes on with the file of this day, or begins a new one.
     pub fn open(folder: &Path, day: Day) -> Self {
-        let file = folder.join("picks.jsonl");
+        let file = folder.join(FILE);
         let head = Head { form: FORM, day };
-        let (mut got, mut asked) = (BTreeMap::new(), 0);
-        let mut good = 0;
+        let (mut got, mut spent, mut good) = (BTreeMap::new(), Spent::default(), 0);
         if let Ok(old) = File::open(&file) {
             let mut lines = BufReader::new(old);
             // The last line of a killed night can be half a line. It is not read, and cut off below.
@@ -67,19 +82,21 @@ impl Progress {
                     && let Ok(line) = serde_json::from_str::<Line>(&text)
                 {
                     good += text.len() as u64;
-                    asked += line.asked;
-                    got.insert(line.step, line.got);
+                    spent.add(line.spent);
+                    if let Some(step) = line.step {
+                        got.insert(step, line.got);
+                    }
                 }
             }
         }
-        let out = start(&file, good, &head)
-            .inspect_err(|error| tracing::warn!(%error, "the night keeps no progress"))
-            .ok();
+        let started = start(&file, good, &head);
+        if let Err(error) = &started {
+            tracing::warn!(%error, "the night keeps no progress");
+        }
         Self {
-            file,
-            out,
+            file: started.is_ok().then_some(file),
             got,
-            asked,
+            spent,
         }
     }
 
@@ -87,33 +104,51 @@ impl Progress {
         serde_json::from_value(self.got.get(step)?.clone()).ok()
     }
 
-    pub fn keep<T: Serialize>(&mut self, step: &str, asked: u32, got: &T) {
-        self.asked += asked;
+    pub fn keep<T: Serialize>(&mut self, step: &str, spent: Spent, got: &T) {
+        self.spent.add(spent);
         let Ok(got) = serde_json::to_value(got) else {
             return;
         };
         let line = Line {
-            step: step.to_owned(),
-            asked,
+            step: Some(step.to_owned()),
+            spent,
             got,
         };
-        if let Some(out) = &mut self.out
-            && let Err(error) = write(out, &line)
+        self.write(&line);
+        self.got.insert(step.to_owned(), line.got);
+    }
+
+    /// Requests that brought nothing. A night that is killed again and again must not send more for it.
+    pub fn count(&mut self, spent: Spent) {
+        self.spent.add(spent);
+        self.write(&Line {
+            step: None,
+            spent,
+            got: Value::Null,
+        });
+    }
+
+    fn write(&mut self, line: &Line) {
+        if let Some(file) = &self.file
+            // Opened anew for each line, because [`forget`] puts another file in its place.
+            && let Err(error) = OpenOptions::new()
+                .append(true)
+                .open(file)
+                .and_then(|mut out| write(&mut out, line))
         {
-            tracing::warn!(%error, file = %self.file.display(), "the night keeps no more progress");
-            self.out = None;
+            tracing::warn!(%error, "the night keeps no more progress");
+            self.file = None;
         }
-        self.got.insert(line.step, line.got);
     }
 }
 
-fn start(file: &Path, good: u64, head: &Head) -> io::Result<File> {
+fn start(file: &Path, good: u64, head: &Head) -> io::Result<()> {
     let mut out = OpenOptions::new().create(true).append(true).open(file)?;
     out.set_len(good)?;
     if good == 0 {
         write(&mut out, head)?;
     }
-    Ok(out)
+    Ok(())
 }
 
 /// One write for the whole line. It does not wait for the disk: when the power goes, the last few steps are asked
@@ -124,54 +159,76 @@ fn write(out: &mut File, what: &impl Serialize) -> io::Result<()> {
     out.write_all(&line)
 }
 
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use jiff::civil::date;
-    use std::fs;
-
-    const fn day(day: i8) -> Day {
-        Day::from_date(date(2026, 12, day))
+/// Takes a video out of the file of a night, wherever it stands: as a question, and in the answers of others.
+///
+/// What it cannot take out goes as a whole. To ask again is better than to leave a trace.
+pub(crate) fn forget(folder: &Path, video: &VideoId) -> Result<(), Trouble> {
+    let (file, beside) = (folder.join(FILE), folder.join("picks.new"));
+    let there = match fs::read(&file) {
+        Ok(there) => there,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => Vec::new(),
+    };
+    let left = without(&there, video.as_str());
+    if left.as_ref() == Some(&there) {
+        return Ok(());
     }
-
-    #[test]
-    fn a_killed_night_keeps_its_whole_lines() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut night = Progress::open(folder.path(), day(24));
-        night.keep("one", 2, &[1, 2]);
-        night.keep("two", 1, &[3]);
-        drop(night);
-        let file = folder.path().join("picks.jsonl");
-        let whole = fs::read(&file).unwrap();
-        for cut in 0..=whole.len() {
-            fs::write(&file, &whole[..cut]).unwrap();
-            let mut again = Progress::open(folder.path(), day(24));
-            let one: Option<Vec<u32>> = again.get("one");
-            assert!(one.is_none_or(|one| one == [1, 2]));
-            again.keep("three", 1, &[4]);
-            let asked = again.asked;
-            let last = Progress::open(folder.path(), day(24));
-            assert_eq!(
-                (last.get::<Vec<u32>>("three"), last.asked),
-                (Some(vec![4]), asked),
-                "cut at {cut}"
-            );
+    let written = left.is_some_and(|left| {
+        let written = fs::write(&beside, left).and_then(|()| fs::rename(&beside, &file));
+        written.is_ok()
+    });
+    if !written {
+        let gone = fs::remove_file(&file);
+        // Half of the new file holds nothing of the video. It only takes up room.
+        fs::remove_file(&beside).ok();
+        if let Err(error) = gone
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(Trouble::Disk {
+                why: error.to_string(),
+            });
         }
     }
-
-    #[test]
-    fn another_day_starts_empty() {
-        let folder = tempfile::tempdir().unwrap();
-        Progress::open(folder.path(), day(23)).keep("one", 1, &1);
-        let next = Progress::open(folder.path(), day(24));
-        assert_eq!((next.get::<u32>("one"), next.asked), (None, 0));
-    }
-
-    #[test]
-    fn without_a_disk_the_night_goes_on() {
-        let mut night = Progress::open(Path::new("/nowhere/at/all"), day(24));
-        night.keep("one", 1, &1);
-        assert_eq!(night.get::<u32>("one"), Some(1));
-    }
+    Ok(())
 }
+
+/// The lines of a file without this id. Nothing when the file has another form.
+fn without(there: &[u8], id: &str) -> Option<Vec<u8>> {
+    let there = std::str::from_utf8(there).ok()?;
+    if there.is_empty() {
+        return None;
+    }
+    let (mut left, mut spent) = (String::with_capacity(there.len()), Spent::default());
+    for text in there.split_inclusive('\n') {
+        if !text.contains(id) {
+            left.push_str(text);
+            continue;
+        }
+        // Half a line at the end is no use to anybody.
+        let Ok(mut line) = serde_json::from_str::<Line>(text) else {
+            continue;
+        };
+        if let Value::Array(items) = &mut line.got {
+            items.retain(|item| !item.to_string().contains(id));
+        }
+        let text = serde_json::to_string(&line).ok()?;
+        if text.contains(id) {
+            spent.add(line.spent);
+        } else {
+            left = left + &text + "\n";
+        }
+    }
+    if spent != Spent::default() {
+        let line = Line {
+            step: None,
+            spent,
+            got: Value::Null,
+        };
+        left = left + &serde_json::to_string(&line).ok()? + "\n";
+    }
+    Some(left.into_bytes())
+}
+
+#[cfg(test)]
+#[path = "progress_tests.rs"]
+mod tests;

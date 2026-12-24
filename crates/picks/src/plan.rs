@@ -1,11 +1,13 @@
 //! What one night asks about.
 //!
-//! A night has fewer than 150 requests. An import can bring hundreds of channels and years of history, so the
-//! nights take turns. Whose turn it is follows from the date alone, and nothing has to be remembered:
+//! The feed of every followed channel is asked every night, so that a new video has its one chance the next morning
+//! (D30). Feeds are small and come from a server of their own, so they have a limit of their own, [`FEEDS`].
+//!
+//! Everything else together has fewer than 150 requests. An import can bring years of history, so the nights take
+//! turns. Whose turn it is follows from the date alone, and nothing has to be remembered:
 //!
 //! - **What he watched lately** is there every night: the last [`LATEST`] channels he watched something of.
-//! - **The channels he follows** are split into groups that come round one after the other. Up to
-//!   [`FEEDS`] channels are one group, and then every channel is asked every night.
+//! - **The channels he follows** come round, [`FOLLOWED`] each night, each with its newest videos.
 //! - **What he watched earlier** comes round in at most [`MONTH`] nights, one channel after the other.
 //!
 //! Each channel gives one video first. When places are left, it gives its next one, up to [`DEEP`].
@@ -18,18 +20,18 @@ use trochlea_core::{Channel, ChannelId, Day, VideoId, day::FIRST_HOUR};
 
 use crate::past::Watched;
 
-/// A night sends fewer requests than this, whatever happens.
+/// How many followed channels are asked for their feed. More than this take turns, as before.
+pub(crate) const FEEDS: usize = 300;
+/// All other requests of a night together, whatever happens.
 pub(crate) const REQUESTS: u32 = 149;
-/// How many followed channels are asked for new videos.
-pub(crate) const FEEDS: usize = 36;
-/// How many of them are asked for finished streams as well.
+/// How many channels are asked for a list, in turns, when the feeds do not answer.
+pub(crate) const LISTS: usize = 36;
+/// How many followed channels are asked for finished streams.
 pub(crate) const STREAMS: usize = 8;
 /// How many videos the night asks for what stands beside them.
 pub(crate) const BESIDE: usize = 68;
 /// Requests kept back for the pages of the picks, to see whether they play: twelve, and some that do not.
 pub(crate) const CHECKS: u32 = 19;
-/// Channels without long videos take two requests each. They must not eat up the rest of the night.
-pub(crate) const FOR_FEEDS: u32 = 60;
 
 const LATEST: usize = 16;
 const FOLLOWED: usize = 20;
