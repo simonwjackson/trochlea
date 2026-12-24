@@ -1,0 +1,65 @@
+// WATCHING: where the picture, the strip of moments, the keys and the words stand in any window. Pure.
+//
+//   watch(view, video)   view = { w, h, top, bottom, large }, video = { aspect, length, skipped: [[from, to], ...], now, title, channel }
+//
+// The picture is always as large as the window allows. Before a tap there is nothing else. After a tap the controls stand in the dark
+// that the window leaves beside the picture, and only what finds no place there takes a band at the foot of the picture.
+//   beside   the dark is left and right: the keys stand there. In very wide windows the words do too
+//   around   the dark is above and below: the words stand above the picture, strip and keys below it, near the thumb
+//   foot     there is no dark: one band at the foot holds strip, words and keys
+import { CAP, CUT, DOWN, clamp, room, type } from './type.mjs'
+import { lines, measure, shorten } from './titles.mjs'
+
+export function watch(view, v) {
+  const T = type(view), { w, h, top, bottom } = T, aspect = v.aspect ?? 16 / 9, high = h - top - bottom, pw = Math.min(w, h * aspect), ph = pw / aspect
+  const wide = (w - pw) / 2, picture = { x: wide, y: (h - ph) / 2, w: pw, h: ph }, lean = CUT, size = clamp(15, 15 + 2 * T.step, 17.5) * T.large, need = room(size), pad = Math.max(16, T.pad), key = 64, small = 48
+  const above = picture.y - top, below = h - bottom - picture.y - ph, strip = clamp(70, Math.min(.165 * h, w / 9), 118), tab = { h: Math.max(32, Math.ceil(2 * room(size) + CAP * size) + 1), w: 60 * Math.max(1, size / 15), lift: 18 }, line = T.gut
+  const kind = wide >= 88 ? 'beside' : Math.min(above, below) >= tab.h + tab.lift + 14 + 70 + 14 + key ? 'around' : 'foot'
+  const S = { kind, T, picture, size, tab, pad }, title = (width, most, big = size, text = shorten(v.title)) => { for (const k of [1, .94]) for (let n = 1; n <= most; n++) { const l = lines(text, n, t => measure(t, big * k, 'strong')); if (l && l[1] <= width) return { lines: l[0], w: l[1], size: big * k, lead: big * k * 1.2 } }
+    const words = text.split(' '); while (words.length > 1) { words.pop(); const l = lines(words.join(' ').replace(/[\s,:;&.]+$/, '') + '…', most, t => measure(t, big * .94, 'strong')); if (l && l[1] <= width) return { lines: l[0], w: l[1], size: big * .94, lead: big * .94 * 1.2 } } return { lines: words, w: width, size: big, lead: big * 1.2 } }
+  const channel = measure(v.channel, size), follow = { w: 16 + 5 + measure(v.follows ? 'Following' : 'Follow', size, 'strong') }, like = measure('More like this', size, 'strong')
+
+  if (kind === 'beside') {
+    const words = wide >= 200, sh = Math.min(strip, words ? 84 : 96), foot = Math.max(bottom, need) , row = words ? 0 : 20 + CAP * size
+    // in a very wide window the words stand beside the picture and the strip stands at the very foot; else one line of words runs under the strip
+    S.strip = { x: 0, w, h: sh, y: Math.round(h - (words ? 14 : foot + DOWN * size + row + need * .6) - sh) }
+    const bar = wide / 2, mid = S.strip.y / 2; S.back = { x: words ? pad + 11 : bar, y: 36, s: small }; S.tune = { x: words ? w - pad - 11 : w - bar, y: 36, s: small }
+    if (words) { const inner = wide - 2 * pad, t = title(inner, 4, size + 3), y = 36 + 24 + need + 4; S.title = { ...t, x: pad, y }; let at = y + CAP * t.size + (t.lines.length - 1) * t.lead + need * 1.6; S.channel = { x: pad, y: at, w: Math.min(channel, inner) }
+      at += CAP * size + need * 1.6; S.follow = { ...follow, x: pad, y: at }; const c = w - wide / 2; S.keys = { less: { x: c - 72, y: mid + 8 }, play: { x: c, y: mid + 8 }, more: { x: c + 72, y: mid + 8 } }; S.like = { x: pad, y: S.strip.y - need * 1.8 - CAP * size }; S.length = { x: w - pad - measure(v.clock, size), y: S.like.y } }
+    else { const y = S.strip.y + sh + 20, gap = 18; const time = measure(v.clock, size), right = w - 16; S.length = { x: right - time, y }; S.like = { x: right - time - 34 - like, y }; const room_ = S.like.x - 34 - 16 - gap - channel - 14 - follow.w, t = title(room_, 1)
+      S.title = { ...t, x: 16, y }; S.channel = { x: 16 + t.w + gap, y, w: channel }; S.follow = { ...follow, x: 16 + t.w + gap + channel + 14, y }
+      const lows = S.strip.y - tab.lift - 36; S.keys = { less: { x: bar, y: lows - 16 }, play: { x: w - bar, y: (36 + 24 + lows - 16 - 32) / 2 + 8 }, more: { x: w - bar, y: lows - 16 } } } }
+  if (kind === 'around') {
+    const inner = w - 2 * pad, big = size + 3 + 3 * T.step, t = title(inner, 3, big, v.title.length < 110 ? v.title : shorten(v.title)), rows = (t.lines.length - 1) * t.lead + CAP * t.size
+    S.back = { x: pad + 11, y: top + 32, s: small }; S.tune = { x: w - pad - 11, y: top + 32, s: small }
+    // words above the picture, hands below it
+    const foot = picture.y - need * 2, facts = foot - CAP * size - DOWN * size; S.channel = { x: pad, y: facts, w: Math.min(channel, inner - follow.w - 14 - like - 20) }; S.follow = { ...follow, x: pad + S.channel.w + 14, y: facts }; S.like = { x: w - pad - like, y: facts }; S.title = { ...t, x: pad, y: facts - need * 1.6 - rows }
+    const start = picture.y + ph, free = h - bottom - start, sh = clamp(70, free - tab.h - tab.lift - key - 110, Math.max(strip, 78)), air = (free - tab.h - tab.lift - sh - key - need - CAP * size) / 4
+    S.strip = { x: 0, w, h: sh, y: Math.round(start + clamp(16, air, 54) + tab.h + tab.lift) }; const y = S.strip.y + sh; S.length = { x: w - pad - measure(v.clock, size), y: y + need * 1.4 }
+    const k = clamp(y + need * 1.4 + CAP * size + 40, y + need + CAP * size + key / 2 + clamp(12, air, 60), h - bottom - key / 2 - 4), c = w / 2, d = Math.min(120, w * .24); S.keys = { less: { x: c - d, y: k }, play: { x: c, y: k }, more: { x: c + d, y: k } } }
+  if (kind === 'foot') {
+    const base = Math.max(h - bottom, picture.y + ph), row = Math.max(key, 2 * CAP * size + need * 1.5), under = Math.min(h - bottom, base), sh = clamp(70, Math.min(.13 * h, w / 9), 118)
+    const wideEnough = w >= 760; const rows = wideEnough ? 1 : 2, foot = wideEnough ? 14 + row + 14 : 14 + row + 12 + need + CAP * size + need * 1.5
+    S.strip = { x: 0, w, h: sh, y: Math.round(under - foot - sh) }; const y = S.strip.y + sh, mid = y + 14 + row / 2, c = w / 2, d = 76
+    S.keys = { less: { x: c - d, y: mid }, play: { x: c, y: mid }, more: { x: c + d, y: mid } }
+    const time = measure(v.clock, size), end = w - pad - time // the length stands at the right end of the strip, at every size
+    S.back = { x: pad + 11, y: mid, s: small }; S.tune = { x: end - need * 2.2 - 12, y: mid, s: small }
+    const left = S.back.x + 24 + 10, half = c - d - key / 2 - 22 - left, a = wideEnough ? { x: left, w: half } : { x: pad, w: w - 2 * pad - like - 24 }, t = title(a.w, 1, size + 2)
+    const gap = need * 1.35, block = CAP * t.size + gap + CAP * size, y0 = wideEnough ? mid - block / 2 : y + 14 + row + 12
+    S.title = { ...t, x: a.x, y: y0 }; S.channel = { x: a.x, y: y0 + CAP * t.size + gap, w: Math.min(channel, a.w - 14 - follow.w) }; S.follow = { ...follow, x: a.x + S.channel.w + 14, y: S.channel.y }
+    S.length = { x: end, y: mid - CAP * size / 2 }; S.like = wideEnough ? { x: S.tune.x - 12 - need * 1.8 - like, y: S.length.y } : { x: w - pad - like, y: y0 } }
+
+  // ---- the strip: skipped parts cut it, and what is left is divided into moments that are wide enough to be recognised
+  const { w: W, h: H } = S.strip, wantW = H * clamp(1.05, 1.05 + (W - 450) / 1400, 1.42), just = v.just ?? v.skipped.length - 1 // the skipped part that still offers the way back
+  const parts = [], total = v.length, gaps = v.skipped.map((_, i) => i === just ? Math.max(66, H * .72, measure('back', size, 'strong') + 2 * need + H * CUT) : 9), play = total - v.skipped.reduce((a, [f, t]) => a + t - f, 0), px = (W - gaps.reduce((a, b) => a + b, 0)) / play
+  let x = 0, from = 0; const ends = [...v.skipped, [total, total]]; S.gaps = []; S.cells = []
+  ends.forEach(([a, b], i) => { const w = (a - from) * px, n = Math.max(1, Math.round(w / wantW)); for (let k = 0; k < n && w > 0; k++) S.cells.push({ from: from + (a - from) * k / n, to: from + (a - from) * (k + 1) / n, a: x + w * k / n + (k ? 1.5 : 0), b: x + w * (k + 1) / n - (k < n - 1 ? 1.5 : 0) }); parts.push({ from, to: a, x, w }); x += w; if (i < v.skipped.length) { S.gaps.push({ from: a, to: b, a: x, b: x + gaps[i], back: i === just }); x += gaps[i] } from = b })
+  S.at = s => { for (const p of parts) if (s <= p.to) return p.x + Math.max(0, s - p.from) * px; return W }; S.now = S.at(v.now); S.wide = Math.max(tab.w, measure(v.nowText, size, 'strong') + 2 * need + tab.h * CUT)
+  delete S.at; return S }
+
+// Which moment stands for a piece of the video: the one with the largest face, else the one with the most contrast. One that looks
+// like a moment already in the strip steps back, so every picture says something new.
+export function moments(S, known, step) { const taken = []
+  return S.cells.map(c => { const all = known.map((m, i) => i).filter(i => i * step >= c.from + step / 2 && i * step <= c.to - step / 2), near = all.length ? all : [Math.min(known.length - 1, Math.round((c.from + c.to) / 2 / step))]
+    const far = m => taken.every(t => t.look.reduce((a, v, k) => a + Math.abs(v - m.look[k]), 0) / m.look.length > 28), score = i => { const m = known[i], tall = m.face?.[3] >= .2 ? m.face[3] : 0; return (far(m) ? 1000 : 0) + tall * 100 + m.contrast / 100 }
+    const i = near.reduce((a, b) => score(b) > score(a) ? b : a), m = known[i]; taken.push(m); return { ...c, moment: i, face: m.face?.[3] >= .2 ? m.face : null } }) }

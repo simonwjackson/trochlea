@@ -1,0 +1,194 @@
+#!/usr/bin/env nix
+#!nix shell --impure --expr ``with import (builtins.getFlake "nixpkgs") {}; python3.withPackages (p: [ p.numpy p.opencv4 ])`` --command python3
+"""Everything the app makes of a picture before it is shown, once for each picture.
+
+    prepare.py MATERIAL [MODELS]
+
+MATERIAL holds stills/ID.jpg, and for a video that plays moments/NNN.jpg. Writes
+  night/ID.jpg   the waiting picture, a photograph taken at night
+  lit/ID.jpg     the picture under the light
+  pictures.json  what the layout must know: size, faces, words, and the middle of a picture without a face
+  strip.json     the face and the detail of every moment
+MODELS is a folder for the two small models (YuNet finds faces, PP-OCRv3 finds words). They are fetched when missing.
+"""
+import concurrent.futures, json, os, pathlib, sys, urllib.request
+import cv2
+import numpy as np
+
+ZOO = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
+MODEL = {"faces.onnx": ZOO + "face_detection_yunet/face_detection_yunet_2023mar.onnx", "words.onnx": ZOO + "text_detection_ppocr/text_detection_en_ppocrv3_2023may.onnx"}
+LUMA = np.array([.0722, .7152, .2126], np.float32) # OpenCV order: blue, green, red
+
+# ---- the night copy
+EXPOSURE, FACE = .47, .160             # how much light is left, and the linear light of a face at night
+CONTRAST = 1.12
+CALM, BURN, BRUSH = .10, .74, .11      # an area brighter than CALM is burned; the brush is 11 % of the height
+LAMP = .8                              # the most a lamp may change a face, in natural log
+FALL = .62                             # how much darker a bright wall is in the far corner
+COLOUR, MOON = .74, np.array([1.42, 1.0, .74], np.float32)
+
+# ---- room for the words that a picture brings
+SMALL = .025                           # letters under this part of the height are texture, not words
+ASIDE, ABOVE, MOST = .11, .10, .11     # words stand this far inside; a picture is continued by at most MOST on a side
+
+
+def night(bgr, faces, middle):
+    """1 less light and more contrast. 2 bright areas are burned down with a soft brush. 3 a lamp brings faces to one
+    level. 4 a bright wall falls off to the corners. 5 a quarter of the colour goes, and the grey turns a little blue."""
+    h, w = bgr.shape[:2]
+    linear = (bgr.astype(np.float32) / 255) ** 2.2
+    light = np.maximum(linear @ LUMA, 1e-5)
+    area = np.maximum(cv2.GaussianBlur(light, (0, 0), h * BRUSH), 1e-4)
+    out = light ** CONTRAST * EXPOSURE * np.minimum(1, CALM / area) ** BURN
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    tallest = max((f[3] for f in faces), default=0)
+    people = [f for f in faces if f[3] >= tallest / 2]
+    if people: middle = (np.mean([f[0] + f[2] / 2 for f in people]), np.mean([f[1] + f[3] / 2 for f in people]))
+    mx, my = .5 + (middle[0] - .5) * .7, .5 + (middle[1] - .5) * .7
+    far = np.clip(np.sqrt(((xs / w - mx) / .62) ** 2 + ((ys / h - my) / .72) ** 2), 0, 1.25) / 1.25
+    out = out * (1 - np.clip((area - CALM) / .35, 0, 1) * FALL * far ** 2)
+    lamp = np.zeros((h, w), np.float32)
+    for x, y, fw, fh in people:
+        d = np.sqrt(((xs - (x + fw / 2) * w) / (fw * w * .5)) ** 2 + ((ys - (y + fh / 2) * h) / (fh * h * .5)) ** 2)
+        if not (d < .8).any(): continue
+        gain = np.clip(np.log(FACE / np.median(out[d < .8])), -LAMP, LAMP) * np.exp(-(d / 1.45) ** 3)
+        lamp = np.where(np.abs(gain) > np.abs(lamp), gain, lamp)
+    out = out * np.exp(cv2.GaussianBlur(lamp, (0, 0), h * .02))
+    colour = out[..., None] * (linear / light[..., None] * COLOUR + MOON * (1 - COLOUR))
+    return (np.clip(colour, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)
+
+
+def lit(bgr):
+    """The picture as it came, with a little more brightness, contrast and colour."""
+    a = np.clip(bgr.astype(np.float32) / 255 * 1.05, 0, 1)
+    a = a * .72 + a * a * (3 - 2 * a) * .28
+    grey = (a @ LUMA)[..., None]
+    return (np.clip(grey + (a - grey) * 1.06, 0, 1) * 255).astype(np.uint8)
+
+
+def bars(bgr):
+    """Black bars are no part of a picture: pure black, the same on both sides, with a sharp edge."""
+    dark = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY); h, w = dark.shape
+    def bar(lines, length):
+        n = 0
+        while n < length // 3 and lines[n].max() < 30: n += 1
+        return n if n >= length * .03 and (lines[min(n + 3, length - 1)] > 24).mean() > .6 else 0
+    t, b, l, r = bar(dark, h), bar(dark[::-1], h), bar(dark.T, w), bar(dark.T[::-1], w)
+    if abs(t - b) > h * .015: t = b = 0
+    if abs(l - r) > w * .015: l = r = 0
+    return bgr[t:h - b, l:w - r]
+
+
+def faces(model, bgr, sure=.7):
+    h, w = bgr.shape[:2]
+    found = cv2.FaceDetectorYN.create(str(model), "", (w, h), sure).detect(bgr)[1]
+    out = [dict(box=[float(v) for v in (f[0] / w, f[1] / h, f[2] / w, f[3] / h)], eye=float((f[5] + f[7]) / 2 / h)) for f in (found if found is not None else [])]
+    return sorted(out, key=lambda f: -f["box"][2] * f["box"][3])
+
+
+def covered(a, b): # how much of a lies in b
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]); h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    return max(0, w) * max(0, h) / max(1e-9, a[2] * a[3])
+
+
+def words(model, bgr):
+    """Boxes around words, tightened to the letters: [left, top, right, bottom]."""
+    finder = cv2.dnn.TextDetectionModel_DB(cv2.dnn.readNet(str(model)))
+    finder.setBinaryThreshold(.3); finder.setPolygonThreshold(.5); finder.setMaxCandidates(200); finder.setUnclipRatio(2.0)
+    def at(size):
+        finder.setInputParams(1 / 255.0, size, (122.67891434, 116.66876762, 104.00698793))
+        for quad in finder.detect(cv2.resize(bgr, size))[0]:
+            quad = np.array(quad, float) / size
+            (x0, y0), (x1, y1) = np.maximum(quad.min(0), 0), np.minimum(quad.max(0), 1)
+            yield [x0, y0, x1 - x0, y1 - y0]
+    boxes = list(at((1280, 736)))
+    boxes += [b for b in at((640, 384)) if b[3] >= .03 and max([covered(b, a) for a in boxes] or [0]) < .6] # large letters are found in a small picture
+    for wide in at((320, 192)): # a very small picture shows a line as one piece, and says how far it goes
+        for k, b in enumerate(boxes):
+            if covered(b, wide) > .7 and wide[3] < 1.9 * b[3] and b[3] >= .03:
+                x0, x1 = min(b[0], wide[0]), max(b[0] + b[2], wide[0] + wide[2]); boxes[k] = [x0, b[1], x1 - x0, b[3]]
+    # the finder draws loosely. Letters have hard edges, the ground behind them mostly not
+    image = bgr.astype(np.float32); h, w = image.shape[:2]
+    edge = np.max(np.abs(cv2.Sobel(image, cv2.CV_32F, 1, 0)) + np.abs(cv2.Sobel(image, cv2.CV_32F, 0, 1)), axis=2)
+    out = []
+    for x, y, bw, bh in sorted(boxes, key=lambda b: b[1]):
+        x0, y0, x1, y1 = int(x * w), int(y * h), min(w, int(np.ceil((x + bw) * w))), min(h, int(np.ceil((y + bh) * h)))
+        part = edge[y0:y1, x0:x1]
+        if part.size == 0: continue
+        hard = part > max(90, np.percentile(part, 97) * .45)
+        rows, cols = hard.mean(1), hard.mean(0)
+        r, c = np.nonzero(rows > .18 * np.percentile(rows, 90))[0], np.nonzero(cols > .10 * np.percentile(cols, 90))[0]
+        if len(r) and len(c) and (r[-1] - r[0]) > .4 * len(rows): x0, x1, y0, y1 = x0 + c[0], x0 + c[-1] + 1, y0 + r[0], y0 + r[-1] + 1
+        if (y1 - y0) / h >= SMALL: out.append([x0 / w, y0 / h, x1 / w, y1 / h])
+    return out
+
+
+def margin(found, people):
+    """Words that stand too near the edge of their own picture get room: the picture is continued there, but never beside a face that touches the edge."""
+    tallest = max((f[3] for f in people), default=0); people = [f for f in people if f[3] >= .6 * tallest]
+    near = [min([1.] + [b[0] for b in found]), min([1.] + [b[1] for b in found]), min([1.] + [1 - b[2] for b in found]), min([1.] + [1 - b[3] for b in found])]
+    held = [any(f[0] < .02 for f in people), any(f[1] < .02 for f in people), any(f[0] + f[2] > .98 for f in people), any(f[1] + f[3] > .98 for f in people)]
+    return [0 if h else min(MOST, max(0, want - n)) for n, want, h in zip(near, (ASIDE, ABOVE, ASIDE, ABOVE), held)]
+
+
+def continued(bgr, room, found):
+    """Mirrored at the edge as far as no letter shows, then drawn out, and softer the farther out."""
+    h, w = bgr.shape[:2]; l, t, r, b = [round(m * k) for m, k in zip(room, (w, h, w, h))]
+    if not (l or t or r or b): return bgr
+    free = [min([1.] + [x[0] for x in found]), min([1.] + [x[1] for x in found]), min([1.] + [1 - x[2] for x in found]), min([1.] + [1 - x[3] for x in found])]
+    fl, ft, fr, fb = [max(0, int(f * k) - 10) for f, k in zip(free, (w, h, w, h))]
+    xs = np.concatenate([np.minimum(np.arange(l, 0, -1), fl), np.arange(w), w - 1 - np.minimum(np.arange(1, r + 1), fr)])
+    ys = np.concatenate([np.minimum(np.arange(t, 0, -1), ft), np.arange(h), h - 1 - np.minimum(np.arange(1, b + 1), fb)])
+    wide = bgr[ys][:, xs]; H, W = wide.shape[:2]; gy, gx = np.mgrid[0:H, 0:W].astype(np.float32)
+    out = np.maximum.reduce([l - gx, t - gy, gx - (l + w - 1), gy - (t + h - 1), np.zeros((H, W), np.float32)])
+    inside = (out > 0).astype(np.float32)[..., None] # the margin is softened with itself, so that no letter leaks out
+    soft = cv2.GaussianBlur(wide.astype(np.float32) * inside, (0, 0), 12) / np.maximum(cv2.GaussianBlur(inside, (0, 0), 12), 1e-3).reshape(H, W, 1)
+    k = np.clip(out / 14, 0, 1)[..., None]
+    return (wide * (1 - k) + soft * k).astype(np.uint8)
+
+
+def detail(bgr):
+    """The middle of the busiest part."""
+    grey = cv2.GaussianBlur(cv2.cvtColor(cv2.resize(bgr, (320, 180)), cv2.COLOR_BGR2GRAY).astype(np.float32), (0, 0), 1.5)
+    busy = cv2.magnitude(cv2.Sobel(grey, cv2.CV_32F, 1, 0), cv2.Sobel(grey, cv2.CV_32F, 0, 1)); ys, xs = np.mgrid[0:180, 0:320]
+    return [float((busy * xs).sum() / busy.sum() / 320), float((busy * ys).sum() / busy.sum() / 180)]
+
+
+short = lambda v: [short(x) for x in v] if isinstance(v, (list, tuple)) else {k: short(x) for k, x in v.items()} if isinstance(v, dict) else round(v, 4) if isinstance(v, float) else v
+
+
+def picture(root, models, path):
+    cv2.setNumThreads(1)
+    bgr = bars(cv2.imread(str(path)))
+    found, people = words(models / "words.onnx", bgr), faces(models / "faces.onnx", bgr)
+    room = margin(found, [f["box"] for f in people]); l, t, r, b = room; W, H = 1 + l + r, 1 + t + b
+    image = continued(bgr, room, found); mx, my = detail(bgr)
+    known = dict(size=[image.shape[1], image.shape[0]], faces=[dict(box=[(f["box"][0] + l) / W, (f["box"][1] + t) / H, f["box"][2] / W, f["box"][3] / H], eye=(f["eye"] + t) / H) for f in people],
+                 words=[[(x0 + l) / W, (y0 + t) / H, (x1 + l) / W, (y1 + t) / H] for x0, y0, x1, y1 in found], detail=[(mx + l) / W, (my + t) / H])
+    cv2.imwrite(str(root / "night" / path.name), night(image, [f["box"] for f in known["faces"]], known["detail"]), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    cv2.imwrite(str(root / "lit" / path.name), lit(image), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return path.stem, short(known)
+
+
+def moment(root, models, path):
+    cv2.setNumThreads(1)
+    bgr = cv2.imread(str(path)); people = faces(models / "faces.onnx", bgr, .8)
+    cv2.imwrite(str(root / "moments-night" / path.name), night(bgr, [f["box"] for f in people if f["box"][3] >= .2], (.5, .5)), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    small = cv2.resize(bgr, (8, 5), interpolation=cv2.INTER_AREA)
+    return int(path.stem), short(dict(face=people[0]["box"] if people else None, contrast=float(bgr.std()), look=[int(v) for v in small.reshape(-1)]))
+
+
+if __name__ == "__main__":
+    root = pathlib.Path(sys.argv[1]).resolve(); models = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else root / "models").resolve()
+    for folder in (models, root / "night", root / "lit"): folder.mkdir(parents=True, exist_ok=True)
+    for name, url in MODEL.items():
+        if not (models / name).exists(): (models / name).write_bytes(urllib.request.urlopen(url, timeout=60).read())
+    os.nice(10); stills = sorted((root / "stills").glob("*.jpg"))
+    if (root / "wanted.json").exists(): wanted = set(json.loads((root / "wanted.json").read_text())); stills = [p for p in stills if p.stem in wanted]
+    with concurrent.futures.ProcessPoolExecutor(6) as pool:
+        done = dict(pool.map(picture, *zip(*[(root, models, p) for p in stills])))
+        (root / "pictures.json").write_text(json.dumps(done, separators=(",", ":")) + "\n"); print(len(done), "pictures")
+        if (root / "moments").exists():
+            (root / "moments-night").mkdir(exist_ok=True)
+            all_ = sorted(pool.map(moment, *zip(*[(root, models, p) for p in sorted((root / "moments").glob("*.jpg"))])))
+            (root / "strip.json").write_text(json.dumps([m for _, m in all_], separators=(",", ":")) + "\n"); print(len(all_), "moments")
