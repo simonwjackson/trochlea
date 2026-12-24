@@ -12,26 +12,41 @@ publish = false
 [workspace.dependencies]
 trochlea-core = { path = "crates/core" }
 trochlea-layout = { path = "crates/layout" }
+trochlea-frame = { path = "crates/frame" }
 trochlea-library = { path = "crates/library" }
 trochlea-picks = { path = "crates/picks" }
 trochlea-pictures = { path = "crates/pictures" }
+trochlea-player = { path = "crates/player" }
+trochlea-stream = { path = "crates/stream" }
 trochlea-youtube = { path = "crates/youtube" }
 base64 = "0.23"
 csv = "1"
+glow = "0.18"
+# 1.24 brought the buffers that the decoder shares with the graphics chip.
+gst = { package = "gstreamer", version = "0.25" }
+gst-allocators = { package = "gstreamer-allocators", version = "0.25" }
+gst-app = { package = "gstreamer-app", version = "0.25", features = ["v1_24"] }
+gst-video = { package = "gstreamer-video", version = "0.25", features = ["v1_24"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 jiff = { version = "1", features = ["serde"] }
+# Only for the tests that draw without a screen.
+khronos-egl = { version = "6", default-features = false, features = ["dynamic", "1_5"] }
 percent-encoding = "2"
+# Checks the signature of yt-dlp. Pure Rust, so that no program of the system is needed.
+pgp = { version = "0.23", default-features = false }
 quick-xml = "0.43"
 # Runs the two small models of the pictures: pure Rust, on ARM and x86-64.
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
 rten-tensor = "0.28"
 # SQLite comes with it, so that every machine has the same one.
 rusqlite = { version = "0.44", features = ["bundled"] }
+rustix = { version = "1", features = ["process"] }
 # With ring instead of aws-lc, which needs CMake and minutes on ARM.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg"] }
 tempfile = "3"
 thiserror = "2"
 tracing = "0.1"

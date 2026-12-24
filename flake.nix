@@ -23,10 +23,26 @@
         let
           craneLib = crane.mkLib pkgs;
           lib = pkgs.lib;
+          gst = pkgs.gst_all_1;
+          # The window: Slint finds these when it starts.
+          window = [
+            pkgs.fontconfig
+            pkgs.freetype
+            pkgs.libGL
+            pkgs.libxkbcommon
+            pkgs.wayland
+          ];
           common = {
             pname = "trochlea";
             version = "0.0.1";
             strictDeps = true;
+            nativeBuildInputs = [ pkgs.pkg-config ];
+            # player: GStreamer decodes. Its example has a window.
+            buildInputs = [
+              gst.gstreamer
+              gst.gst-plugins-base
+            ]
+            ++ window;
             # Tests read the invented answers and pictures beside the code.
             src = lib.fileset.toSource {
               root = ./.;
