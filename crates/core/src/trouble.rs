@@ -15,6 +15,9 @@ pub enum Helper {
 pub enum Trouble {
     #[error("there is no network")]
     Offline,
+    /// The network works, but the server is down or too slow. YouTube did not change, and waiting helps.
+    #[error("the server does not answer")]
+    NotAnswering,
     /// "Confirm you're not a bot", or too many requests. The app waits and never works around it.
     #[error("YouTube refuses until {until}")]
     Refused { until: Timestamp },

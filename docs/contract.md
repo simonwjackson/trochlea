@@ -27,6 +27,7 @@ Nobody imports a crate that is not in the last column. A part that needs somethi
 - **Screens send a command and get events back.** They never call another part. They show what the last event said.
 - **Time and place come in from outside:** `now` as a `jiff::ZonedDateTime`, folders as paths, the network as a trait with one method. So every rule can be tested without a clock, a home folder or YouTube.
 - **Errors are `Trouble`.** Nobody writes a sentence for the user outside `screens`.
+- **A server that is down is `Trouble::NotAnswering`.** It is neither a missing network nor a change at YouTube: waiting helps, and an update does not.
 - **Logs** go through `tracing`, without titles, names or ids above the level `debug`. Nothing is sent anywhere (R5).
 
 ## library
