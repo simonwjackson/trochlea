@@ -307,7 +307,18 @@ impl Draft<'_> {
                     * (video.title_price(self.title_room[i], caps)
                         + video.title_price(least[i], caps));
         }
-        for panel in &down[first..] {
+        // First those that are known, because looking at a picture takes long.
+        let mut unknown = [None; MOST];
+        for (panel, unknown) in down[first..].iter().zip(&mut unknown) {
+            let (video, (low, middle)) = (&self.videos[panel.video], widths[panel.video]);
+            let price = |width: f64| video.known_crop_price(width, panel.height, panel.sides);
+            if let (Some(low), Some(middle)) = (price(low), price(middle)) {
+                cost += 0.6 * low + 0.4 * middle;
+            } else {
+                *unknown = Some(panel);
+            }
+        }
+        for panel in unknown.iter().flatten() {
             if cost > most {
                 return cost;
             }

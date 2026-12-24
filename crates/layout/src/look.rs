@@ -123,8 +123,9 @@ pub(crate) struct Look {
     /// The height of the tallest face.
     pub tall: f64,
     pub words: Vec<Area>,
-    /// The area of all words together.
+    /// The area of all words together, and which part of it each has.
     pub mass: f64,
+    pub parts: Vec<f64>,
     /// Where the middle of a crop should be.
     pub x: f64,
     pub y: f64,
@@ -176,6 +177,7 @@ impl Look {
             .iter()
             .map(|word| word.width() * word.height())
             .sum();
+        let mass = if mass == 0.0 { 1.0 } else { mass };
         let grid = |at: usize| {
             picture
                 .matters
@@ -190,7 +192,12 @@ impl Look {
             tall: faces.iter().map(Area::height).fold(0.0, f64::max),
             faces,
             words: picture.words.clone(),
-            mass: if mass == 0.0 { 1.0 } else { mass },
+            parts: picture
+                .words
+                .iter()
+                .map(|word| word.width() * word.height() / mass)
+                .collect(),
+            mass,
             x,
             y,
             // A picture in which nothing matters loses everything everywhere.

@@ -243,6 +243,22 @@ struct Cramped {
     high: f64,
 }
 
+impl Cramped {
+    fn price(&self, need: f64) -> f64 {
+        self.weight
+            * if self.cut > 0.0 {
+                self.cut
+            } else {
+                price::ROOM * (0.25 + 0.75 * (need - self.inside) / need)
+            }
+    }
+
+    /// Letters under 6 px are texture.
+    fn tiny(&self, need: f64) -> f64 {
+        if self.high < need * 0.57 { 0.12 } else { 1.0 }
+    }
+}
+
 /// What it costs that an edge of this length, as a part of the picture, cuts through something, for each part that stands
 /// out around it.
 fn through(length: f64) -> f64 {
@@ -536,30 +552,33 @@ impl<'a> Search<'a> {
         if nobody { cost + price::NOBODY } else { cost }
     }
 
-    /// What is lost of the words, whatever they need. Those that are cut or have little room go into `cramped`.
+    /// What is lost of the words, whatever they need. Those that are cut or have little room go into `cramped`. Any number
+    /// above `limit` when it is more than that for every need.
     fn words(
         &self,
         width: f64,
         left: f64,
         rows: &[Option<WordRow>],
         cramped: &mut Vec<Cramped>,
+        limit: f64,
         mut cost: f64,
     ) -> f64 {
         cramped.clear();
-        let mut crammed = 0.0f64;
+        let look = self.look;
+        let (most, least) = (self.needs[0], self.needs[self.needs.len() - 1]);
+        let (mut crammed, mut sure) = (0.0f64, 0.0);
         for (z, (rows, shift)) in rows
-            .chunks_exact(self.look.words.len())
+            .chunks_exact(look.words.len())
             .zip(self.panel.shifts)
             .enumerate()
         {
-            for (word, row) in self.look.words.iter().zip(rows) {
+            for ((word, part), row) in look.words.iter().zip(&look.parts).zip(rows) {
                 let (start, end) = (left + word.left * width, left + word.right * width);
                 let there = row.filter(|row| {
                     end + row.plate > row.gone_left && start - row.plate < row.gone_right
                 });
                 let Some(row) = there else {
-                    cost += shift.weight * self.word_lost * word.width() * word.height()
-                        / self.look.mass;
+                    cost += shift.weight * self.word_lost * part;
                     continue;
                 };
                 // The guide's search keeps these two as smaller numbers, so the edges are the same here.
@@ -573,13 +592,21 @@ impl<'a> Search<'a> {
                 if z == 0 && inside < row.tall {
                     crammed = crammed.max((row.tall - inside) / 0.2);
                 }
-                if inside < self.needs[0] {
-                    cramped.push(Cramped {
+                if inside < most {
+                    let word = Cramped {
                         inside,
                         cut,
                         weight: shift.weight * self.panel.dearer,
-                        high: word.height() * width / self.look.ratio,
-                    });
+                        high: word.height() * width / look.ratio,
+                    };
+                    if inside < least {
+                        sure += word.price(least) * word.tiny(most);
+                        // The sum may be a hair larger than the price itself, so there is some play.
+                        if cost + sure > limit + 1e-9 {
+                            return f64::INFINITY;
+                        }
+                    }
+                    cramped.push(word);
                 }
             }
         }
@@ -806,7 +833,7 @@ impl Search<'_> {
                 cramped.clear();
                 if words_in_row > 0 {
                     let words = &words[word..word + words_in_row];
-                    cost = self.words(size.width, column.left, words, cramped, cost);
+                    cost = self.words(size.width, column.left, words, cramped, limit, cost);
                     if cost > limit {
                         continue;
                     }
@@ -828,14 +855,7 @@ impl Search<'_> {
         for (best, need) in best.iter_mut().zip(self.needs) {
             let mut cost = cost;
             for word in cramped.iter().filter(|word| word.inside < *need) {
-                // Letters under 6 px are texture.
-                let tiny = if word.high < need * 0.57 { 0.12 } else { 1.0 };
-                let lost = if word.cut > 0.0 {
-                    word.cut
-                } else {
-                    price::ROOM * (0.25 + 0.75 * (need - word.inside) / need)
-                };
-                cost += word.weight * lost * tiny;
+                cost += word.price(*need) * word.tiny(*need);
                 if cost > best.cost {
                     break;
                 }

@@ -91,6 +91,11 @@ impl<'a> Video<'a> {
         titles::price(&self.needs, width, lines)
     }
 
+    /// The same as `crop_price` when no picture must be looked at for it.
+    pub fn known_crop_price(&self, width: f64, height: f64, sides: Sides) -> Option<f64> {
+        self.prices.known(width, height, sides)
+    }
+
     pub fn crop_price(&self, width: f64, height: f64, sides: Sides) -> f64 {
         self.prices.price(self.look, width, height, sides)
     }

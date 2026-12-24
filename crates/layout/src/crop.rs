@@ -24,6 +24,10 @@ impl Sides {
         right: false,
     };
 
+    fn key(self) -> usize {
+        usize::from(self.left) + 2 * usize::from(self.right)
+    }
+
     fn count(self) -> f64 {
         f64::from(u8::from(self.left) + u8::from(self.right))
     }
@@ -80,9 +84,9 @@ fn find(look: &Look, panel: &Panel, needs: &[f64], grid: Grid, start: Start, bes
 impl Prices {
     /// What this shape costs at this height.
     fn of(&self, look: &Look, sides: Sides, height: usize, shape: usize) -> f64 {
-        let key = usize::from(sides.left) + 2 * usize::from(sides.right);
         let mut tables = self.0.borrow_mut();
-        let table = tables[key].get_or_insert_with(|| Box::new([[None; HEIGHTS.len()]; SHAPES]));
+        let table =
+            tables[sides.key()].get_or_insert_with(|| Box::new([[None; HEIGHTS.len()]; SHAPES]));
         if let Some(price) = table[shape][height] {
             return f64::from(price.cost);
         }
@@ -124,36 +128,50 @@ impl Prices {
         f64::from(found[height].cost as f32)
     }
 
-    /// Read between two shapes. Where the price jumps, the worse one counts.
+    /// What a panel costs.
     pub fn price(&self, look: &Look, width: f64, height: f64, sides: Sides) -> f64 {
-        let level = HEIGHTS
-            .iter()
-            .skip(1)
-            .take_while(|high| **high <= height)
-            .count();
-        let at = (width / height / FIRST_SHAPE).ln() / *STEP;
-        let last = (SHAPES - 1) as f64;
-        if at <= 0.0 {
-            return self.of(look, sides, level, 0) + 9.0 * -at;
-        }
-        if at >= last {
-            return self.of(look, sides, level, SHAPES - 1) + 9.0 * (at - last);
-        }
-        let (shape, part) = (at as usize, at.fract());
-        let (low, high) = (
-            self.of(look, sides, level, shape),
-            self.of(look, sides, level, shape + 1),
-        );
-        if (low - high).abs() < 3.0 {
-            low + (high - low) * part
-        } else if part < 0.2 {
-            low
-        } else if part > 0.8 {
-            high
-        } else {
-            low.max(high)
-        }
+        between(width, height, |level, shape| {
+            Some(self.of(look, sides, level, shape))
+        })
+        .unwrap_or(0.0)
     }
+
+    /// The same when it can be said at once.
+    pub fn known(&self, width: f64, height: f64, sides: Sides) -> Option<f64> {
+        let tables = self.0.borrow();
+        let table = tables[sides.key()].as_ref()?;
+        between(width, height, |level, shape| {
+            Some(f64::from(table[shape][level]?.cost))
+        })
+    }
+}
+
+/// Reads between two shapes. Where the price jumps, the worse one counts.
+fn between(width: f64, height: f64, price: impl Fn(usize, usize) -> Option<f64>) -> Option<f64> {
+    let level = HEIGHTS
+        .iter()
+        .skip(1)
+        .take_while(|high| **high <= height)
+        .count();
+    let at = (width / height / FIRST_SHAPE).ln() / *STEP;
+    let last = (SHAPES - 1) as f64;
+    if at <= 0.0 {
+        return Some(price(level, 0)? + 9.0 * -at);
+    }
+    if at >= last {
+        return Some(price(level, SHAPES - 1)? + 9.0 * (at - last));
+    }
+    let (shape, part) = (at as usize, at.fract());
+    let (low, high) = (price(level, shape)?, price(level, shape + 1)?);
+    Some(if (low - high).abs() < 3.0 {
+        low + (high - low) * part
+    } else if part < 0.2 {
+        low
+    } else if part > 0.8 {
+        high
+    } else {
+        low.max(high)
+    })
 }
 
 // ---- the crop of one real panel, in px
