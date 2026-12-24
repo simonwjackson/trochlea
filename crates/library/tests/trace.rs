@@ -344,5 +344,5 @@ fn d31_the_error_of_a_broken_file_names_no_video() {
         fs::write(folder.path().join(name), "nothing").unwrap();
     }
     let opened = trochlea_library::Library::open(folder.path(), at(2)).map(drop);
-    assert!(matches!(opened, Err(Trouble::Disk { .. })));
+    assert_eq!(opened, Err(Trouble::LibraryDamaged));
 }

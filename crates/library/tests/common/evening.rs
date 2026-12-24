@@ -31,6 +31,18 @@ const TAKE_AWAY: [u32; 6] = [6, 9, 10, 11, 16, 17];
 /// The file that version 1 wrote for the first 15 deeds, with the code of that time.
 pub const VERSION_1: &[u8] = include_bytes!("../files/version-1.db");
 
+/// Files from which nothing can be saved. The first one never got its first byte, so nobody has
+/// looked at its journal.
+pub const DAMAGED: [(&str, &[u8]); 4] = [
+    ("library.db-journal", b"half a journal"),
+    ("library.db", b""),
+    ("library-copy.db", b"no library"),
+    ("library-day.db", b"no library either"),
+];
+
+/// Where they go when he begins again at `at(0)`.
+pub const ASIDE: &str = "damaged-2026-12-24";
+
 pub fn refusal_of_video(number: u32) -> Refusal {
     let video = video(number);
     Refusal::Video {
@@ -75,15 +87,18 @@ pub enum Play {
     Evening,
     /// It opens a file of version 1, and does what that version could not.
     OldFile,
+    /// Every file is damaged. He begins again, and does the first deeds.
+    BeginAgain,
 }
 
 impl Play {
-    pub const ALL: [Self; 2] = [Self::Evening, Self::OldFile];
+    pub const ALL: [Self; 3] = [Self::Evening, Self::OldFile, Self::BeginAgain];
 
     fn deeds(self) -> Range<u32> {
         match self {
             Self::Evening => 0..DEEDS,
             Self::OldFile => OLD_DEEDS..DEEDS,
+            Self::BeginAgain => 0..3,
         }
     }
 
@@ -104,6 +119,7 @@ impl Play {
         match self {
             Self::Evening => Vec::new(),
             Self::OldFile => FILES.map(|name| (name, VERSION_1)).to_vec(),
+            Self::BeginAgain => DAMAGED.to_vec(),
         }
     }
 
@@ -114,6 +130,9 @@ impl Play {
     }
 
     fn open(self, folder: &Path) -> Result<Library, Trouble> {
+        if self == Self::BeginAgain {
+            return Library::begin_again(folder, at(0)).map(|(library, _)| library);
+        }
         Library::open(folder, at(0)).map(|(library, _)| library)
     }
 
@@ -134,9 +153,11 @@ impl Play {
     pub fn run(self, folder: &Path, strace: &[&str]) -> std::process::ExitStatus {
         let mut command = Command::new("strace");
         command.args(["-f", "-qq"]).args(strace);
-        let mut paths: Vec<PathBuf> = vec![folder.to_owned()];
+        let aside = folder.join(ASIDE);
+        let mut paths: Vec<PathBuf> = vec![folder.to_owned(), aside.clone()];
         for file in FILES {
             paths.extend(["", ".new", "-journal"].map(|end| folder.join(format!("{file}{end}"))));
+            paths.extend(["", "-journal"].map(|end| aside.join(format!("{file}{end}"))));
         }
         paths.extend((0..DEEDS).map(|number| folder.join(format!("done-{number}"))));
         for path in paths {
@@ -203,8 +224,15 @@ pub fn done(folder: &Path) -> usize {
 /// Opens the library after the harm. It must hold what was saved, and be whole and usable.
 pub fn check_after(play: Play, folder: &Path, harm: &str, allowed: &[&String]) {
     let harm = format!("{play:?}, {harm}");
-    let (library, trouble) = open(folder);
-    assert_eq!(trouble, None, "{harm}: this is no damage");
+    let library = if play == Play::BeginAgain {
+        // Killed half-way, he begins again once more. If it had been done, nothing moves now.
+        play.open(folder)
+            .unwrap_or_else(|why| panic!("{harm}: {why}"))
+    } else {
+        let (library, trouble) = open(folder);
+        assert_eq!(trouble, None, "{harm}: this is no damage");
+        library
+    };
     let now = answers(&library, 6);
     assert!(
         allowed.contains(&&now),
@@ -227,6 +255,15 @@ pub fn check_after(play: Play, folder: &Path, harm: &str, allowed: &[&String]) {
         .collect();
     let left = |end| names.iter().any(|name| name.ends_with(end));
     assert!(!left(".new") && !left("-journal"), "{harm}: {names:?}");
+    if play == Play::BeginAgain {
+        for (name, bytes) in DAMAGED {
+            let kept = fs::read(folder.join(ASIDE).join(name));
+            assert_eq!(kept.ok().as_deref(), Some(bytes), "{harm}: {name}");
+        }
+        let asides = names.iter().filter(|name| name.starts_with("damaged-"));
+        assert_eq!(asides.count(), 1, "{harm}: {names:?}");
+        return;
+    }
     // What he deleted, and the deed after which it is gone.
     for (deed, text) in [(10, "inv00000001"), (17, "Invented video number 3")] {
         if play.deeds().start as usize + done(folder) > deed {

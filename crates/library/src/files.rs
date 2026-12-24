@@ -70,6 +70,40 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Moves files into a new folder beside them, and gives that folder. Nothing in there is replaced.
+///
+/// When a move fails, the ones before it are done. The next call takes the same folder, because
+/// it has nothing of the rest, and so all of them end up together.
+pub(crate) fn set_aside(folder: &Path, name: &str, files: &[PathBuf]) -> io::Result<PathBuf> {
+    let there = |path: &PathBuf| fs::symlink_metadata(path).is_ok();
+    let files: Vec<_> = files.iter().filter(|file| there(file)).collect();
+    let target = |aside: &Path, file: &Path| file.file_name().map(|name| aside.join(name));
+    let names = std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name}-{n}")));
+    for name in names {
+        let aside = folder.join(name);
+        match DirBuilder::new().mode(HIS_FOLDER).create(&aside) {
+            Ok(()) => {}
+            Err(why) if why.kind() == ErrorKind::AlreadyExists => {
+                let taken = |file: &&PathBuf| target(&aside, file).is_none_or(|new| there(&new));
+                if !aside.is_dir() || files.iter().any(taken) {
+                    continue;
+                }
+            }
+            Err(why) => return Err(why),
+        }
+        for file in &files {
+            if let Some(new) = target(&aside, file) {
+                fs::rename(file, new)?;
+            }
+        }
+        // The new names are certain before the old ones are gone for certain.
+        File::open(&aside)?.sync_all()?;
+        sync_folder_of(&aside)?;
+        return Ok(aside);
+    }
+    Err(ErrorKind::AlreadyExists.into())
+}
+
 /// Without this, a power cut can bring a removed or renamed file back.
 pub(crate) fn sync_folder_of(path: &Path) -> io::Result<()> {
     path.parent()

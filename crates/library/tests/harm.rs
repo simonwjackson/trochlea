@@ -17,7 +17,7 @@ use std::{
 };
 
 use common::{answers, at, channel, id, open, quiet, tempdir, video};
-use evening::{CHANGES, DEEDS, FILES, Play, check_after, deed, done, step};
+use evening::{ASIDE, CHANGES, DEEDS, FILES, Play, VERSION_1, check_after, deed, done, step};
 use tempfile::TempDir;
 use trochlea_core::{ChannelId, Trouble};
 use trochlea_library::{Library, Refusal};
@@ -95,7 +95,7 @@ fn at_every_call(
 }
 
 /// The states of every play, worked out once.
-struct States([Vec<String>; 2]);
+struct States([Vec<String>; 3]);
 
 impl States {
     fn new() -> Self {
@@ -182,6 +182,23 @@ fn a_disk_that_fails_to_read_or_to_sync_loses_nothing() {
             check_after(play, folder, harm, &states.after(play, folder, 1));
         });
     }
+}
+
+/// Bytes that a disk does not give today may be fine. Nobody is asked to begin again for that.
+#[test]
+fn files_that_cannot_be_read_are_not_moved_aside() {
+    let folder = tempdir().unwrap();
+    Play::OldFile.prepare(folder.path());
+    let strace = ["-o", "/dev/null", "-e", "inject=pread64:error=EIO"];
+    let status = Play::BeginAgain.run(folder.path(), &strace);
+    assert_eq!(status.code(), Some(3));
+    for name in FILES {
+        assert!(
+            fs::read(folder.path().join(name)).unwrap() == VERSION_1,
+            "{name}"
+        );
+    }
+    assert!(!folder.path().join(ASIDE).exists());
 }
 
 /// The three files after a whole evening, and what the library answers.
@@ -417,7 +434,7 @@ fn when_everything_is_damaged_it_touches_nothing_and_says_so() {
     let bad = b"damaged".as_slice();
     let folder = evening.with(&[(0, bad), (1, bad), (2, bad)]);
     let opened = Library::open(folder.path(), at(0)).map(drop);
-    assert!(matches!(opened, Err(Trouble::Disk { .. })), "{opened:?}");
+    assert_eq!(opened, Err(Trouble::LibraryDamaged));
     for name in FILES {
         assert_eq!(fs::read(folder.path().join(name)).unwrap(), bad);
     }

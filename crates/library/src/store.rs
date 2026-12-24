@@ -15,12 +15,14 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use jiff::Timestamp;
+use jiff::{Timestamp, tz::TimeZone};
 use rusqlite::{Connection, ErrorCode, MAIN_DB, OpenFlags, TransactionBehavior, ffi};
 use trochlea_core::Trouble;
 
 use crate::{
-    files::{beside, make_folder, open_his, remove, replace, same_bytes, sync_folder_of},
+    files::{
+        beside, make_folder, open_his, remove, replace, same_bytes, set_aside, sync_folder_of,
+    },
     rows::{Table, Write, seals_hold},
     steps::{Step, bring_forward, version},
 };
@@ -64,6 +66,8 @@ enum Health {
     /// A later version of the app wrote it.
     Newer,
     Damaged,
+    /// The disk failed to read it. Its bytes may be fine.
+    Unreadable(Trouble),
 }
 
 /// How closely a file is looked at.
@@ -87,31 +91,40 @@ impl Store {
         now: Timestamp,
         steps: &[Step],
     ) -> Result<(Self, Option<Trouble>), Trouble> {
-        make_folder(folder).map_err(|why| refused(&why))?;
-        let lock = claim(&folder.join(LOCK))?;
-        let (path, copy) = (folder.join(TRUTH), folder.join(COPY));
-        for name in [TRUTH, COPY, DAY] {
-            remove(&beside(&folder.join(name), ".new")).map_err(|why| refused(&why))?;
-        }
-        let look = if are_twins(&path, &copy) {
-            Look::Trusting
-        } else {
-            Look::EveryRow
-        };
-        let (mut truth, from, trouble) = match examine(&path, look, steps.len())? {
-            Health::Good(truth, from) => (truth, from, None),
-            Health::Newer => return Err(Trouble::LibraryNewer),
-            bad @ (Health::Missing | Health::Empty | Health::Damaged) => {
-                begin_again(folder, &bad, steps.len())?
+        let lock = claim(folder)?;
+        let (truth, trouble) = find(folder, now, steps)?;
+        Ok((Self::with(folder, truth, now, lock), trouble))
+    }
+
+    /// Moves the files aside when nothing can be saved from them, and begins with an empty one.
+    pub(crate) fn begin_again(
+        folder: &Path,
+        now: Timestamp,
+        steps: &[Step],
+    ) -> Result<(Self, Option<PathBuf>), Trouble> {
+        let lock = claim(folder)?;
+        let (truth, aside) = match find(folder, now, steps) {
+            Ok((truth, _)) => (truth, None),
+            Err(Trouble::LibraryDamaged) => {
+                // The journal first: beside a new file, SQLite would play it back into that one.
+                let files = [TRUTH, COPY, DAY].map(|name| folder.join(name));
+                let files: Vec<_> = files
+                    .into_iter()
+                    .flat_map(|file| [beside(&file, "-journal"), file])
+                    .collect();
+                let date = now.to_zoned_datetime(TimeZone::UTC).date();
+                let aside = set_aside(folder, &format!("damaged-{date}"), &files)
+                    .map_err(|why| refused(&why))?;
+                tracing::warn!("the damaged library was moved aside, and an empty one begins");
+                (find(folder, now, steps)?.0, Some(aside))
             }
+            Err(other) => return Err(other),
         };
-        if from < steps.len() {
-            if from > 0 {
-                // Whatever the step does, yesterday's version is still there.
-                replace(&path, &folder.join(DAY), system(now)).map_err(|why| refused(&why))?;
-            }
-            bring_forward(&mut truth, from, steps).map_err(|why| refused(&why))?;
-        }
+        Ok((Self::with(folder, truth, now, lock), aside))
+    }
+
+    /// Goes on with a good file, and brings the copies up to it.
+    fn with(folder: &Path, truth: Connection, now: Timestamp, lock: Lock) -> Self {
         let mut store = Self {
             folder: folder.to_owned(),
             truth,
@@ -119,7 +132,7 @@ impl Store {
             _lock: lock,
         };
         // A disk without room for the copies is no reason to keep him from his library.
-        let copied = if are_twins(&path, &copy) {
+        let copied = if are_twins(&folder.join(TRUTH), &folder.join(COPY)) {
             store.connect_copy()
         } else {
             // Every row was looked at just now.
@@ -128,7 +141,7 @@ impl Store {
         if let Err(why) = copied.and_then(|()| store.renew_day_when_old(now)) {
             tracing::warn!(%why, "the library has no fresh copy");
         }
-        Ok((store, trouble))
+        store
     }
 
     /// Where the questions go.
@@ -212,8 +225,39 @@ impl Store {
     }
 }
 
-fn claim(path: &Path) -> Result<Lock, Trouble> {
-    let lock = open_his(path).map_err(|why| refused(&why))?;
+/// The file in the newest version, or the best copy in its place, or an empty one at the start.
+fn find(
+    folder: &Path,
+    now: Timestamp,
+    steps: &[Step],
+) -> Result<(Connection, Option<Trouble>), Trouble> {
+    let (path, copy) = (folder.join(TRUTH), folder.join(COPY));
+    for name in [TRUTH, COPY, DAY] {
+        remove(&beside(&folder.join(name), ".new")).map_err(|why| refused(&why))?;
+    }
+    let look = if are_twins(&path, &copy) {
+        Look::Trusting
+    } else {
+        Look::EveryRow
+    };
+    let (mut truth, from, trouble) = match examine(&path, look, steps.len())? {
+        Health::Good(truth, from) => (truth, from, None),
+        Health::Newer => return Err(Trouble::LibraryNewer),
+        bad => take_a_copy(folder, bad, steps.len())?,
+    };
+    if from < steps.len() {
+        if from > 0 {
+            // Whatever the step does, yesterday's version is still there.
+            replace(&path, &folder.join(DAY), system(now)).map_err(|why| refused(&why))?;
+        }
+        bring_forward(&mut truth, from, steps).map_err(|why| refused(&why))?;
+    }
+    Ok((truth, trouble))
+}
+
+fn claim(folder: &Path) -> Result<Lock, Trouble> {
+    let lock = make_folder(folder).and_then(|()| open_his(&folder.join(LOCK)));
+    let lock = lock.map_err(|why| refused(&why))?;
     match lock.try_lock() {
         Ok(()) => Ok(Lock(lock)),
         Err(TryLockError::WouldBlock) => Err(Trouble::LibraryInUse),
@@ -238,19 +282,24 @@ fn are_twins(truth: &Path, copy: &Path) -> bool {
 }
 
 /// Puts the best copy in the place of the file, or begins an empty library when there never was one.
-fn begin_again(
+fn take_a_copy(
     folder: &Path,
-    found: &Health,
+    found: Health,
     newest: usize,
 ) -> Result<(Connection, usize, Option<Trouble>), Trouble> {
     let path = folder.join(TRUTH);
-    let mut copies = 0;
+    let mut damaged = matches!(found, Health::Damaged);
+    let mut unreadable = match found {
+        Health::Unreadable(why) => Some(why),
+        _ => None,
+    };
     for name in [COPY, DAY] {
         let copy = folder.join(name);
         let saved = saved_at(&copy);
         match examine(&copy, Look::EveryRow, newest)? {
             Health::Missing => {}
-            Health::Empty | Health::Damaged => copies += 1,
+            Health::Empty | Health::Damaged => damaged = true,
+            Health::Unreadable(why) => unreadable = Some(why),
             Health::Newer => return Err(Trouble::LibraryNewer),
             Health::Good(_, version) => {
                 replace(&copy, &path, saved).map_err(|why| refused(&why))?;
@@ -263,9 +312,13 @@ fn begin_again(
             }
         }
     }
-    if copies > 0 || matches!(found, Health::Damaged) {
-        // Nothing is touched, so that somebody can still try to save what is in there.
-        return Err(refused(&"the library and its copies are damaged"));
+    // Nothing is touched, so that somebody can still try to save what is in there. A disk that
+    // does not read may do so tomorrow, and then nobody has to begin again.
+    if let Some(why) = unreadable {
+        return Err(why);
+    }
+    if damaged {
+        return Err(Trouble::LibraryDamaged);
     }
     open_his(&path).map_err(|why| refused(&why))?;
     let truth = connect(&path).map_err(|why| refused(&why))?;
@@ -334,6 +387,7 @@ fn examine(path: &Path, look: Look, newest: usize) -> Result<Health, Trouble> {
         Ok((_, Inside::Good(version))) if version > newest => Ok(Health::Newer),
         Ok((connection, Inside::Good(version))) => Ok(Health::Good(connection, version)),
         Err(why) if is_damage(&why) => Ok(Health::Damaged),
+        Err(why) if does_not_read(&why) => Ok(Health::Unreadable(refused(&why))),
         Err(why) => Err(refused(&why)),
     }
 }
@@ -375,6 +429,15 @@ fn look_inside(connection: &Connection, look: Look) -> rusqlite::Result<Inside> 
     Ok(Inside::Good(version))
 }
 
+/// Whether the disk failed to give the bytes. A good copy helps here too.
+fn does_not_read(why: &rusqlite::Error) -> bool {
+    let code = why.sqlite_error().map(|found| found.extended_code.get());
+    matches!(
+        code,
+        Some(ffi::SQLITE_IOERR_READ | ffi::SQLITE_IOERR_CORRUPTFS)
+    )
+}
+
 /// Whether an error says that the bytes are wrong, and not that the disk or the rights are.
 ///
 /// Taking one for the other is bad in both directions: a file without rights must not be replaced.
@@ -384,10 +447,7 @@ fn is_damage(why: &rusqlite::Error) -> bool {
             ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase | ErrorCode::Unknown => true,
             ErrorCode::SystemIoFailure => matches!(
                 found.extended_code.get(),
-                ffi::SQLITE_IOERR_READ
-                    | ffi::SQLITE_IOERR_SHORT_READ
-                    | ffi::SQLITE_IOERR_CORRUPTFS
-                    | ffi::SQLITE_IOERR_DATA
+                ffi::SQLITE_IOERR_SHORT_READ | ffi::SQLITE_IOERR_DATA
             ),
             _ => false,
         },

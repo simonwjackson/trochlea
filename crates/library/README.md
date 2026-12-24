@@ -10,6 +10,7 @@ Keeps what he did, and never what he ignored. The calls are in [the contract](..
 | `library-copy.db` | The same. Every save goes into both, one after the other |
 | `library-day.db` | The same from up to a day ago. It helps when both others are damaged |
 | `library.lock` | Nothing. The app that runs holds it |
+| `damaged-2026-12-24/` | Only after he began again: the damaged files as they were |
 
 - Every row carries a number worked out from the rest of the row, because SQLite does not notice a changed letter in a title. When the file and its copy are equal, only their structure is checked. When they differ, every row is checked, and the good one wins.
 - What he deletes is wiped from all three files in the same call. `tests/trace.rs` looks at every byte that no row uses. What a disk keeps of old versions of a file is out of reach.
@@ -37,7 +38,9 @@ Keeps what he did, and never what he ignored. The calls are in [the contract](..
 | An export holds a video without a channel | It counts as watched and is no seed | It cannot be counted for its channel, and these videos are mostly gone |
 | The words around a title ("Watched ...") | What nine of ten titles share is cut | There are too many languages for a list. In an export with a handful of videos it can cut too much |
 | The times in an HTML export | They are missing. The order stays | They are in the language and time zone of the account, without saying which |
-| Every file is damaged | `open` says so and touches nothing | Somebody may still save something |
+| Every file is damaged | `open` says so and touches nothing. `begin_again` moves the files into a folder with the date in UTC, and deletes nothing | Somebody may still save something |
+| The disk fails to read every file | That is `Trouble::Disk`. `begin_again` moves nothing | The bytes may be fine, and tomorrow the disk may give them |
+| He deletes a video after he began again | The damaged files in the folder may still name it | They are his to delete. The app cannot look into them, so the screen says where they are |
 
 ## Tests
 
