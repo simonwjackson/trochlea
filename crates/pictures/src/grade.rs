@@ -44,6 +44,17 @@ const GONE: f32 = 5.5;
 /// ... and its brightest parts come up to this, so that it is still recognised.
 const SEEN: f32 = 36.0;
 
+// ---- the light
+/// A picture that is mostly white must not outshine Play, the brightest thing on the page. From this mean light on its white
+/// goes down, and at the second one it is ...
+const MOSTLY_WHITE: (f32, f32) = (0.35, 0.60);
+/// ... so much lower. 92 % still reads as white on black; less than that turns grey.
+const LESS_WHITE: f32 = 0.08;
+/// How strongly the page lays the glow on, and the most linear light that it may have there. Quiet words stand on it, and
+/// keep 4.5 to 1.
+const GLOWS: f32 = 0.46;
+const WALL: f32 = 0.030;
+
 /// How light a linear light looks, from 0 to 100.
 fn lightness(light: f32) -> f32 {
     if light > 0.008_856 {
@@ -250,7 +261,15 @@ pub(crate) fn glow(bright: &Photo) -> Photo {
     });
     let strongest = small[0].with(&small[1], f32::max).with(&small[2], f32::max);
     let gain = 0.86 / percentile(&strongest.values, 90.0).max(0.12);
-    Photo::from_channels(&small, |value| byte((value * gain).clamp(0.0, 1.0) * 255.0))
+    let small = small.map(|colour| colour.map(|value| (value * gain).clamp(0.0, 1.0)));
+    let light = luma(
+        &small
+            .each_ref()
+            .map(|colour| colour.map(|value| (value * GLOWS).powf(GAMMA))),
+    );
+    let less = light.map(|light| (WALL / light.max(1e-5)).powf(1.0 / GAMMA).min(1.0));
+    let small = small.map(|colour| colour.with(&less, |colour, less| colour * less));
+    Photo::from_channels(&small, |value| byte(value * 255.0))
 }
 
 /// The picture as it came, with a little more brightness, contrast and colour.
@@ -267,5 +286,58 @@ pub(crate) fn lit(photo: &Photo) -> Photo {
             (grey + (colour - grey) * 1.06).clamp(0.0, 1.0)
         })
     });
-    Photo::from_channels(&colours, |value| byte(value * 255.0))
+    let light = luma(
+        &colours
+            .each_ref()
+            .map(|colour| colour.map(|value| value.powf(GAMMA))),
+    );
+    let (from, to) = MOSTLY_WHITE;
+    let white = ((mean(&light.values) - from) / (to - from)).clamp(0.0, 1.0);
+    let less = 1.0 - LESS_WHITE * white;
+    Photo::from_channels(&colours, |value| byte(value * less * 255.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plain(colour: [u8; 3]) -> Photo {
+        Photo {
+            width: 64,
+            height: 36,
+            pixels: vec![colour; 64 * 36],
+        }
+    }
+
+    #[test]
+    fn a_white_picture_never_outshines_play() {
+        let white = lit(&plain([255; 3]));
+        assert!(
+            white
+                .pixels
+                .iter()
+                .all(|pixel| pixel.iter().all(|value| (233..=235).contains(value)))
+        );
+        // Half as light as that nothing changes: the picture only gets its little more of everything.
+        let grey = lit(&plain([128; 3]));
+        assert!(grey.pixels[0][0] >= 130);
+    }
+
+    #[test]
+    fn quiet_words_can_be_read_on_every_glow() {
+        for colour in [
+            [255, 255, 255],
+            [250, 220, 60],
+            [40, 90, 240],
+            [230, 40, 40],
+            [20, 20, 20],
+        ] {
+            let glow = glow(&lit(&plain(colour)));
+            for pixel in &glow.pixels {
+                let part = |n: usize| (f32::from(pixel[n]) / 255.0 * GLOWS).powf(GAMMA) * LUMA[n];
+                let light = part(0) + part(1) + part(2);
+                assert!(light < WALL * 1.03, "{colour:?}: {light}");
+            }
+        }
+    }
 }

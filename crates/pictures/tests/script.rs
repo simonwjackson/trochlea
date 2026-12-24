@@ -1,6 +1,6 @@
 //! The same pictures as the script of the design guide got, and nearly the same answers.
 //!
-//! `script.json` holds what `docs/design/tools/prepare.py` of the design guide (a940703) says about `material/`, with
+//! `script.json` holds what `docs/design/tools/prepare.py` of the design guide (dcc7428) says about `material/`, with
 //! `OpenCV`. This crate decodes JPEG and calculates a little differently, so places may differ by a few pixels.
 #![allow(clippy::unwrap_used)]
 
