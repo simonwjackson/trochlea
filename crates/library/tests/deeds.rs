@@ -184,11 +184,12 @@ fn r3_the_parts_he_went_back_to_are_kept() {
 }
 
 #[test]
-fn d21_d32_the_five_settings_and_their_defaults() {
+fn d21_d32_d69_the_six_settings_and_their_defaults() {
     let folder = tempdir().unwrap();
     let library = quiet(folder.path());
     let defaults = Settings {
         endless: true,
+        quiet: false,
         comments: false,
         sponsorblock: true,
         dearrow: false,
@@ -197,6 +198,7 @@ fn d21_d32_the_five_settings_and_their_defaults() {
     assert_eq!(library.settings().unwrap(), defaults);
     for setting in [
         Setting::Endless(false),
+        Setting::Quiet(true),
         Setting::Comments(true),
         Setting::SponsorBlock(false),
         Setting::DeArrow(true),
@@ -207,12 +209,30 @@ fn d21_d32_the_five_settings_and_their_defaults() {
     drop(library);
     let changed = Settings {
         endless: false,
+        quiet: true,
         comments: true,
         sponsorblock: false,
         dearrow: true,
         watch_later: WatchLater::ThirtyDays,
     };
     assert_eq!(quiet(folder.path()).settings().unwrap(), changed);
+}
+
+#[test]
+fn d69_a_file_from_before_quiet_mode_has_it_off() {
+    let folder = tempdir().unwrap();
+    let old = include_bytes!("files/version-1.db");
+    fs::write(folder.path().join("library.db"), old).unwrap();
+    let library = quiet(folder.path());
+    // He had changed one setting there, and that one stays.
+    let expected = Settings {
+        endless: false,
+        ..Settings::default()
+    };
+    assert_eq!(library.settings().unwrap(), expected);
+    assert!(!expected.quiet);
+    library.change(Setting::Quiet(true)).unwrap();
+    assert!(library.settings().unwrap().quiet);
 }
 
 #[test]
