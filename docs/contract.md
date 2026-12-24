@@ -208,6 +208,49 @@ painter.draw(window, Area, Turn)                  // under the items of the scre
 - `follow` and `draw` belong into Slint's `BeforeRendering`, and `close` into `RenderingTeardown`. `screens` needs no `unsafe` for them.
 - While a video plays, the window has to keep the screen on. That is the work of `screens`: the events say when.
 
+## screens
+
+```rust
+Screens::new(Setup { now, ask }) -> Result<Screens, slint::PlatformError>
+screens.teller() -> Teller                        // Clone and Send. teller.tell(Tell), from any thread
+screens.run()                                     // until he closes the window
+
+enum Ask {                                        // what he asks for: one press gives at most one
+    Show(Page), More(Page),                       // New, History, Search(Search), Channel(id), MoreLikeThis(id), Playlist,
+                                                  // Settings, Followed, Refused
+    Picture(VideoId),                             // the light is on a video whose picture is not there yet
+    ShowToday, Watch(Video), Control(Control),
+    Do(Deed), Undo(Deed),                         // Follow, Unfollow, Refuse, TakeBack, PutAway
+    Forget(VideoId), Change(Setting),
+    ChooseExport, BeginAgain, Open(Outside),      // the file chooser, the browser and the folder belong to the app
+}
+
+enum Tell {                                       // what a screen is told
+    Around(Around), Today(Today),
+    New(Listing), History(Listing), Found(Search, Listing), Channel { channel, follows, videos: Listing },
+    MoreLikeThis { video, offers }, Link(Link),
+    Settings(SettingsNow), Followed(Result<Vec<FollowedChannel>, Trouble>), Refused { things, more },
+    Import(Import), Library(Trouble), BeganAgain { folder },
+    Follows(ChannelId, bool), Picture(VideoId, Picture),
+    About(About), Playback(Playback),
+    NotDone(Trouble),
+}
+```
+
+The types stand in [`crates/screens/src/messages`](../crates/screens/src/messages), each with its reason.
+
+- A `Tell` replaces the last one of its kind. Nothing has to be added up: a `Listing` holds the whole list as far as he went, also after "More".
+- The app answers every `Show` at once, with `Listing::Looking` when the answer takes a moment. Without an answer the screen shows the name of the page and nothing else.
+- The app tells `Around`, `Settings` and `Today` by itself, at the start and whenever they change. Every other page waits for its `Show`.
+- An answer to an older search is dropped. `Found` names the search it belongs to.
+- **No sentence is in a message.** The screens turn times, lengths, reasons and troubles into words. Times are moments, and `now` comes from outside.
+- After a deed the app tells the page again as it is then. The screen keeps what he removed in its place, with "Undo", until he goes on (R2), and `Ask::Undo` names the same deed. The app keeps the `Undo` of the library for it.
+- `Forget` cannot be undone (D31). The screen asks twice before it sends it.
+- `NotDone` is for something that he pressed and that could not be saved. It becomes one small line.
+- A `Picture` is a folder as `pictures` writes it, with what it found. A row or a pick without one is shown without a picture, and the light asks for it with `Ask::Picture`.
+- `Control` and `Playback` have the names of `player`. The app translates, because the screens never import another part.
+- `Tell::Library` is the end of everything else, until a new start. Only after `Trouble::LibraryDamaged` the screen offers `BeginAgain`, and `BeganAgain` then says where the damaged files are.
+
 ## The night's work
 
 Once after 04:00, only while charging (D48): new videos of followed channels, then the picks, then their pictures, then the page. No stream is looked up at night, because its address ends after 6 hours. The result replaces yesterday's in one step.
