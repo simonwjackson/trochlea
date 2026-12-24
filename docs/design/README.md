@@ -214,6 +214,7 @@ The texts of the other pages are in the drawings.
 ## How it is checked
 
 ```sh
+node tools/golden.mjs --check golden.json       # does the golden file come out of its own input. The same for golden-lists
 node tools/try-lists.mjs                       # every light of the lists as pictures, from golden-lists.json
 node tools/stand-in.mjs /tmp/day/material      # the invented day from /material
 tools/prepare.py /tmp/day/material             # the four copies, faces and words
