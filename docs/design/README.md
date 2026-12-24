@@ -151,13 +151,36 @@ The four tools stand at the bottom right of every page, in this order. The one w
 | First page, "More like this" | The layout rule. "More like this" has a line above it and a way back |
 | A day with fewer than twelve | The same rule. The page ends where its videos end. One video alone has no cut |
 | Endless mode | After the twelve the next page follows, without light (`layout/asleep.mjs`), 34 px lower. At the end one line |
-| New, History, Search, a channel | `layout/list.mjs`: words wait, and one picture comes with the light. Twenty rows, then "More" |
-| Settings, channels, refusals, import, first start, first night, damaged library | `layout/say.mjs`: what it is on the left, what he can do across the cut |
+| New, Search, a channel | `layout/shelf.mjs`: every video with its picture, all of one size. Twenty, then "More" |
+| History, and in quiet mode New, Search and a channel too | `layout/list.mjs`: words wait, and one picture comes with the light. Twenty rows, then "More" |
+| Settings ("Quiet mode" stands under "Endless mode", off at first), channels, refusals, import, first start, first night, damaged library | `layout/say.mjs`: what it is on the left, what he can do across the cut |
 | Player | `layout/watch.mjs`. Nothing on the picture until a tap. The strip shows true time: what was skipped stays dark in it |
 
 "Not for me" on the first page: the picture goes out, the row closes, and "Undo" stands where Play was, until the light moves on.
 
-Lists get a line to type in when they hold more than twenty channels. A row that was taken back or unfollowed stays, quiet, with "Undo", until he leaves the page.
+### Which list uses which form
+
+New, Search and channel pages show every video with its picture (D69). With "Quiet mode" on they show words, and one picture in the light. History is always words. An empty list looks the same in both forms: what is empty, and one sentence.
+
+A list of pictures is no ranking. So all pictures that wait have the same size, two in a row at 486 px and four at 1280, and they are read from left to right.
+
+**The first video is lit when the page opens.** The light says "you are here", not "this is the best". Without it the whole page is dim, the eye has no place to begin, and Enter and the arrow keys have nothing to act on. Quiet mode does the same, so the light stays on its video when he turns the switch. The cost: on a phone he sees six whole pictures at first, not eight. At 1280 px it is eight both ways. When he comes back to a list, the light is where he left it.
+
+Under each title stands one quiet line, because here he looks for something:
+
+| List | Quiet line | In the light |
+|---|---|---|
+| New | The channel. **The first video of a day says its day before that, in bone and Strong**: "**Yesterday** LastWeekTonight". So a new day shows where it begins, without a heading that would break the rows | Channel and day, "Following" with a check, Play, "Put away" |
+| Search | Channel and age: "Spark, 2 years" | The same, Play, "Follow" or "Following" |
+| A channel | Age | Age, Play. "Following" stands once, beside the name of the page |
+
+- When the line is too long, the channel loses its end. Day and age stay.
+- What is watched is dark, with its title in the quietest grey. What opens in the browser has the arrow after its title, and in the light the arrow on its plate and "Opens in the browser", which in New takes the place of "Following".
+- "Put away" takes the video out of New. Its picture goes, "Put away" and "Undo" stand there until the light moves on, and the next video of that day says the day.
+- "More" stands after the last row. A new sheet follows, and nothing above it moves. While there is more, only full rows are shown, and what is left over comes with the next twenty.
+- The filters and the line to type in are the same in both forms, and stay in place while the list rolls.
+
+Lists of channels get a line to type in when they hold more than twenty. A row that was taken back or unfollowed stays, quiet, with "Undo", until he leaves the page.
 
 ## Words
 
@@ -187,6 +210,7 @@ The texts of the other pages are in the drawings.
 ## How it is checked
 
 ```sh
+node tools/try-lists.mjs                       # every light of the lists as pictures, from golden-lists.json
 node tools/stand-in.mjs /tmp/day/material      # the invented day from /material
 tools/prepare.py /tmp/day/material             # the four copies, faces and words
 node tools/build.mjs /tmp/day/material /tmp/day

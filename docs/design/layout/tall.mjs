@@ -17,7 +17,7 @@ import { arrange, inPlace, place, placeIn } from './words.mjs'
 import { captionBox, captions, held, lineAt, rowPanels, sideOf, sum, titles, tops } from './page.mjs'
 import { slid } from './slide.mjs'
 
-const ABOVE = 4, BELOW = 20  // px between the lit picture and what stands over it (titles have their own room already), and the row under it
+export const ABOVE = 4, BELOW = 20  // px between the lit picture and what stands over it (titles have their own room already), and the row under it
 const LOW = 18               // px between the last word and the next row
 const LONGER = .25           // what each px costs that the page gets longer
 const HOLE = 3, GIVES = .9   // what an empty place costs, for each px that it is higher than the picture that waits beside it; what each px costs that the cut gives way
@@ -32,11 +32,11 @@ export function lightTall(D) { const { T, videos } = D
  ; return D }
 
 // The lit picture: exactly as it was published, over the full width
-function whole(D, q) { const [l, t, r] = q.own, W = D.W / (r - l), h = D.W / clamp(1.3, q.whole, 2.1); return Math.abs(D.W / h - q.whole) < .02 ? { h, crop: { W, left: -l * W, top: -t * W / q.ratio, faces: 0, words: 0 } } : { h, crop: crop(q, D.W, h, 0, 0, null, true) } }
+export function whole(D, q) { const [l, t, r] = q.own, W = D.W / (r - l), h = D.W / clamp(1.3, q.whole, 2.1); return Math.abs(D.W / h - q.whole) < .02 ? { h, crop: { W, left: -l * W, top: -t * W / q.ratio, faces: 0, words: 0 } } : { h, crop: crop(q, D.W, h, 0, 0, null, true) } }
 
 // The words in the place of video i: every way to set them, with the cut where it is or giving way a little, and the best of them. An empty
 // place under the titles beside them should not be higher than the picture that waits there.
-function wording(D, i) { const { T, videos } = D, r = rowOf(D, i), y = tops(D, 0)[r], h = D.heights[r], c = captions(D)[r], side = sideOf(D, i), below = 1.5 * room(T.title.size), found = []
+export function wording(D, i) { const { T, videos } = D, r = rowOf(D, i), y = tops(D, 0)[r], h = D.heights[r], c = captions(D)[r], side = sideOf(D, i), below = 1.5 * room(T.title.size), found = []
   for (let give = 0; give <= .2 * D.W || !found.length && give <= .4 * D.W; give += 6) { const row = rowPanels(D, r, y, h, side * give), p = row.find(q => q.i === i), mates = row.filter(q => q.i !== i && sideOf(D, q.i) === side), cut = v => lineAt(D, v, side * give), clear = room(T.fact.size) + 2 + T.cut / 2
     const from = p.x < 1 ? T.pad : p.x + T.pad, to = p.x + p.w > D.W - 1 ? D.W - T.pad : p.x + p.w - T.right
     const box = tall => ({ x0: p.sl ? cut(y + tall) + clear : from, x1: p.sr ? cut(y) - clear : to }) // the narrowest part of the place beside words that are `tall`

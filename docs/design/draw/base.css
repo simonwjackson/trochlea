@@ -47,3 +47,4 @@ b { font-weight: inherit } [tabindex] { outline: none } /* the frame of draw/foc
 .still, .still * { transition: none !important }
 @media (prefers-reduced-motion: reduce) { .page * { transition: none !important } }
 .rest { pointer-events: none } .rest > * { pointer-events: auto } .tab { cursor: grab; z-index: 1 } .tab::before { content: ''; position: absolute; inset: 0; background: var(--bone); clip-path: var(--shape) } .tab b { position: relative } .tab::after { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -18px } /* the hand may take the time anywhere down to the strip */
+.shelf .short { color: var(--second) } .shelf .short.gone { color: var(--gone) } .quiet { font-family: Page, 'Noto Sans CJK JP', 'Noto Sans', sans-serif; color: var(--third) } .quiet b { font-weight: 700; color: var(--bone); margin-right: .6em } .gone .quiet { color: var(--gone) } /* in a list titles are read, so they are a step lighter than on the first page */

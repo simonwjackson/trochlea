@@ -26,7 +26,7 @@ export function arrange(video, T, width, spare = 0) {
 
 // What is said about a video that is not like the others. A refused one: its picture is out, Undo stands where Play stood, and the
 // one step further is offered where the facts were
-const said = v => v.state === 'refused' ? { ...v, act: 'Undo', mark: '', channel: `Nothing more from ${v.channel}`, why: '' } : v.state === 'browser' ? { ...v, act: v.length, mark: 'away', why: 'Opens in the browser' } : v.fresh ? { ...v, act: v.length, why: 'Because you follow it' } : { ...v, act: v.length }
+const said = v => v.state === 'refused' ? { ...v, act: 'Undo', mark: '', channel: v.out ?? `Nothing more from ${v.channel}`, why: '' } : v.state === 'browser' ? { ...v, act: v.length, mark: 'away', why: 'Opens in the browser' } : v.fresh ? { ...v, act: v.length, why: 'Because you follow it' } : { ...v, act: v.length }
 
 // Every way to set title and facts in a width: the title in fewer or more lines, larger or smaller
 function texts(v, T, width, { least = 90, sizes = SIZES, font, smaller = SMALLER } = {}) { const out = []; if (width < least) return out

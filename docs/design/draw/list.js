@@ -6,10 +6,7 @@ function listPage(view, stands, rows, lit, { clock = '07:10', here, none, scroll
   // the head stands still. What scrolls away sinks into the dark behind it
   const veil = add(view, '<div class="abs veil" style="left:0;opacity:0;transition:opacity 120ms;background:linear-gradient(#000 calc(100% - 20px),#0000);pointer-events:none"></div>', { top: T.top, height: head.bottom - T.top + 8, width: beside ? L.cut.x - CUT * L.cut.y - 14 : L.w }); scroll.addEventListener('scroll', () => veil.style.opacity = Math.min(1, scroll.scrollTop / 24))
   if (T.top) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
-  text(view, head.name.text, { x: head.x, y: head.name.y, size: head.name.size, kind: 'strong' })
-  if (head.field) add(view, '<div class="abs caret" style="background:var(--bone)"></div>', { left: head.caret, top: head.name.y - .2 * head.name.size, width: 2, height: 1.1 * head.name.size })
-  if (head.follow) press(view, head.follow.text, { x: head.follow.x, mid: head.follow.y, size: head.follow.size, kind: 'strong', mark: head.follow.on ? 'check' : 'plus' })
-  for (const f of head.filters ?? []) { if (f.plate) add(view, '<div class="abs chosen" style="background:var(--bone)"></div>', { left: f.x - head.plated.side, top: f.y - head.plated.high / 2, width: f.w + 2 * head.plated.side, height: head.plated.high, clipPath: plateShape(f.w + 2 * head.plated.side, head.plated.high, 'both') }); press(view, f.text, { x: f.x, mid: f.y, size: L.size, color: f.plate ? '#000' : f.quiet ? 'var(--third)' : 'var(--bone)', kind: f.plate ? 'strong' : '' }) }
+  headOf(view, L)
   // the rows, each written twice: as it waits, and in the light
   const color = { title: 'var(--second)', by: 'var(--third)', when: 'var(--third)' }
   const els = rows.map((r, i) => { const el = add(words, '<div class="row"><div class="waiting"></div><div class="shining"></div></div>'), wait = stands[i === 0 ? stands.findLastIndex((s, k) => s && k !== 0) : stands.findIndex((s, k) => s && k !== i)] ?? stands[-1], w = wait.rows[i], gone = r.state === 'watched'
@@ -42,3 +39,10 @@ function listPage(view, stands, rows, lit, { clock = '07:10', here, none, scroll
 
 // The cut of a wide list parts the words from the picture over the whole height, and catches light only beside the picture
 function drawBlade(to, L) { const cut = drawCut(to, L.T, L.h); return { move: L => cut.move({ cut: { top: 0, end: L.bottom, x0: L.cut.x - CUT * L.cut.y, x1: L.cut.x + CUT * (L.bottom - L.cut.y), light: L.panel ? [L.panel.y, L.panel.y + L.panel.h] : null } }) } }
+
+// The head of a list, in both forms: where he is, or what he looks for, whether he follows it, and the filters as words
+function headOf(view, L) { const { head } = L
+  text(view, head.name.text, { x: head.x, y: head.name.y, size: head.name.size, kind: 'strong' })
+  if (head.field) add(view, '<div class="abs caret" style="background:var(--bone)"></div>', { left: head.caret, top: head.name.y - .2 * head.name.size, width: 2, height: 1.1 * head.name.size })
+  if (head.follow) press(view, head.follow.text, { x: head.follow.x, mid: head.follow.y, size: head.follow.size, kind: 'strong', mark: head.follow.on ? 'check' : 'plus' })
+  for (const f of head.filters ?? []) { if (f.plate) add(view, '<div class="abs chosen" style="background:var(--bone)"></div>', { left: f.x - head.plated.side, top: f.y - head.plated.high / 2, width: f.w + 2 * head.plated.side, height: head.plated.high, clipPath: plateShape(f.w + 2 * head.plated.side, head.plated.high, 'both') }); press(view, f.text, { x: f.x, mid: f.y, size: L.size, color: f.plate ? '#000' : f.quiet ? 'var(--third)' : 'var(--bone)', kind: f.plate ? 'strong' : '' }) } }

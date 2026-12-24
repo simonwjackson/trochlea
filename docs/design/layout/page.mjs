@@ -76,7 +76,7 @@ const askew = D => { const y = tops(D, 0), rows = cutRows(D); if (!rows.length) 
 function walls(D, { from, n, k }, r) { const y = tops(D, 0)[r] + D.heights[r] / 2, at = D.c + CUT * (y - D.mid), even = (a, b, m) => Array.from({ length: m - 1 }, (_, j) => a + (b - a) * (j + 1) / m); return D.alone && !r ? [[], []] : [even(0, at, k), even(at, D.W, n - k)] }
 
 // ---- 3. geometry. A side is 1 left of the cut, -1 right of it, and 0 for the first video that stands alone
-export const captions = D => { const { title } = D.T; return D.caps.map((n, r) => r === D.caps.length - 1 ? Math.ceil(slot(title, n).above + slot(title, n).letters) + 3 : slot(title, n).all) }
+export const captions = D => { const { title } = D.T; return D.caps.map((n, r) => (r === D.caps.length - 1 && !D.goesOn ? Math.ceil(slot(title, n).above + slot(title, n).letters) + 3 : slot(title, n).all) + (D.under ?? 0)) } // only lists have these two (shelf.mjs). under: room for a quiet line below the titles. goesOn: more rows will follow the last one
 // What the row in the light gets on top of its own height. A page that is seen at once gives every row the same, so it never changes its
 // length. A page that rolls gives each video what its own words need: `open` in stand.mjs.
 export const extraOf = (D, r) => D.alone && !r ? D.first ?? 60 : D.extra
@@ -94,7 +94,7 @@ export function rowPanels(D, r, y, h = D.heights[r], give = 0) { const { from, n
 const waiting = (D, lit, open) => { const y = tops(D, lit, open); return D.rows.flatMap((_, r) => rowPanels(D, r, y[r])) }
 
 // A title stands under its picture, keeps clear of the cut on its way down, and ends before the next picture begins
-export function captionBox(D, p, give = 0) { const { T } = D, need = room(T.title.size) + 1, top = p.y + p.h, low = top + slot(T.title, 2).above + slot(T.title, 2).letters, far = (a, b) => Math.max(lineAt(D, a, give), lineAt(D, b, give)), near = (a, b) => Math.min(lineAt(D, a, give), lineAt(D, b, give))
+export function captionBox(D, p, give = 0) { const { T } = D, need = room(T.title.size) + 1, top = p.y + p.h, low = top + slot(T.title, 2).above + slot(T.title, 2).letters + (D.under ?? 0), far = (a, b) => Math.max(lineAt(D, a, give), lineAt(D, b, give)), near = (a, b) => Math.min(lineAt(D, a, give), lineAt(D, b, give))
   return { x: p.sl ? Math.max(far(top, low) + T.cut / 2 + need, lineAt(D, top, give) + T.cut / 2 + T.pad) : p.x + T.pad, end: p.sr ? near(top, low) - T.cut / 2 - need : p.x + p.w - T.right } }
 
 // The room of every title as he sees it first. Where the light later leaves a title less, it breaks anew: `stand`

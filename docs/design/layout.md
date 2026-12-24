@@ -120,6 +120,20 @@ What may be left out, tried on 21 pages. A lit picture was never cut in any of t
 
 With fewer steps a row or the cut moves by 9 px on average and 40 at most, and one page of 21 got other rows. So change the steps only after the port agrees with `golden.json`, and then make a new golden file from the changed JavaScript.
 
+## Lists as pictures
+
+`layout/shelf.mjs` is a small part on top of the rule, for New, Search and a channel. It has no search for a pattern: rows of the same height, one cut, and the light of the first page. The port needs these steps.
+
+1. `across`: how many pictures stand in a row, from the width and the size of the text. The left side gets half of them, rounded down.
+2. The height of a picture is `width / n / 1.9`. Under every title there is room for one more line (`D.under`, which `captions` and `captionBox` in `page.mjs` add. It is 0 on the first page).
+3. A cut may cross 28 % of the window. Then the sheet ends, and the next one begins 34 px lower with a new cut. In the wide form a sheet also never holds more than one load of twenty, because its rows settle their heights together.
+4. The form is tall when a picture over the full width takes at most half of the height, as on the first page. Tall: `wording` and `whole` from `tall.mjs`. The first row opens too, right under the head. Wide: `light` and `stand` from `stand.mjs`.
+5. Only the sheet with the light is worked out for it. The others sleep (`asleep.mjs`).
+
+In the wide form `light` searches a crop for every video of the sheet, twice. That took 2 to 3 s in Node for twenty videos. Work it out for the video that gets the light, or on several threads.
+
+`golden-lists.json` holds New and Search with the invented day, at 486x1075 and 1280x800, for four lights. `tools/try-lists.mjs` tries every light at all sizes.
+
 ## What must hold
 
 | Test, over all days, sizes and lights | Value |
