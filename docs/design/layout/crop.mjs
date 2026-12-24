@@ -15,7 +15,7 @@ const EYE = .42          // the eyes stand a little above the middle
 // the program does not know as faces are up there.
 // face: for each twelfth of its outline that is outside; half: the same for a second face; away: a second face that is left out;
 // eyes: a face that cannot be whole, and shows no eyes; nobody: a picture of people without one of them
-export const PRICE = { face: 13, near: 5, half: 8, away: 50, words: 44, room: 40, tight: 12, margin: 5, lost: 4, lostBlind: 9, through: 26, above: 14, eyes: 60, nobody: 260 }
+export const PRICE = { face: 13, near: 5, half: 8, away: 50, words: 44, room: 10, tight: 12, margin: 5, lost: 12, lostBlind: 40, through: 26, above: 14, eyes: 60, nobody: 260 }
 
 export function look(p) { // from pictures.json. ratio: of the file, with its margin. whole: of the picture as it was published
   const tallest = Math.max(0, ...p.faces.map(f => f.box[3])), people = p.faces.filter(f => f.box[3] >= .6 * tallest && f.box[3] >= .05).slice(0, 4), ratio = p.size[0] / p.size[1] // an audience does not count, and a face that the photograph itself cuts ends where the photograph ends

@@ -79,11 +79,11 @@ In the tall form the words are chosen by what they leave empty: 3 for each px th
 | People, but nobody in sight | 260 |
 | A face that cannot be whole and shows no eyes | up to 60 for each panel height that the eyes are off |
 | A cut word | 44 x (0.6 + 8 x its height in the picture) |
-| A word nearer than 10.5 px to an edge that we cut. Where the picture itself ends at the edge of the panel (within 0.002 of its height), nothing | 10 to 40 |
+| A word nearer than 10.5 px to an edge that we cut. Where the picture itself ends at the edge of the panel (within 0.002 of its height), nothing | 2.5 to 10 |
 | Large letters with less room than they are high | up to 12 |
 | An edge through something that stands out | 26 x how much, each side |
 | The added margin in sight | 5 for each tenth, 45 in the light |
-| What matters and is left out | 4 for all of it, 9 without a face |
+| What matters and is left out | 12 for all of it, 40 without a face. So no picture zooms into an empty part to be rid of a word |
 | Top of a picture without a face | 14 for all of it, because of heads that nobody found |
 | Size, middle, eye level | 0 to 3 each |
 

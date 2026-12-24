@@ -158,7 +158,7 @@ The four tools stand at the bottom right of every page, in this order. The one w
 | New, Search, a channel | `layout/shelf.mjs`: every video with its picture, all of one size. Twenty, then "More" |
 | History, and in quiet mode New, Search and a channel too | `layout/list.mjs`: words wait, and one picture comes with the light. Twenty rows, then "More" |
 | Settings ("Quiet mode" stands under "Endless mode", off at first), channels, refusals, import, first start, first night, damaged library | `layout/say.mjs`: what it is on the left, what he can do across the cut |
-| Player | `layout/watch.mjs`. Nothing on the picture until a tap. The strip shows true time: what was skipped stays dark in it |
+| Player | `layout/watch.mjs`. Nothing on the picture until a tap. Speeds from 0.5× to 2×, as far as the player goes. The strip shows true time: what was skipped stays dark in it |
 
 "Not for me" on the first page: the picture goes out, the row closes, and "Undo" stands where Play was, until the light moves on.
 
@@ -182,6 +182,7 @@ Under each title stands one quiet line, because here he looks for something:
 - What is watched is dark, with its title in the quietest grey. What opens in the browser has the arrow after its title, and in the light the arrow on its plate and "Opens in the browser", which in New takes the place of "Following".
 - "Put away" takes the video out of New. Its picture goes, "Put away" and "Undo" stand there until the light moves on, and the next video of that day says the day.
 - "More" stands after the last row. A new sheet follows, and nothing above it moves. While there is more, only full rows are shown, and what is left over comes with the next twenty.
+- The lengths to choose from are YouTube's own: "Under 3 min", "3 to 20 min", "Over 20 min".
 - The filters and the line to type in are the same in both forms, and stay in place while the list rolls.
 
 Lists of channels get a line to type in when they hold more than twenty. A row that was taken back or unfollowed stays, quiet, with "Undo", until he leaves the page.
@@ -236,4 +237,5 @@ node tools/build.mjs /tmp/day/material /tmp/day
 - At 640 x 800 it is 2.2 windows long.
 - On a waiting picture faces and words may still be cut: 11 of 77 faces at 486 x 1075.
 - The rule knows faces and words, but no arrows or other marks in a picture.
+- In wide windows more waiting pictures cut a face than on a phone: 17 of 66 at 1280 x 800.
 - The movements were judged in still frames, not on a phone.
