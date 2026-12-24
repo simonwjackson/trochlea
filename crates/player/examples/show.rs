@@ -8,7 +8,8 @@
 //!   --speed PERCENT           from 50 to 200
 //!   --lines LINES             the sharpest picture that is wanted
 //!   --volume PERCENT          0 is silent
-//!   --no-window SECONDS       only says what happens, and ends after so long
+//!   --for SECONDS             ends after so long
+//!   --no-window               only says what happens, for a computer without a screen
 //!   --processor               leaves the video chip out
 //! ```
 //!
@@ -184,7 +185,8 @@ struct Wishes {
     speed: Speed,
     quality: Quality,
     volume: f64,
-    no_window: Option<Duration>,
+    lasts: Option<Duration>,
+    no_window: bool,
     decode: Decode,
 }
 
@@ -202,7 +204,8 @@ fn wishes() -> Result<Wishes, Box<dyn Error>> {
         speed: Speed::NORMAL,
         quality: Quality::default(),
         volume: 1.0,
-        no_window: None,
+        lasts: None,
+        no_window: false,
         decode: Decode::Best,
     };
     while let Some(word) = words.next() {
@@ -214,7 +217,8 @@ fn wishes() -> Result<Wishes, Box<dyn Error>> {
             "--speed" => wishes.speed = Speed::percent(u16::try_from(number()?)?),
             "--lines" => wishes.quality = Quality { lines: number()? },
             "--volume" => wishes.volume = f64::from(number()?) / 100.0,
-            "--no-window" => wishes.no_window = Some(Duration::from_secs(number()?.into())),
+            "--for" => wishes.lasts = Some(Duration::from_secs(number()?.into())),
+            "--no-window" => wishes.no_window = true,
             "--processor" => wishes.decode = Decode::OnlyProcessor,
             "--found" => found = words.next().map(PathBuf::from),
             file => files.push(PathBuf::from(file)),
@@ -266,14 +270,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         .with_max_level(tracing::Level::INFO)
         .init();
     let wishes = wishes()?;
-    match wishes.no_window {
-        Some(time) => without_a_window(&wishes, time),
-        None => in_a_window(&wishes),
+    if wishes.no_window {
+        without_a_window(&wishes)
+    } else {
+        in_a_window(&wishes)
     }
 }
 
 /// For a computer without a screen: counts the frames, and says what happens.
-fn without_a_window(wishes: &Wishes, time: Duration) -> Result<(), Box<dyn Error>> {
+fn without_a_window(wishes: &Wishes) -> Result<(), Box<dyn Error>> {
     let (wake, woken) = std::sync::mpsc::channel();
     let frames = Frames::new(move || {
         let _ = wake.send(());
@@ -292,7 +297,7 @@ fn without_a_window(wishes: &Wishes, time: Duration) -> Result<(), Box<dyn Error
     let player = player(wishes, frames.clone(), move |event| {
         println!("{:?} {event:?}", started.elapsed());
     })?;
-    thread::sleep(time);
+    thread::sleep(wishes.lasts.unwrap_or(Duration::from_secs(30)));
     drop(player);
     println!("{frames:?}");
     Ok(())
@@ -322,6 +327,11 @@ fn in_a_window(wishes: &Wishes) -> Result<(), Box<dyn Error>> {
     let turn = Rc::new(RefCell::new(Turn::Upright));
     draw_under(&window, &frames, &turn)?;
     keys(&window, player, place, turn);
+    if let Some(time) = wishes.lasts {
+        slint::Timer::single_shot(time, || {
+            let _ = slint::quit_event_loop();
+        });
+    }
     window.run()?;
     println!("{frames:?}");
     Ok(())
