@@ -1,7 +1,8 @@
 //! Our pages against those of the design guide's JavaScript, and how long they take.
 //!
-//!     pages DAYS PICTURES EXPECTED-FOLDER [days|few|marked]
+//!     pages DAYS PICTURES EXPECTED-FOLDER [days|large|few|marked]
 //!     pages DAY.JSON [ROUNDS]
+//!     pages busy DAY.JSON ROUNDS
 
 #[path = "../tests/guide/mod.rs"]
 mod guide;
@@ -10,7 +11,7 @@ use std::{collections::BTreeMap, error::Error, fs::File, io::BufReader, path::Pa
 
 use guide::{differences, shapes, window};
 use serde_json::Value;
-use trochlea_layout::Day;
+use trochlea_layout::{Area, Day, Face, Shape};
 
 fn read(path: &Path) -> Result<Value, Box<dyn Error>> {
     Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
@@ -19,6 +20,9 @@ fn read(path: &Path) -> Result<Value, Box<dyn Error>> {
 fn main() -> Result<(), Box<dyn Error>> {
     let given: Vec<String> = std::env::args().skip(1).collect();
     match given.as_slice() {
+        [busy, day, rounds] if busy == "busy" => {
+            time(&read(Path::new(day))?, rounds.parse()?, true)
+        }
         [days, pictures, expected, rest @ ..] => compare(
             &read(Path::new(days))?,
             &read(Path::new(pictures))?,
@@ -28,6 +32,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         [day, rest @ ..] => time(
             &read(Path::new(day))?,
             rest.first().map_or(Ok(5), |rounds| rounds.parse())?,
+            false,
         ),
         [] => Err("pages DAYS PICTURES EXPECTED-FOLDER [KIND], or pages DAY.JSON [ROUNDS]".into()),
     }
@@ -48,12 +53,12 @@ fn variants(days: &[Value], kind: &str) -> Result<Vec<Value>, Box<dyn Error>> {
         Value::Array(day)
     };
     match kind {
-        "days" => Ok(days.to_vec()),
+        "days" | "large" => Ok(days.to_vec()),
         "few" => Ok((1..=11)
             .map(|n| Value::Array(first[..n].to_vec()))
             .collect()),
         "marked" => Ok(vec![marked([0, 4], [2, 7]), marked([1, 11], [0, 5])]),
-        _ => Err("days, few or marked".into()),
+        _ => Err("days, large, few or marked".into()),
     }
 }
 
@@ -120,6 +125,38 @@ fn compare(
     Ok(())
 }
 
+/// A video whose picture has as many faces and words as those of real days: one or two faces, and one to six words.
+fn crowded((n, mut video): (usize, Shape)) -> Shape {
+    // Places that look thrown, but are the same every time.
+    let thrown = |k: usize| ((n * 7 + k * 5) % 17) as f64 / 17.0;
+    let area = |k: usize, wide: f64, high: f64| {
+        let (left, top) = (thrown(k) * (1.0 - wide), thrown(k + 3) * (1.0 - high));
+        Area {
+            left,
+            top,
+            right: left + wide,
+            bottom: top + high,
+        }
+    };
+    let face = |k: usize| {
+        let area = area(k, 0.13 + 0.05 * thrown(k + 1), 0.3 + 0.1 * thrown(k + 2));
+        Face {
+            area,
+            eyes: area.top + 0.4 * (area.bottom - area.top),
+        }
+    };
+    let word = |k: usize| {
+        area(
+            k + 5,
+            0.1 + 0.2 * thrown(k + 4),
+            0.07 + 0.08 * thrown(k + 6),
+        )
+    };
+    video.picture.faces = (0..1 + n % 2).map(face).collect();
+    video.picture.words = (0..1 + n % 6).map(word).collect();
+    video
+}
+
 /// How long this thread was on a core so far, in ms. Other work on the machine does not count.
 fn on_core() -> Result<f64, Box<dyn Error>> {
     let all = std::fs::read_to_string("/proc/thread-self/schedstat")?;
@@ -129,7 +166,15 @@ fn on_core() -> Result<f64, Box<dyn Error>> {
 
 /// The first page of a day with every light, and then the same for a window that is 7 px wider: the median of some rounds,
 /// on one core.
-fn time(known: &Value, rounds: usize) -> Result<(), Box<dyn Error>> {
+fn time(known: &Value, rounds: usize, busy: bool) -> Result<(), Box<dyn Error>> {
+    let videos = || {
+        let videos = shapes(&known["day"], &known["pictures"]);
+        if busy {
+            videos.into_iter().enumerate().map(crowded).collect()
+        } else {
+            videos
+        }
+    };
     let pages = known["pages"].as_array().ok_or("the pages are a list")?;
     for guides in pages.iter().take(9) {
         let window = window(&guides["view"]);
@@ -139,7 +184,7 @@ fn time(known: &Value, rounds: usize) -> Result<(), Box<dyn Error>> {
         };
         let [mut first, mut next, mut quick, mut cold] = [const { Vec::new() }; 4];
         for _ in 0..rounds.max(1) {
-            let day = Day::new(shapes(&known["day"], &known["pictures"]));
+            let day = Day::new(videos());
             let start = on_core()?;
             let page = day.page(&window).ok_or("no page")?;
             let middle = on_core()?;
@@ -149,7 +194,7 @@ fn time(known: &Value, rounds: usize) -> Result<(), Box<dyn Error>> {
             let start = on_core()?;
             day.quick(&wider, Some(&page)).ok_or("no page")?;
             quick.push(on_core()? - start);
-            let day = Day::new(shapes(&known["day"], &known["pictures"]));
+            let day = Day::new(videos());
             let start = on_core()?;
             day.quick(&window, None).ok_or("no page")?;
             cold.push(on_core()? - start);

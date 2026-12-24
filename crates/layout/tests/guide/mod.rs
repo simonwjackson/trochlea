@@ -106,6 +106,8 @@ pub fn window(view: &Value) -> Window {
     Window {
         top: or_nothing(&view["top"]),
         bottom: or_nothing(&view["bottom"]),
+        large: view["large"].as_f64().unwrap_or(1.0),
+        notice: view["notice"].as_bool() == Some(true),
         ..Window::new(number(&view["w"]), number(&view["h"]))
     }
 }

@@ -160,6 +160,8 @@ struct Column {
     /// The sides of the panel, as parts of the picture.
     from: f64,
     to: f64,
+    /// What it costs at least that a side cuts faces, however high the picture lies.
+    sure: f64,
     /// Words that are in sight here if the row shows them, and those that a side cuts then. One bit for each word.
     shows: u64,
     cuts: u64,
@@ -188,6 +190,8 @@ struct Row {
     price: f64,
     /// Around the upper and the lower edge. Twice the same level where the picture ends.
     edges: [(Level, Level); 2],
+    /// What it costs at least that the upper or lower edge cuts faces.
+    sure: f64,
     /// Words that this row shows if the column does, and those of them that its upper or lower edge cuts.
     shows: u64,
     cuts: u64,
@@ -400,6 +404,7 @@ impl<'a> Search<'a> {
                 + near,
             from: (self.start - left) / width,
             to: (end - left) / width,
+            sure: 0.0,
             shows: 0,
             cuts: 0,
         }
@@ -452,6 +457,7 @@ impl<'a> Search<'a> {
             to: Level::at(to),
             price: through(to - from),
             edges: [edge(from, from > 0.012), edge(to, to < 0.988)],
+            sure: 0.0,
             shows: 0,
             cuts: 0,
             known: None,
@@ -701,6 +707,27 @@ fn worst(best: &[Best]) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
+impl Scratch {
+    /// Leaves out the columns and rows that cost more than `most` with the best row or column that there is, and sorts the
+    /// others, the cheapest first. False when nothing is left.
+    fn trim(&mut self, most: f64) -> bool {
+        let (columns, rows) = (&mut self.columns, &mut self.rows);
+        let least_column = columns
+            .iter()
+            .map(|column| column.cost)
+            .fold(f64::INFINITY, f64::min);
+        let least_row = rows
+            .iter()
+            .map(|row| row.cost)
+            .fold(f64::INFINITY, f64::min);
+        columns.retain(|column| column.cost + column.sure + least_row <= most);
+        rows.retain(|row| row.cost + row.sure + least_column <= most);
+        columns.sort_unstable_by(|a, b| (a.cost + a.sure).total_cmp(&(b.cost + b.sure)));
+        rows.sort_unstable_by(|a, b| (a.cost + a.sure).total_cmp(&(b.cost + b.sure)));
+        !columns.is_empty() && !rows.is_empty()
+    }
+}
+
 impl Search<'_> {
     fn sizes(&self) -> u32 {
         match self.grid {
@@ -761,6 +788,47 @@ impl Search<'_> {
         }
     }
 
+    /// Works out for every column and row what they cost because they certainly cut faces.
+    fn mark_faces(&self, size: Size, scratch: &mut Scratch) {
+        let (width, high) = (size.width, size.width / self.look.ratio);
+        let Some(shift) = self.panel.shifts.first() else {
+            return;
+        };
+        // A slanted side is somewhere between these at every height of the panel.
+        let lean = |slanted: bool| if slanted { SLOPE / 2.0 } else { 0.0 };
+        let from = shift.left - lean(self.panel.cut_left);
+        let to = self.panel.aspect + shift.right + lean(self.panel.cut_right);
+        let away = price::AWAY * self.panel.dearer.powi(2);
+        let ring = ring();
+        // The price of all points between `start` and `start + long` that are not between `from` and `to`.
+        let price =
+            |k: usize, points: &[f64; RING_POINTS], start: f64, long: f64, from: f64, to: f64| {
+                let (from, to) = (from - 0.006 - HAIR, to + 0.006 + HAIR);
+                if start >= from && start + long <= to {
+                    return 0.0;
+                }
+                let outside =
+                    |point: &&f64| start + **point * long < from || start + **point * long > to;
+                let price = outside_price(points.iter().filter(outside).count());
+                shift.weight
+                    * if k > 0 {
+                        (price::HALF * price).min(away)
+                    } else {
+                        price::FACE * price
+                    }
+            };
+        for (k, face) in self.look.faces.iter().enumerate() {
+            for column in &mut scratch.columns {
+                let start = column.left + face.left * width;
+                column.sure += price(k, &ring.x, start, face.width() * width, from, to);
+            }
+            for row in &mut scratch.rows {
+                let start = row.top + face.top * high;
+                row.sure += price(k, &ring.y, start, face.height() * high, 0.0, 1.0);
+            }
+        }
+    }
+
     /// Marks for every column and row which words they show and which ones they cut. Together the marks tell of nearly every
     /// place at once whether it cuts a word, and most places do.
     fn mark_words(&self, size: Size, scratch: &mut Scratch) {
@@ -802,6 +870,7 @@ impl Search<'_> {
     fn try_one(&self, scratch: &mut Scratch, number: u32, best: &mut [Best]) {
         let size = self.size(number >> 16);
         self.lay_out(size, scratch);
+        self.mark_faces(size, scratch);
         self.mark_words(size, scratch);
         scratch
             .columns
@@ -821,13 +890,11 @@ impl Search<'_> {
                 break;
             }
             self.lay_out(*size, scratch);
+            self.mark_faces(*size, scratch);
+            if !scratch.trim(worst(best) - size.cost + HAIR) {
+                continue;
+            }
             self.mark_words(*size, scratch);
-            scratch
-                .columns
-                .sort_unstable_by(|a, b| a.cost.total_cmp(&b.cost));
-            scratch
-                .rows
-                .sort_unstable_by(|a, b| a.cost.total_cmp(&b.cost));
             self.try_size(scratch, *size, best);
         }
         scratch.sizes = sizes;
@@ -852,21 +919,21 @@ impl Search<'_> {
             self.look.faces.len() * shifts,
             self.look.words.len() * shifts,
         );
-        let least_row = rows.first().map_or(0.0, |row| row.cost);
+        let least_row = rows.first().map_or(0.0, |row| row.cost + row.sure);
         let mut limit = worst(best);
         for column in columns.iter() {
             let so_far = size.cost + column.cost;
-            if so_far + least_row > limit {
-                break;
+            if so_far + least_row > limit + HAIR {
+                continue;
             }
             let (mut matters, mut edges) = (None, None);
             for row in rows.iter_mut() {
                 let cost = so_far + row.cost;
-                if cost > limit {
+                if cost + row.sure > limit + HAIR {
                     break;
                 }
                 let mut cut = column.shows & row.shows & (column.cuts | row.cuts);
-                let mut sure = cost;
+                let mut sure = cost + column.sure.max(row.sure);
                 while cut != 0 && sure <= limit + HAIR {
                     sure += cut_prices[cut.trailing_zeros() as usize];
                     cut &= cut - 1;
