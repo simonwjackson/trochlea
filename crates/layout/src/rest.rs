@@ -266,12 +266,14 @@ impl Draft<'_> {
 
     /// What the page costs. It also decides how many lines the titles have, and makes the rows fit the window again.
     fn cost(&mut self) -> f64 {
-        self.total = self.price();
+        self.total = self.cost_up_to(f64::INFINITY);
         self.total
     }
 
-    fn price(&mut self) -> f64 {
-        let (scale, last, first) = (self.scale, self.last(), usize::from(self.alone));
+    /// The same, or any number above `most` when it costs more than that. Everything is a loss, so the sum is given up when
+    /// it is there. What takes longest comes last.
+    fn cost_up_to(&mut self, most: f64) -> f64 {
+        let (last, first) = (self.last(), usize::from(self.alone));
         let (down, up) = (self.waiting(0, self.extra), self.waiting(last, self.extra));
         let down_rooms = self.rooms(&down);
         self.title_room = if self.alone {
@@ -284,22 +286,42 @@ impl Draft<'_> {
         if !self.long && !self.fit() {
             return IMPOSSIBLE;
         }
-        let mut cost = 0.0;
-        for i in first..self.videos.len() {
-            let (video, panel) = (&self.videos[i], &down[i]);
-            let (low, high) = (panel.width.min(up[i].width), panel.width.max(up[i].width));
-            if low < 40.0 || panel.height < 34.0 {
+        // The narrowest that each picture gets, and the middle between that and the widest.
+        let mut widths = [(0.0, 0.0); MOST];
+        for (width, (down, up)) in widths.iter_mut().zip(down.iter().zip(up.iter())) {
+            let low = down.width.min(up.width);
+            *width = (low, (low + down.width.max(up.width)) / 2.0);
+            if down.video >= first && (low < 40.0 || down.height < 34.0) {
                 return IMPOSSIBLE;
             }
-            let (middle, caps) = ((low + high) / 2.0, self.caps[panel.row]);
-            cost += 0.6 * video.crop_price(low, panel.height, panel.sides)
-                + 0.4 * video.crop_price(middle, panel.height, panel.sides)
-                + self.shape_price(i, middle, panel.height)
+        }
+        let mut cost = self.tiers_price(&down, &up) + self.rows_price(&down);
+        if cost > most {
+            return cost;
+        }
+        for panel in &down[first..] {
+            let (i, video) = (panel.video, &self.videos[panel.video]);
+            let caps = self.caps[panel.row];
+            cost += self.shape_price(i, widths[i].1, panel.height)
                 + WORDY / 2.0
                     * (video.title_price(self.title_room[i], caps)
                         + video.title_price(least[i], caps));
         }
-        cost += self.tiers_price(&down, &up);
+        for panel in &down[first..] {
+            if cost > most {
+                return cost;
+            }
+            let (video, (low, middle)) = (&self.videos[panel.video], widths[panel.video]);
+            cost += 0.6 * video.crop_price(low, panel.height, panel.sides)
+                + 0.4 * video.crop_price(middle, panel.height, panel.sides);
+        }
+        cost
+    }
+
+    /// What the rows cost, the cut, and the length of the page.
+    fn rows_price(&self, down: &Panels) -> f64 {
+        let scale = self.scale;
+        let mut cost = 0.0;
         // A picture that is alone on its side is as wide as its side. If it cannot be whole in the light without a higher
         // row, every row pays for that.
         if !self.alone {
@@ -455,7 +477,7 @@ impl Draft<'_> {
     fn attempt(&mut self, now: &mut f64, change: impl FnOnce(&mut Lines)) -> bool {
         let before = self.lines;
         change(&mut self.lines);
-        let next = self.cost();
+        let next = self.cost_up_to(*now - 0.01);
         if next < *now - 0.01 {
             *now = next;
             return true;

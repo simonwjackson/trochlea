@@ -130,8 +130,6 @@ pub(crate) struct Look {
     /// The same with what stands out counting more.
     pub hard: Sums,
     pub all: f64,
-    /// `sums` over the full width.
-    pub whole_strip: Strip,
 }
 
 impl Look {
@@ -191,8 +189,8 @@ impl Look {
             mass: if mass == 0.0 { 1.0 } else { mass },
             x,
             y,
-            all: sums.all(),
-            whole_strip: sums.strip(0.0, 1.0),
+            // A picture in which nothing matters loses everything everywhere.
+            all: sums.all().max(1.0),
             hard: Sums::of(|at| grid(at) * grid(at) / 99.0),
             sums,
         }
