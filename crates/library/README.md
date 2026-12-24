@@ -11,7 +11,7 @@ Keeps what he did, and never what he ignored. The calls are in [the contract](..
 | `library-day.db` | The same from up to a day ago. It helps when both others are damaged |
 | `library.lock` | Nothing. The app that runs holds it |
 
-- Every row carries a number worked out from the rest of the row, because SQLite does not notice a changed letter in a title. When the file and its copy are equal, both are good. When they differ, every row is checked, and the good one wins.
+- Every row carries a number worked out from the rest of the row, because SQLite does not notice a changed letter in a title. When the file and its copy are equal, only their structure is checked. When they differ, every row is checked, and the good one wins.
 - What he deletes is wiped from all three files in the same call. `tests/trace.rs` looks at every byte that no row uses. What a disk keeps of old versions of a file is out of reach.
 - A released step in `src/steps.rs` never changes. A new version adds a step.
 
