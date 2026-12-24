@@ -172,10 +172,10 @@ fn a_pause_stands_still_and_shows_where_he_jumps() {
     assert_eq!(evening.seen().len(), 1, "and only this one");
     evening.player.send(Command::Play);
     evening.wait_for_place("it goes on", 20_500);
-    assert_eq!(
-        evening.seen()[1].number,
-        601,
-        "without showing the first one twice"
+    let next = evening.seen()[1].number;
+    assert!(
+        (601..700).contains(&next),
+        "after 600, and not 600 twice: {next}"
     );
 }
 
@@ -184,16 +184,13 @@ fn the_speed_changes_and_the_pitch_does_not() {
     let evening = Evening::new();
     evening.open(film());
     evening.wait_for_place("the start", 300);
-    for (percent, slowest, fastest, start) in [(200, 1.5, 2.5, 15), (50, 0.35, 0.65, 40)] {
+    for (percent, slowest, fastest, start) in [(200, 1.8, 2.2, 15), (50, 0.4, 0.6, 40)] {
         evening.player.send(Command::Jump {
             to_ms: start * 1000,
         });
         evening.player.send(Command::Speed(Speed::percent(percent)));
         evening.begins_at(start * 30);
-        let (from, started) = (evening.place(), std::time::Instant::now());
-        thread::sleep(Duration::from_secs(4));
-        let (to, passed) = (evening.place(), started.elapsed().as_secs_f64());
-        let speed = (f64::from(to) - f64::from(from)) / 1000.0 / passed;
+        let speed = evening.speed_from(start * 1000);
         assert!((slowest..fastest).contains(&speed), "{percent} %: {speed}");
         // With the samples only played faster, second 15 would sound like 1200 and not like 600.
         let second = start + u32::from(percent) / 100 * 2 + 1;
@@ -248,7 +245,7 @@ fn d47_a_killed_app_loses_ten_seconds_at_most() {
         .kept
         .saved()
         .expect("the place was saved while it played");
-    let place = evening.place() / 1000;
+    let place = evening.named_place() / 1000;
     assert!(saved <= place && place - saved <= 11, "{saved} of {place}");
     assert!(evening.kept.saves.load(SeqCst) <= 2, "and not every second");
 }
@@ -476,9 +473,10 @@ fn a_lost_connection_stops_picture_and_sound_together_and_they_go_on_together() 
     evening.server.change(|rules| rules.silent = false);
     evening.wait_for_place("it goes on", at_ms + 1000);
     let next = evening.seen()[0];
+    // On from where it stood, and nothing twice. The picture itself may have been behind that place.
     assert!(
-        (last.number..=last.number + 12).contains(&next.number),
-        "{last:?}, and then {next:?}"
+        next.number >= last.number && next.at_ms <= u64::from(at_ms) + 1000,
+        "stood at {at_ms}, {last:?}, and then {next:?}"
     );
     assert!(!evening.heard(|event| matches!(event, Event::Trouble(_))));
 }

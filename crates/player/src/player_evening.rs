@@ -298,6 +298,8 @@ pub struct Evening {
     pub kept: Arc<Shelf>,
     pub frames: Frames,
     events: Arc<Mutex<Vec<Event>>>,
+    /// Every place that the player named while it played, and when.
+    places: Arc<Mutex<Vec<(Instant, u32)>>>,
     seen: Arc<Mutex<Vec<Seen>>>,
     went: Arc<AtomicU32>,
     /// The screen is busy with something else, and takes no frame.
@@ -381,6 +383,8 @@ impl Evening {
         });
         let told: Arc<Mutex<Vec<Event>>> = events;
         let tell = told.clone();
+        let places: Arc<Mutex<Vec<(Instant, u32)>>> = Arc::default();
+        let named = places.clone();
         let player = Player::begin(
             setup,
             inside,
@@ -388,7 +392,12 @@ impl Evening {
             says.clone(),
             asked,
             frames.clone(),
-            move |event| tell.lock().unwrap().push(event),
+            move |event| {
+                if let Event::Playing { at_ms } = event {
+                    named.lock().unwrap().push((Instant::now(), at_ms));
+                }
+                tell.lock().unwrap().push(event);
+            },
         );
         Self {
             server,
@@ -397,6 +406,7 @@ impl Evening {
             kept,
             frames,
             events: told,
+            places,
             seen,
             went,
             busy,
@@ -441,7 +451,34 @@ impl Evening {
         found.unwrap()
     }
 
+    /// The seconds of video in each second of time from this place on, by the player's own clock. The picture is no
+    /// clock: a busy processor leaves frames out, and it falls behind.
+    pub fn speed_from(&self, at_ms: u32) -> f64 {
+        let new = |(_, place): &&(Instant, u32)| (at_ms..at_ms + 12_000).contains(place);
+        let mut speed = 0.0;
+        self.wait_until("four seconds at one speed", || {
+            let places = self.places.lock().unwrap();
+            let (Some(first), Some(last)) = (places.iter().find(new), places.iter().rfind(new))
+            else {
+                return false;
+            };
+            let passed = last.0.duration_since(first.0).as_secs_f64();
+            speed = f64::from(last.1 - first.1) / 1000.0 / passed.max(0.001);
+            passed >= 4.0
+        });
+        speed
+    }
+
     /// The last place that the player named.
+    pub fn named_place(&self) -> u32 {
+        self.places
+            .lock()
+            .unwrap()
+            .last()
+            .map_or(0, |(_, place)| *place)
+    }
+
+    /// Where the picture is, or the last place that the player named when nothing was seen.
     pub fn place(&self) -> u32 {
         let events = self.events.lock().unwrap();
         let place = events.iter().rev().find_map(|event| match event {
