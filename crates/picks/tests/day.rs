@@ -531,25 +531,21 @@ fn d43_d52_the_new_page_has_fourteen_days_newest_first() {
     let mut shelf = Shelf::usual();
     let tonight = look_for_new(&night(now.clone()), &shelf, &youtube, folder.path()).unwrap();
     let page = new_page(&[], &tonight, &shelf, now.timestamp()).unwrap();
-    let ages: Vec<_> = page
-        .iter()
-        .map(|card| {
-            now.timestamp()
-                .duration_since(card.video.published.unwrap())
-        })
-        .collect();
-    assert!(ages.is_sorted() && ages.iter().all(|age| age.as_hours() < 14 * 24));
-    let expected = shelf
-        .followed
-        .iter()
-        .flat_map(|channel| (0..200).map(|n| published(number(&channel.id), n)));
+    let latest = page.iter().map(|card| card.came_out.unwrap().latest);
+    assert!(latest.rev().is_sorted(), "the newest first");
+    // Exactly those of the last 14 days. A stream has a rounded age, so one can stay a day longer.
     let fortnight = jiff::SignedDuration::from_hours(14 * 24);
-    assert_eq!(
-        page.len(),
-        expected
-            .filter(|at| *at <= now.timestamp() && *at >= now.timestamp() - fortnight)
-            .count()
-    );
+    let is_new = |moment| now.timestamp() - fortnight <= moment && moment <= now.timestamp();
+    let on_page = |id: VideoId| page.iter().any(|card| card.video.id == id);
+    for of in shelf.followed.iter().map(|channel| number(&channel.id)) {
+        for n in 0..200 {
+            assert_eq!(on_page(video(of, n)), is_new(published(of, n)), "{of}/{n}");
+        }
+        let ended = |n: &usize| of.is_multiple_of(4) && is_new(published(of, *n));
+        for n in (STREAMS_FROM..STREAMS_FROM + 40).filter(ended) {
+            assert!(on_page(video(of, n)), "stream {of}/{n}");
+        }
+    }
 
     // The picks ask these channels again for nothing.
     let before = asked.load(Ordering::Relaxed);
