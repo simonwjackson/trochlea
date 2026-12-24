@@ -155,8 +155,8 @@ fn time(known: &Value, rounds: usize) -> Result<(), Box<dyn Error>> {
         }
         let half = first.len() / 2;
         println!(
-            "{}: first {:.1} ms, 7 px wider {:.1} ms",
-            guides["size"], first[half], next[half]
+            "{}: first {:.1} ms (at best {:.1}), 7 px wider {:.1} ms (at best {:.1})",
+            guides["size"], first[half], first[0], next[half], next[0]
         );
     }
     Ok(())

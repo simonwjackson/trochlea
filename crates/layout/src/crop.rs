@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::{
     look::{Area, Look},
     scale::{CUT, SLOPE},
-    search::{Around, Best, Grid, Near, Panel, Place, STILL, Scratch, Shift, price, search},
+    search::{Around, Best, Grid, Near, Panel, Place, STILL, Scratch, Shift, Start, price, search},
 };
 
 /// How many px words keep from any edge (D67).
@@ -56,15 +56,28 @@ const HEIGHTS: [f64; 12] = [
 #[derive(Debug, Default)]
 pub(crate) struct Prices(RefCell<[Option<Box<Table>>; 3]>);
 
-/// For each shape, at each height. Not a number: nobody asked yet.
-type Table = [[f32; HEIGHTS.len()]; SHAPES];
+/// For each shape, at each height.
+type Table = [[Option<Price>; HEIGHTS.len()]; SHAPES];
+
+#[derive(Clone, Copy, Debug)]
+struct Price {
+    cost: f32,
+    /// The place on the grid that costs it.
+    number: u32,
+}
 
 thread_local! {
     static SCRATCH: RefCell<Scratch> = RefCell::default();
 }
 
-fn find(look: &Look, panel: &Panel, needs: &[f64], grid: Grid) -> Vec<Best> {
-    SCRATCH.with_borrow_mut(|scratch| search(look, panel, needs, grid, scratch))
+fn find<const N: usize>(
+    look: &Look,
+    panel: &Panel,
+    needs: &[f64; N],
+    grid: Grid,
+    start: Start,
+) -> [Best; N] {
+    SCRATCH.with_borrow_mut(|scratch| search(look, panel, needs, grid, start, scratch))
 }
 
 impl Prices {
@@ -72,22 +85,33 @@ impl Prices {
     fn of(&self, look: &Look, sides: Sides, height: usize, shape: usize) -> f64 {
         let key = usize::from(sides.left) + 2 * usize::from(sides.right);
         let mut tables = self.0.borrow_mut();
-        let table =
-            tables[key].get_or_insert_with(|| Box::new([[f32::NAN; HEIGHTS.len()]; SHAPES]));
-        if table[shape][height].is_nan() {
-            let aspect = FIRST_SHAPE * NEXT_SHAPE.powi(i32::try_from(shape).unwrap_or(0));
-            let needs = HEIGHTS.map(|height| NEED / height);
-            let grid = Grid::Steps {
-                zooms: 16,
-                across: 18,
-                down: 10,
-            };
-            let found = find(look, &sides.panel(aspect, &STILL), &needs, grid);
-            for (price, best) in table[shape].iter_mut().zip(found) {
-                *price = best.cost as f32;
+        let table = tables[key].get_or_insert_with(|| Box::new([[None; HEIGHTS.len()]; SHAPES]));
+        let prices = &mut table[shape];
+        if let Some(price) = prices[height] {
+            return f64::from(price.cost);
+        }
+        let aspect = FIRST_SHAPE * NEXT_SHAPE.powi(i32::try_from(shape).unwrap_or(0));
+        let grid = Grid::Steps {
+            zooms: 16,
+            across: 18,
+            down: 10,
+        };
+        // The best place for the next height is a good one for this height too. And who looks for this height finds the
+        // best places for all greater ones on the way, because words need less of those.
+        let next = prices[height..].iter().flatten().next();
+        let start = next.map_or(Start::Anywhere, |price| Start::At(price.number));
+        let needs = std::array::from_fn(|n| NEED / HEIGHTS[n.max(height)]);
+        let panel = sides.panel(aspect, &STILL);
+        let found: [Best; HEIGHTS.len()] = find(look, &panel, &needs, grid, start);
+        for (n, (price, best)) in prices.iter_mut().zip(found).enumerate() {
+            if n >= height || look.words.is_empty() {
+                *price = Some(Price {
+                    cost: best.cost as f32,
+                    number: best.number,
+                });
             }
         }
-        f64::from(table[shape][height])
+        f64::from(found[height].cost as f32)
     }
 
     /// Read between two shapes. Where the price jumps, the worse one counts.
@@ -184,7 +208,7 @@ pub(crate) fn crop(look: &Look, width: f64, height: f64, sides: Sides, wish: Wis
         across: 24,
         down: 14,
     };
-    let mut best = find(look, &panel, &needs, steps)[0];
+    let [mut best] = find(look, &panel, &needs, steps, Start::Anywhere);
     for fine in [1.0, 0.3, 0.09] {
         let around = Grid::Around(Around {
             place: best.place,
@@ -192,10 +216,7 @@ pub(crate) fn crop(look: &Look, width: f64, height: f64, sides: Sides, wish: Wis
             across: 0.08 * fine,
             down: 0.08 * fine,
         });
-        let next = find(look, &panel, &needs, around)[0];
-        if next.cost <= best.cost {
-            best = next;
-        }
+        [best] = find(look, &panel, &needs, around, Start::From(best));
     }
     let place = Place {
         width: best.place.width * height,

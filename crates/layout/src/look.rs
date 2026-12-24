@@ -47,9 +47,10 @@ pub struct Picture {
 pub(crate) const COLUMNS: usize = 32;
 pub(crate) const ROWS: usize = 18;
 
-/// Sums over the grid of what matters, so that any part of it can be asked in one step.
+/// Sums over the grid of what matters, so that any part of it can be asked in one step. Upright line by upright line,
+/// because a strip needs whole ones.
 #[derive(Clone, Debug)]
-pub(crate) struct Sums(Box<[[f64; COLUMNS + 1]; ROWS + 1]>);
+pub(crate) struct Sums(Box<[Strip; COLUMNS + 1]>);
 
 /// The sums from the left edge to one upright line, for every line of the grid. The difference of two is a strip.
 pub(crate) type Strip = [f64; ROWS + 1];
@@ -78,19 +79,19 @@ impl Level {
 
 impl Sums {
     fn of(grid: impl Fn(usize) -> f64) -> Self {
-        let mut sums = Box::new([[0.0; COLUMNS + 1]; ROWS + 1]);
+        let mut sums = Box::new([[0.0; ROWS + 1]; COLUMNS + 1]);
         for y in 0..ROWS {
             let mut line = 0.0;
             for x in 0..COLUMNS {
                 line += grid(y * COLUMNS + x);
-                sums[y + 1][x + 1] = sums[y][x + 1] + line;
+                sums[x + 1][y + 1] = sums[x + 1][y] + line;
             }
         }
         Self(sums)
     }
 
     fn all(&self) -> f64 {
-        self.0[ROWS][COLUMNS]
+        self.0[COLUMNS][ROWS]
     }
 
     /// The strip between two upright lines, from 0 to 1.
@@ -98,12 +99,11 @@ impl Sums {
         let place = |x: f64| {
             let x = (x * COLUMNS as f64).max(0.0).min(COLUMNS as f64);
             let column = (x as usize).min(COLUMNS - 1);
-            (column, x - column as f64)
+            (&self.0[column], &self.0[column + 1], x - column as f64)
         };
-        let ((a, f), (b, g)) = (place(from), place(to));
+        let ((a, after_a, f), (b, after_b, g)) = (place(from), place(to));
         std::array::from_fn(|y| {
-            let line = &self.0[y];
-            line[b] * (1.0 - g) + line[b + 1] * g - (line[a] * (1.0 - f) + line[a + 1] * f)
+            b[y] * (1.0 - g) + after_b[y] * g - (a[y] * (1.0 - f) + after_a[y] * f)
         })
     }
 }

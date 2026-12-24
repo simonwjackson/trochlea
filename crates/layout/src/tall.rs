@@ -356,13 +356,16 @@ impl Draft<'_> {
                 scale.width - scale.pad,
             )
         };
-        let way = self.videos[i]
+        let mut way = self.videos[i]
             .said
             .in_place(scale, end - x, None)
             .into_iter()
             .next()?;
         let under = row - 1.5 * room(scale.title.size) + 14.0;
         let height = under + way.height;
+        // The guide counts this from the top of the row too, so words beside Play stand half of `under` lower than they
+        // should, over the next row. The port does the same until the guide changes it.
+        way.height = height;
         Some(Wording {
             x,
             under,
