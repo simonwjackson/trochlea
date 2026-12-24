@@ -190,7 +190,7 @@ player.open(Open { video, from_ms, skip, once_more })                player.send
 - The player takes `Play`, `Pause`, `Jump { to_ms }`, `Speed`, `Quality { lines }`, `Captions(track or none)`, `GoBack`, `SoundOnly(bool)` and `Stop`. No call waits.
 - It sends `Opened { length_ms, lines, now }` when something new is on the screen, `Playing { at_ms }` once a second and after every change, `Paused { at_ms }`, `Waiting { at_ms }`, `Skipped { from_ms, to_ms, kind }`, `Caption(text or none)` and `Ended`.
 - `Trouble` ends the video, and `Play` tries again from the same place. `Without { what, why }` is one small line: the video goes on without skipping, without captions, without the other quality, or without being saved (R4).
-- `sources` is `Web { streams, youtube }`. `kept` is what the player asks of the library: `place`, `kept_parts`, `played_to` every ten seconds and at every stop, and `do_not_skip`.
+- `sources` is `Web { streams, youtube }`, and `kept` is `InLibrary { library, clock }`. The player calls `played_to` every ten seconds and at every stop.
 - A jump by hand into a part plays that part (R1). Only playing into it skips it.
 - `Quality` and `Speed` stay for the next video. Captions are off for each new one (R7).
 

@@ -26,6 +26,6 @@ mod server;
 
 pub use decoder::Decode;
 pub use messages::{Command, Event, Extra, Open, Quality, Speed};
-pub use outside::{Kept, Sources, Web};
+pub use outside::{InLibrary, Kept, Sources, Web};
 pub use pipeline::{MakeSink, SoundTo};
 pub use player::{Player, Setup};

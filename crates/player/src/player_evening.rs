@@ -22,7 +22,7 @@ use trochlea_stream::{Address, Codec, Picture, Sound, Stream};
 use trochlea_youtube::{CaptionLine, CaptionTrack, Part, PartKind};
 
 use super::*;
-use crate::server::Server;
+use crate::{outside::InLibrary, server::Server};
 
 /// Long, because the computers that run the tests may be busy. Nothing waits longer than it has to.
 const DEADLINE: Duration = Duration::from_secs(60);
@@ -311,7 +311,8 @@ impl Evening {
     }
 
     pub fn on(says: Says, decoders: Decoders) -> Self {
-        Self::at_home(says, decoders, Arc::default())
+        let kept: Arc<Shelf> = Arc::default();
+        Self::at_home(says, decoders, kept.clone(), kept)
     }
 
     /// Another evening with the library of the first one.
@@ -320,10 +321,17 @@ impl Evening {
             says,
             Decoders::of_this_computer(Decode::OnlyProcessor),
             before.kept.clone(),
+            before.kept.clone(),
         )
     }
 
-    fn at_home(says: Says, decoders: Decoders, kept: Arc<Shelf>) -> Self {
+    /// An evening with the real library. The one in memory stays empty.
+    pub fn in_library(says: Says, library: InLibrary) -> Self {
+        let decoders = Decoders::of_this_computer(Decode::OnlyProcessor);
+        Self::at_home(says, decoders, Arc::default(), Arc::new(library))
+    }
+
+    fn at_home(says: Says, decoders: Decoders, kept: Arc<Shelf>, asked: Arc<dyn Kept>) -> Self {
         gst::init().unwrap();
         let names = ["h264.mp4", "vp9.webm", "av1.mp4", "opus.webm", "both.mp4"];
         let server =
@@ -372,7 +380,7 @@ impl Evening {
             inside,
             decoders,
             says.clone(),
-            kept.clone(),
+            asked,
             frames.clone(),
             move |event| tell.lock().unwrap().push(event),
         );

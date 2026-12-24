@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use trochlea_core::{Trouble, Video, VideoId};
+use trochlea_library::Library;
 use trochlea_stream::{Stream, Streams};
-use trochlea_youtube::{CaptionLine, CaptionTrack, Part, YouTube};
+use trochlea_youtube::{CaptionLine, CaptionTrack, Clock, Part, YouTube};
 
 /// Where everything about a video comes from. Every call may take long, and the player never waits for one.
 pub trait Sources: Send + Sync + 'static {
@@ -79,4 +80,29 @@ pub trait Kept: Send + Sync + 'static {
     /// # Errors
     /// When it was not saved.
     fn do_not_skip(&self, video: &VideoId, from_ms: u32, to_ms: u32) -> Result<(), Trouble>;
+}
+
+/// The real library, with the time of each save.
+#[derive(Clone, Debug)]
+pub struct InLibrary {
+    pub library: Arc<Library>,
+    pub clock: Arc<dyn Clock>,
+}
+
+impl Kept for InLibrary {
+    fn place(&self, video: &VideoId) -> Result<Option<u32>, Trouble> {
+        self.library.place(video)
+    }
+
+    fn kept_parts(&self, video: &VideoId) -> Result<Vec<(u32, u32)>, Trouble> {
+        self.library.kept_parts(video)
+    }
+
+    fn played_to(&self, video: &Video, seconds: u32) -> Result<(), Trouble> {
+        self.library.played_to(video, seconds, self.clock.now())
+    }
+
+    fn do_not_skip(&self, video: &VideoId, from_ms: u32, to_ms: u32) -> Result<(), Trouble> {
+        self.library.do_not_skip(video, from_ms, to_ms)
+    }
 }

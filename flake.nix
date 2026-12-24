@@ -165,7 +165,7 @@
                 # One run shows every failure, also those of the crates behind the first one.
                 cargoTestExtraArgs = "--no-fail-fast";
                 # library: its tests kill the program at every write, and fill the disk.
-                nativeBuildInputs = [ pkgs.strace ];
+                nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.strace ];
               }
             );
             clippy = craneLib.cargoClippy (

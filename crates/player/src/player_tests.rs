@@ -14,7 +14,10 @@ use trochlea_stream::Codec;
 use trochlea_youtube::{CaptionLine, Part, PartKind};
 
 use super::*;
-use crate::messages::{Extra, Quality, Speed};
+use crate::{
+    messages::{Extra, Quality, Speed},
+    outside::InLibrary,
+};
 use evening::{Evening, Says, film, is_near, part, picture, track};
 
 #[test]
@@ -718,4 +721,56 @@ fn he_can_stop_while_it_is_still_looked_for() {
     thread::sleep(Duration::from_millis(900));
     assert!(evening.seen().is_empty());
     assert_eq!(evening.kept.saved(), None);
+}
+
+#[test]
+fn the_real_library_keeps_the_place_and_the_parts() {
+    let folder = tempfile::tempdir().unwrap();
+    let now = "2026-12-24T12:00:00Z".parse().unwrap();
+    let open = || InLibrary {
+        library: Arc::new(
+            trochlea_library::Library::open(folder.path(), now)
+                .unwrap()
+                .0,
+        ),
+        clock: Arc::new(trochlea_youtube::HandClock::at(now)),
+    };
+    let says = || Says {
+        parts: Ok(vec![part(15_000, 30_000, PartKind::Sponsor)]),
+        ..Says::default()
+    };
+    let video = film().video.id;
+    let evening = Evening::in_library(says(), open());
+    evening.open(Open {
+        from_ms: Some(14_000),
+        ..film()
+    });
+    evening.wait("the sponsor", |event| {
+        matches!(event, Event::Skipped { .. })
+    });
+    evening.player.send(Command::GoBack);
+    evening.wait_for_place("the sponsor", 16_000);
+    drop(evening);
+
+    let library = open();
+    assert_eq!(
+        library.library.kept_parts(&video),
+        Ok(vec![(15_000, 30_000)]),
+        "R3"
+    );
+    let place = library.library.place(&video).unwrap().unwrap();
+    assert!((16..=18).contains(&place), "D47: {place}");
+    assert_eq!(library.library.is_watched(&video), Ok(false));
+    let evening = Evening::in_library(says(), library);
+    evening.open(film());
+    assert_eq!(evening.wait_for_frame().number, place * 30);
+    evening.wait_for_place("he goes on inside the sponsor", place * 1000 + 1000);
+    assert!(
+        !evening.heard(|event| matches!(event, Event::Skipped { .. })),
+        "R3"
+    );
+    evening.player.send(Command::Jump { to_ms: 59_000 });
+    evening.wait("the end", |event| *event == Event::Ended);
+    drop(evening);
+    assert_eq!(open().library.is_watched(&video), Ok(true), "D47");
 }

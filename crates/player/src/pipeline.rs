@@ -267,26 +267,15 @@ fn screen(decoder: Decoder, frames: &Frames, lit: &Arc<AtomicBool>) -> gst_app::
                 }
                 show(&after, &sample)
             })
+            // The decoder asks how many buffers the screen keeps, and whether it knows where the planes are.
+            .propose_allocation(|_, query| {
+                query.add_allocation_meta::<gst_video::VideoMeta>(None);
+                query.add_allocation_pool(None::<&gst::BufferPool>, 0, HELD_BY_THE_SCREEN, 0);
+                true
+            })
             .build(),
     );
-    offer_buffers(&sink);
     sink
-}
-
-/// Answers the decoder when it asks how many buffers the screen needs, and that it knows where the planes are.
-fn offer_buffers(sink: &gst_app::AppSink) {
-    let Some(pad) = sink.static_pad("sink") else {
-        return;
-    };
-    pad.add_probe(gst::PadProbeType::QUERY_DOWNSTREAM, |_, info| {
-        let query = info.query_mut().map(gst::QueryRef::view_mut);
-        let Some(gst::QueryViewMut::Allocation(query)) = query else {
-            return gst::PadProbeReturn::Ok;
-        };
-        query.add_allocation_meta::<gst_video::VideoMeta>(None);
-        query.add_allocation_pool(None::<&gst::BufferPool>, 0, HELD_BY_THE_SCREEN, 0);
-        gst::PadProbeReturn::Handled
-    });
 }
 
 fn show(frames: &Frames, sample: &gst::Sample) -> Result<gst::FlowSuccess, gst::FlowError> {

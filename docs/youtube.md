@@ -419,7 +419,9 @@ youtube:player_client=tv_samsung;player_skip=webpage,initial_data;visitor_data=I
 ```
 
 - It leaves out title, chapters, captions of dubs and the state. The app has those from the watch page.
-- If the fast way fails with anything but a refusal, ask once more without these arguments.
+- If the fast way gives no clear answer, ask once more with yt-dlp's own clients. A refusal, an age limit, a missing network or a server that is down is a clear answer.
+- **yt-dlp goes on to another client by itself**, also after a refusal and where YouTube asks for an account. The start file ends it at the first refusal, and the arguments leave out the clients that go around an account (`-web_embedded,-web_creator,-android,-mweb,-ios_producer`).
+- `Streams::prepare` reads the player of the television client and lets QuickJS solve one puzzle. That is two requests for no video: 7.5 s on x86-64, checked against the real YouTube.
 - A process that stays alive saves only about 0.2 s. It is not worth its memory.
 - For a video with many AI dubs, yt-dlp spends 1.2 s (x86-64) to write out about 23,000 addresses of translated captions, when it reads a watch page or asks `visionos`. The start file avoids that with `YoutubeIE._SUBTITLE_FORMATS = ("json3",)`.
 - Print only what the app needs (`--print "%(requested_formats)j"`). The whole answer for a video with dubs has 11 MB.
@@ -464,11 +466,11 @@ Proved with a small static Rust program on ARM and x86-64. All cases ran inside 
 
 ### When YouTube refuses
 
-"Sign in to confirm you’re not a bot" came at 4 of 23 lookups in a little over two hours. Most were 25 seconds apart, and one refusal came after a pause of 25 minutes. Other people report the same since the middle of December 2026 ([yt-dlp 18300](https://github.com/yt-dlp/yt-dlp/issues/18300)), also in a private browser window. yt-dlp has no remedy. **This is the largest risk to playback.** What starts it is not known. With a new visitor id 2 of 3 lookups were refused, and with the kept one 2 of 20; that is too few to be sure of a connection.
+"Sign in to confirm you’re not a bot" came at 4 of 23 lookups in a little over two hours. Most were 25 seconds apart, and one refusal came after a pause of 25 minutes. Other people report the same since the middle of December 2026 ([yt-dlp 18300](https://github.com/yt-dlp/yt-dlp/issues/18300)), also in a private browser window. yt-dlp has no remedy. Later the same night three more lookups were refused, at 22:12, 23:49 and 05:26. With the last one of the evening that makes four in a row in nine hours, and nothing got through between them. **This is the largest risk to playback.** What starts it is not known. With a new visitor id 2 of 3 lookups were refused, and with the kept one 2 of 20; that is too few to be sure of a connection.
 
 A refusal is not a fault of the version, so it must not start an update or a step back. Search, channels, related videos, watch pages and captions were never refused.
 
-- Wait 15 minutes before the next lookup by the app itself, and make the pauses longer.
+- Wait 15 minutes before the next lookup by the app itself, then 30 and 60 when it is refused again. A lookup that gets through ends this.
 - When he pressed play: say that YouTube refuses at the moment, and offer the browser. One more try by hand is allowed.
 - Never use another address, an account, or a new visitor id to get past it.
 - Keep the number small. Look up what he is about to play, not all twelve picks in the night.
