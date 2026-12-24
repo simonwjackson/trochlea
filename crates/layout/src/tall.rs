@@ -190,6 +190,14 @@ impl<'a> Tall<'a> {
         }
     }
 
+    pub fn waiting(&self) -> Waiting<'_> {
+        Waiting {
+            draft: &self.draft,
+            titles: &self.titles,
+            held: &self.held,
+        }
+    }
+
     pub fn stand(&self, i: usize) -> Stand {
         let draft = &self.draft;
         let (scale, r, count) = (draft.scale, draft.row_of(i), draft.rows.len());
@@ -214,11 +222,7 @@ impl<'a> Tall<'a> {
             }
         };
         let gives = |q: usize| if i > 0 && q >= r { give } else { 0.0 };
-        let waiting = Waiting {
-            draft,
-            titles: &self.titles,
-            held: &self.held,
-        };
+        let waiting = self.waiting();
         let mut panels = Vec::with_capacity(draft.videos.len());
         for q in 0..count {
             draft.row_panels(q, tops[q] + moved(q), heights[q], gives(q), |panel| {

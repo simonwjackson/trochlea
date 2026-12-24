@@ -340,33 +340,47 @@ pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Sides, was: Was, 
                 0.0
             }
     };
+    let wish = Wish {
+        near: Some(Near {
+            place: was.place,
+            hold: 0.12,
+        }),
+        light: true,
+        reach: None,
+        moves: None,
+    };
+    let searched = |size: (f64, f64)| crop(look, size, sides, wish, care);
     let mut best: Option<(Lit, f64)> = None;
-    for &(width, height) in slots {
-        let wish = Wish {
-            near: Some(Near {
-                place: was.place,
-                hold: 0.12,
-            }),
-            light: true,
-            reach: None,
-            moves: None,
-        };
-        let first = std::iter::once_with(|| crop(look, (width, height), sides, wish, care));
-        for crop in first.chain(full(look, width, height, sides)) {
-            let lost = missing(crop.faults);
-            if best.is_none_or(|(_, least)| lost < least - 0.5) {
-                let lit = Lit {
-                    width,
-                    height,
-                    crop,
-                    inside: false,
-                };
-                best = Some((lit, lost));
-            }
-            if let (Some((lit, _)), true) = (best, lost < 0.5) {
-                return lit;
-            }
+    // Takes the crop when it is the best one so far. True when it keeps the law.
+    let mut offer = |(width, height): (f64, f64), crop: Crop| {
+        let lost = missing(crop.faults);
+        if best.is_none_or(|(_, least)| lost < least - 0.5) {
+            let lit = Lit {
+                width,
+                height,
+                crop,
+                inside: false,
+            };
+            best = Some((lit, lost));
         }
+        lost < 0.5
+    };
+    let as_large = |(width, height): (f64, f64)| full(look, width, height, sides);
+    let kept = match care {
+        Care::Full => slots.iter().any(|size| {
+            let first = std::iter::once_with(|| searched(*size));
+            first.chain(as_large(*size)).any(|crop| offer(*size, crop))
+        }),
+        // As much of the picture as fits needs no search. So only one is made, and only when none of those keeps the law.
+        Care::Quick => {
+            slots
+                .iter()
+                .any(|size| as_large(*size).any(|crop| offer(*size, crop)))
+                || offer(slots[0], searched(slots[0]))
+        }
+    };
+    if let (true, Some((lit, _))) = (kept, best) {
+        return lit;
     }
     let (width, low) = slots[0];
     let whole = || {

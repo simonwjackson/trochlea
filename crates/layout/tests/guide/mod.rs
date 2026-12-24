@@ -129,14 +129,26 @@ fn panel_of_the_guide(panel: &Shown) -> Value {
     shown
 }
 
+fn piece(cut: &Cut) -> Value {
+    json!({ "top": cut.top, "end": cut.end, "x0": cut.x_top, "x1": cut.x_end })
+}
+
+/// Nothing says of a sleeping picture that it is not lit.
+fn strip(mut asleep: Value) -> Value {
+    for panel in asleep["panels"].as_array_mut().into_iter().flatten() {
+        if let Some(panel) = panel.as_object_mut() {
+            panel.remove("on");
+        }
+    }
+    asleep
+}
+
 /// A state in the words of the guide.
 fn as_the_guide(stand: &Stand, tall: bool) -> Value {
     let (words, plate) = (&stand.words, &stand.words.plate);
     let refuse = words.refuse.as_ref().map(|refuse| {
         json!({ "x": refuse.x, "y": refuse.middle, "w": refuse.width, "size": refuse.size, "eye": refuse.eye })
     });
-    let piece =
-        |cut: &Cut| json!({ "top": cut.top, "end": cut.end, "x0": cut.x_top, "x1": cut.x_end });
     let mut state = json!({
         "lit": stand.lit, "side": stand.side, "row": stand.row, "length": stand.length,
         "dir": match stand.half { Half::Left => 1, Half::Right => -1, Half::Alone => 0 },
@@ -215,6 +227,13 @@ pub fn differences(page: &Page, guides: &Value, near: f64) -> Vec<Difference> {
         near,
         &mut found,
     );
+    let asleep = page.asleep();
+    let ours = json!({
+        "length": asleep.length,
+        "panels": asleep.panels.iter().map(panel_of_the_guide).collect::<Vec<_>>(),
+        "cut": { "parts": asleep.cut.iter().map(piece).collect::<Vec<_>>() },
+    });
+    compare("asleep", &strip(ours), &guides["asleep"], near, &mut found);
     for (i, both) in list(&guides["states"]).iter().enumerate() {
         for (side, name) in [(Side::Below, "below"), (Side::Above, "above")] {
             if tall && side == Side::Above {

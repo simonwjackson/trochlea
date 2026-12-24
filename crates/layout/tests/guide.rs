@@ -1,6 +1,6 @@
 //! Our pages of the invented day against those of the design guide's JavaScript, which `guide/day.json` keeps with two
-//! decimals: the day at all nine sizes, the same with one to eleven videos, and with some that he refused or that open in the
-//! browser.
+//! decimals: the day at all nine sizes, the same with one to eleven videos, with the largest text, and with some that he
+//! refused or that open in the browser. At three sizes these are the numbers of `docs/design/golden.json`.
 #![allow(clippy::unwrap_used)]
 
 #[path = "guide/mod.rs"]
@@ -23,7 +23,7 @@ fn every_page_is_the_guides() {
     let known = known();
     let mut wrong = Vec::new();
     let pages = known["pages"].as_array().unwrap();
-    assert_eq!(pages.len(), 35);
+    assert_eq!(pages.len(), 37);
     for guides in pages {
         let mut videos = match guides["marked"].as_u64() {
             Some(n) => shapes(&known["marked"][n as usize], &known["pictures"]),

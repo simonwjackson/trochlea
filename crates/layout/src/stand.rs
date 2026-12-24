@@ -93,7 +93,58 @@ pub struct Cut {
     pub x_end: f64,
 }
 
+/// A page without light. In endless mode the next twelve follow under the first ones, as a page of their own. Only one video in
+/// all of them is in the light, so the other pages sleep: every row at its waiting height. All places start at the top of
+/// that page.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Asleep {
+    pub length: f64,
+    pub panels: Vec<Shown>,
+    pub cut: Vec<Cut>,
+}
+
+impl Waiting<'_> {
+    pub fn asleep(&self) -> Asleep {
+        let draft = self.draft;
+        let first = usize::from(draft.alone);
+        let (tops, rest) = (draft.tops(0, 0.0), draft.tops(0, draft.extra_of(0)));
+        // Where the first video stands alone, every row keeps the piece of the cut that it has when he comes to the page.
+        let moved = |q: usize| if draft.alone { rest[q] - tops[q] } else { 0.0 };
+        let mut panels = Vec::with_capacity(draft.videos.len());
+        for (q, top) in tops.iter().enumerate().take(draft.rows.len()) {
+            let height = draft.lines.heights[q];
+            draft.row_panels(q, top + moved(q), height, 0.0, |panel| {
+                let mut shown = self.shown(&panel, 0.0, false);
+                shown.y = *top;
+                shown.title.y = top + height;
+                shown.title.title = self.titles[panel.video].clone();
+                panels.push(shown);
+            });
+        }
+        let length = draft.length(0.0);
+        let piece = || Cut {
+            top: tops[first],
+            end: length,
+            x_top: draft.cut_at(tops[first] + moved(first), 0.0),
+            x_end: draft.cut_at(length + moved(first), 0.0),
+        };
+        Asleep {
+            length,
+            panels,
+            cut: (draft.rows.len() > first).then(piece).into_iter().collect(),
+        }
+    }
+}
+
 impl Lights<'_> {
+    pub fn waiting(&self) -> Waiting<'_> {
+        Waiting {
+            draft: &self.draft,
+            titles: &self.titles,
+            held: &self.held,
+        }
+    }
+
     pub fn stand(&self, i: usize, side: Side) -> Stand {
         let draft = &self.draft;
         let (scale, r, half) = (draft.scale, draft.row_of(i), draft.half_of(i));
@@ -126,11 +177,7 @@ impl Lights<'_> {
         );
         panels.push(slot.panel);
         panels.sort_by_key(|panel| panel.video);
-        let waiting = Waiting {
-            draft,
-            titles: &self.titles,
-            held: &self.held,
-        };
+        let waiting = self.waiting();
         let shown = |panel: &crate::draft::Panel| {
             let lit = panel.video == i;
             let mut shown = waiting.shown(panel, give, !lit);

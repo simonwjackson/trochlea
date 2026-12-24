@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use crate::{
     arrange::Block,
-    crop::{Lit, Was, lawful},
+    crop::{Care, Lit, Was, lawful},
     draft::{Draft, Give, Half, Panel, Panels},
     hold::{Held, WIDE},
     scale::room,
@@ -110,7 +110,12 @@ impl<'a> Lights<'a> {
         self.give = [Give::default(); MOST];
         let (videos, count) = (self.draft.videos.len(), self.draft.rows.len());
         let mut open = [None; MOST];
-        for _ in 0..TURNS {
+        let turns = if self.draft.care == Care::Full {
+            TURNS
+        } else {
+            2
+        };
+        for _ in 0..turns {
             self.titles = self.draft.set_titles();
             self.held = self.draft.hold(|r| self.reach(r));
             for (i, open) in open.iter_mut().enumerate().take(videos) {

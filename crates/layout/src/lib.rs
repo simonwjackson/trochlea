@@ -44,7 +44,7 @@ pub use crate::{
     light::Side,
     look::{Area, Face, Picture},
     scale::{CUT, Scale, Text, Window},
-    stand::{Caption, Cut, Opening, Pictured, Shown, Stand},
+    stand::{Asleep, Caption, Cut, Opening, Pictured, Shown, Stand},
     titles::Title,
     video::{Shape, State},
     words::{Focus, Plate, Quiet},
@@ -97,10 +97,11 @@ impl Day {
         if draft.alone {
             let tall = Tall::of(draft);
             let lights = Form::Tall((0..videos.len()).map(|i| tall.stand(i)).collect());
-            let plan = Plan::of(&tall.draft);
+            let (plan, asleep) = (Plan::of(&tall.draft), tall.waiting().asleep());
             return Some(Page {
                 scale,
                 lights,
+                asleep,
                 plan,
             });
         }
@@ -110,10 +111,11 @@ impl Day {
             let stands: Vec<[Stand; 2]> = (0..videos.len()).map(both).collect();
             if !wide.gives_lines(&stands) {
                 let lights = Form::Wide(stands);
-                let plan = Plan::of(&wide.draft);
+                let (plan, asleep) = (Plan::of(&wide.draft), wide.waiting().asleep());
                 return Some(Page {
                     scale,
                     lights,
+                    asleep,
                     plan,
                 });
             }
@@ -162,6 +164,7 @@ pub struct Page {
     #[serde(skip)]
     pub scale: Scale,
     lights: Form,
+    asleep: Asleep,
     #[serde(skip)]
     plan: Plan,
 }
@@ -171,6 +174,12 @@ impl Page {
     #[must_use]
     pub const fn is_tall(&self) -> bool {
         matches!(self.lights, Form::Tall(_))
+    }
+
+    /// The page while the light is on another page above or under it, in endless mode.
+    #[must_use]
+    pub const fn asleep(&self) -> &Asleep {
+        &self.asleep
     }
 
     /// The page as he sees it first: the light is on the best video.
