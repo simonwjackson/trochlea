@@ -1,18 +1,18 @@
 @font-face { font-family: Page; src: url(FONTS/AsapPage-Text.ttf); font-weight: 500 }
 @font-face { font-family: Page; src: url(FONTS/AsapPage-Strong.ttf); font-weight: 700 }
 @font-face { font-family: Tight; src: url(FONTS/AsapPageTight-Text.ttf); font-weight: 500 }
-:root { --night: #000; --bone: #f4f0e7; --second: #c2bcb0; --third: #958f84; --wait: #a39d91; --gone: #7c766b; --cut: #5c574e; --sweep: 260ms cubic-bezier(.3, 0, .2, 1);
+:root { --night: #000; --bone: #f4f0e7; --second: #c2bcb0; --third: #958f84; --wait: #a39d91; --gone: #7c766b; --cut: #6b655a; --sweep: 260ms cubic-bezier(.3, 0, .2, 1);
   --light-in: 180ms cubic-bezier(.2, 0, 0, 1); --light-out: 240ms cubic-bezier(.3, 0, .3, 1); --row: 320ms cubic-bezier(.3, 0, .1, 1) }
 * { box-sizing: border-box; margin: 0 }
 html, body { background: var(--night) }
-body { position: relative; overflow: hidden; color: var(--bone); font: 500 14px/18px Page; -webkit-font-smoothing: antialiased }
+body { position: relative; overflow: hidden; color: var(--bone); font: 500 14px/18px Page, 'Noto Sans CJK JP', 'Noto Sans', sans-serif; -webkit-font-smoothing: antialiased }
 .view { position: absolute; left: 0; top: 0; background: var(--night); overflow: hidden; user-select: none }
 .abs, .key { position: absolute } .key { display: grid; place-items: center }
-.t { position: absolute; white-space: nowrap } .t.strong, .strong { font-weight: 700 } .t.tight { font-family: Tight }
+.t { position: absolute; white-space: nowrap } .t.strong, .strong { font-weight: 700 } .t.tight { font-family: Tight, Page, 'Noto Sans CJK JP', 'Noto Sans', sans-serif }
 .clock { color: var(--second) }
 svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
 
-.page { position: absolute; left: 0; right: 0; touch-action: manipulation }
+.page { position: absolute; left: 0; right: 0; overflow: clip; /* light that falls past the end does not make the page longer */ transition: transform var(--row); touch-action: manipulation }
 .scroll { position: absolute; left: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none }
 .side { position: absolute; inset: 0; pointer-events: none }
 .panel { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; transition: clip-path var(--row) }
@@ -23,12 +23,9 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .panel .spent { opacity: 0; transition: transform var(--row), opacity var(--light-out) } .panel.on .spent { opacity: 1 }
 .glow { position: absolute; opacity: 0; transition: transform var(--row), opacity var(--light-out); pointer-events: none }
 .names { pointer-events: none } .short { left: 0; top: 0; color: var(--wait); cursor: pointer; pointer-events: auto; transition: transform var(--row), opacity 120ms linear } .short.gone { color: var(--gone) }
-.cut { position: absolute; inset: 0; background: var(--cut); transition: clip-path var(--row) }
-.cut.lit { background: var(--bone) }
-.bead { position: absolute; left: 0; width: 100%; top: 0; background: linear-gradient(#0000 34%, var(--bone) 47%, var(--bone) 53%, #0000 66%); transition: transform var(--row) }
-.dawn { position: absolute; left: 0; width: 100%; background: linear-gradient(#0000, #f4f0e7d9 78%) }
-.tip { position: absolute; left: 0; top: 0; width: 180px; height: 180px; background: radial-gradient(closest-side, #f4e2c44d, #f4e2c41a 45%, #f4e2c400); transition: transform var(--row) }
-.foot { position: absolute; background: var(--night) } .mini { position: absolute; background: #57524a }
+.cut { position: absolute; left: 0; top: 0; width: 100%; background: var(--cut); transition: clip-path var(--row) } .cut.lit { background: var(--bone) }
+.bead { position: absolute; left: 0; width: 100%; top: 0; opacity: 0; background: linear-gradient(#0000, var(--bone) 18%, var(--bone) 82%, #0000); transition: transform var(--row), height var(--row), opacity var(--light-out) }
+.foot { position: absolute; background: var(--night) }
 .tool { color: var(--third) } .tool.here { color: var(--bone) }
 .words { position: absolute; left: 0; top: 0; width: 100%; opacity: 0; pointer-events: none; transition: opacity 80ms linear }
 .words.on { opacity: 1; pointer-events: auto; transition: transform var(--row), opacity 120ms linear }

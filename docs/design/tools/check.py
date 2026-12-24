@@ -83,8 +83,8 @@ def measure(letters, things, items, fold, roof):
             frame = things[max(0, pt - NEAR):pt, pl:pr]; under = things[pb + 2:pb + NEAR, pl:pr]
             for k, d in (("left", pl / S), ("right", (W - pr) / S)):
                 if 0 < d < 9.4: bad.append(f"plate     {it['name']}: {d:.1f} px {k}, needs 10")
-        if it["kind"] == "big title" and lit: # the words of the video in the light stand nearer to it than to the next pictures
-            foot = max([n["box"][3] for n in items if n["kind"] == "text" and 5 < n["box"][3] - it["box"][3] < 60] or [it["box"][3]]) - 5; under = lit[3] < t / S + 2; near = t / S - lit[3] if under else lit[1] - foot
+        if it["kind"] == "big title" and lit: # the words of the video in the light stand nearer to it than to the next pictures. When they stand over it, the last of them counts
+            foot = max([n["box"][3] for n in items if n["kind"] == "text" and n["box"][1] > it["box"][1] and n["box"][3] < lit[1] + 6 and n["box"][0] < lit[2]] or [it["box"][3]]) - 5; under = lit[3] < t / S + 2; near = t / S - lit[3] if under else lit[1] - foot
             others = [p["box"] for p in items if p["kind"] == "panel" and not p["on"]]; far = min([p[1] - foot for p in others if p[1] > foot] or [999]) if under else min([t / S - p[3] for p in others if p[3] < t / S] or [999])
             if far < near - .6: (joined if under else bad).append(f"{label}: {near:.1f} px from its own picture, {far:.1f} px from the next one")
     words = []

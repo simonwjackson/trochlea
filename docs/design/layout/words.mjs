@@ -1,34 +1,63 @@
-// The words of the video in the light. The cut parts them: what the video is stands on the side of its picture, what he can do stands
-// across the cut. So Play is always found in the same way: at the cut, level with the title.
-import { CAP, CUT, DOWN, clamp, room } from './type.mjs'
+// THE WORDS OF THE VIDEO IN THE LIGHT: what it is, whose it is, why he sees it, Play, and "Not for me".
+// They stand together, right under (or over) their own picture, on its side of the cut. Nothing of them ever stands across the cut.
+//
+//   arrange(video, T, width, spare)   how they stand in a given width, from their own corner. Pure. spare: the height that is there anyway
+//   place(block, x, y, end)    the same block somewhere on the page
+//
+// Three ways to stand. The lowest one that keeps the title large is taken; where there is height to spare, the one with the largest title:
+//   row     title | Play | Not for me      wide
+//   beside  title | Play over Not for me   full width of a phone, or one side of a desktop
+//   stack   title over Play, Not for me    one side of a phone
+import { CAP, CUT, room } from './type.mjs'
 import { lines, measure } from './titles.mjs'
 
-export function words(video, D, S) {
-  const T = D.type, v = said(video), lit = S.panels[S.lit], left = S.dir > 0, half = T.cut / 2, fact = T.fact.size, clear = room(T.focus.size) + 1, line = y => D.c + S.dir * D.swing + CUT * (y - D.H / 2)
-  const A = T.words, tall = A.facts + CAP * fact - A.top, y0 = S.zone.y + (S.side === 'below' ? A.top : T.open - A.top - tall - DOWN * fact) // nearer to its own picture than to anything else
-  const yEnd = y0 + tall, from = left ? T.pad : line(y0) + half + clear, to = left ? line(yEnd) - half - clear : D.W - T.pad, foot = lit.sl ? line(lit.y + lit.h) + half : lit.x
-  const title = headline(v.short.replace('\u00a0↗', ''), to - from, T), shut = v.state === 'refused' ? Math.round(1.3 * fact) + 8 : 0, channel = shut + measure(v.channel, fact), why = v.why ? measure(v.why, fact) : 0, gap = v.why ? .85 * fact : 0, wide = Math.max(title.w, Math.min(channel + gap + why, to - from)), x = clamp(from, foot + (left && lit.x === 0 ? T.pad : lit.sl ? clear : T.pad), Math.max(from, to - wide))
-  const block = CAP * title.size + (title.lines.length - 1) * title.lead, between = A.facts - A.top - CAP * T.focus.size - (A.lines - 1) * T.focus.lead, up = S.side === 'below' ? 0 : tall - block - between - CAP * fact // fewer lines, or more, end at the same distance from the picture
-  const ty = y0 + up, fy = ty + block + between
-  // Whose it is and why he sees it share one line. When they do not fit, the reason takes a line of its own, and there the name in it
-  // gives way. "Because" always stays: without it the reason reads like a statement about the channel beside it.
-  const own = why > 0 && channel + gap + why > to - x, text_ = own ? fitted(v.why, to - x, fact) : v.why, up2 = own && S.side === 'above' ? T.fact.lead : 0
-  return { refused: v.state === 'refused', title: { ...title, x, y: ty - up2 }, facts: { x, y: fy - up2, size: fact, channel: { text: v.channel, w: Math.min(channel, to - x) }, why: text_, whyX: own ? x : x + channel + gap, whyY: fy - up2 + (own ? T.fact.lead : 0) }, ...actions(v, D, S, line, left, y0, tall) } }
+const SIZES = [1, .93, .86, .78], MOST = 5   // the title steps down in size before a word of it is lost
+const SMALLER = 75, THIRD = 10               // what a smaller title and each line after the second are worth, in px of height
 
-// A refused video: its picture is out, Undo stands where Play stood, and the one step further is offered where the facts were
-const said = v => v.state === 'refused' ? { ...v, act: 'Undo', mark: '', channel: `Nothing more from ${v.channel}`, why: '' } : v.state === 'browser' ? { ...v, act: v.length, mark: 'away', why: 'Opens in the browser' } : v.fresh ? { ...v, act: v.length, channel: `New from ${v.channel}`, why: '' } : { ...v, act: v.length }
-const fitted = (t, w, size) => { if (measure(t, size) <= w) return t; while (t && measure(t + '…', size) > w) t = t.slice(0, -1).trimEnd(); return t + '…' }
+export function arrange(video, T, width, spare = 0) {
+  const v = said(video), act = actions(video, T), out = []
+  const row = act.plate.w + (act.no ? 24 + act.no.w : 0), column = Math.max(act.plate.w, act.no?.w ?? 0), gap = 1.9 * room(T.fact.size) + 4
+  if (T.beside) for (const t of texts(v, T, width - gap - row)) out.push({ ...t, kind: 'row', h: Math.max(t.h, act.plate.h), w: t.w + gap + row })
+  if (act.no) for (const t of texts(v, T, width - gap - column)) out.push({ ...t, kind: 'beside', h: Math.max(t.h, act.tall), w: t.w + gap + column })
+  for (const t of texts(v, T, width)) { const fits = !act.no || act.plate.w + 16 + act.no.w <= width; out.push({ ...t, kind: 'stack', fits, h: t.h + T.words.act + (fits ? act.plate.h : act.tall), w: Math.max(t.w, fits ? act.plate.w + (act.no ? 16 + act.no.w : 0) : column) }) }
+  const best = (out.length ? out : [cutShort(v, T, width, act)]).reduce((a, b) => Math.max(b.h, spare) + b.price < Math.max(a.h, spare) + a.price - .5 ? b : a)
+  return { ...best, act, gap, column, refused: v.state === 'refused' } }
 
-// The title in as large a type as its side of the cut allows; the size steps down before a word is lost
-function headline(text, width, T) { const n = T.words.lines, steps = n === 1 ? [[1, 1], [.84, 1], [.68, 2]] : [[1, 2], [.93, 2], [.86, 2], [.76, 3]]
-  for (const [k, most] of steps) for (let m = 1; m <= most; m++) { const l = lines(text, m, t => measure(t, T.focus.size * k, 'strong')); if (l && l[1] <= width) return { lines: l[0], w: l[1], size: T.focus.size * k, lead: T.focus.lead * (n === 1 && m > 1 ? k * .97 : k) } }
-  const k = steps.at(-1)[0], most = steps.at(-1)[1]; let t = text; while (t.includes(' ')) { t = t.replace(/…$/, '').split(' ').slice(0, -1).join(' ').replace(/[\s,:;&.]+$/, '') + '…'; const l = lines(t, most, s => measure(s, T.focus.size * k, 'strong')); if (l && l[1] <= width) return { lines: l[0], w: l[1], size: T.focus.size * k, lead: T.focus.lead * k } }
-  return { lines: [t], w: width, size: T.focus.size * k, lead: T.focus.lead * k } }
+// What is said about a video that is not like the others. A refused one: its picture is out, Undo stands where Play stood, and the
+// one step further is offered where the facts were
+const said = v => v.state === 'refused' ? { ...v, act: 'Undo', mark: '', channel: `Nothing more from ${v.channel}`, why: '' } : v.state === 'browser' ? { ...v, act: v.length, mark: 'away', why: 'Opens in the browser' } : v.fresh ? { ...v, act: v.length, why: 'Because you follow it' } : { ...v, act: v.length }
 
-// Play is a piece of the page: its inner side is the cut. "Not for me" is the quietest thing here and stands farther out, or under it
-function actions(v, D, S, line, left, y0, tall) { const T = D.type, half = T.cut / 2, size = (T.beside ? 17 : 16) * Math.min(T.large, 1.25) * (T.step > 1 ? 1 + (T.step - 1) * .16 : 1), tri = .75 * size, h = T.words.plate, fact = T.fact.size
-  const w = Math.ceil(Math.max(112, measure(v.act, size, 'strong') + (v.mark === '' ? 0 : tri + 8) + 2 * 22)), y = Math.round(T.beside ? y0 + tall / 2 - h / 2 : y0 - 3), inner = yy => line(yy) + (left ? half : -half), outer = left ? inner(y + h / 2) + w : inner(y + h / 2) - w
-  const plate = { text: v.act, mark: v.mark, size, tri, y, h, left, poly: left ? [[inner(y), y], [outer, y], [outer, y + h], [inner(y + h), y + h]] : [[outer, y], [inner(y), y], [inner(y + h), y + h], [outer, y + h]], cx: (inner(y + h / 2) + outer) / 2 }
-  if (v.state === 'refused') return { plate, no: null }
-  const eye = Math.round(1.3 * fact), nw = eye + 8 + measure('Not for me', fact), my = T.beside ? y + h / 2 : y + h + 1.15 * room(fact) + CAP * fact / 2, x = T.beside ? left ? outer + 24 : outer - 24 - nw : left ? inner(my) + room(fact) + 2 : inner(my) - room(fact) - 2 - nw
-  return { plate, no: { x, y: my, w: nw, size: fact, eye } } }
+// Every way to set title and facts in a width: the title in fewer or more lines, larger or smaller
+function texts(v, T, width) { const out = []; if (width < 90) return out
+  const under = facts(v, T, width), text = v.short.replace('\u00a0↗', '')
+  for (const k of SIZES) for (let n = 1; n <= MOST; n++) { const size = T.focus.size * k, l = lines(text, n, t => measure(t, size, 'strong')); if (!l || l[1] > width) continue
+    out.push(textBlock(l[0], l[1], size, T, under, SMALLER * (1 - k) + THIRD * Math.max(0, n - 2))); break }
+  return out }
+function textBlock(rows, wide, size, T, under, price) { const lead = size * (rows.length > 1 ? 1.13 : 1.18), title = CAP * size + (rows.length - 1) * lead, facts = title + T.words.between
+  return { title: { lines: rows, size, lead }, facts: { ...under, y: facts }, w: Math.max(wide, under.w), h: facts + under.h, price } }
+
+// Whose it is and why he sees it share one line. When they do not fit, the reason takes its own line, and as many as it needs before it
+// loses a word. "Because" always stays: without it the reason reads like a statement about the channel beside it.
+function facts(v, T, width) { const size = T.fact.size, lead = T.fact.lead, eye = v.state === 'refused' ? Math.round(1.3 * size) + 8 : 0, wide = t => measure(t, size), channel = eye + wide(v.channel), why = v.why ? wide(v.why) : 0, gap = .85 * size
+  if (channel + (why && gap + why) <= width) return { who: [v.channel], rows: v.why ? [v.why] : [], beside: v.why ? channel + gap : null, w: channel + (why && gap + why), h: CAP * size }
+  const who = broken(v.channel, width - eye, wide), rows = v.why ? broken(v.why, width, wide) : []; return { who, rows, beside: null, w: Math.min(width, Math.max(...who.map(t => eye + wide(t)), ...rows.map(wide))), h: CAP * size + (who.length + rows.length - 1) * lead } }
+// In as few lines as hold it. Only a single word that is wider than the whole side loses its end
+function broken(text, width, wide) { let out = [text]; for (let n = 2; n <= text.split(' ').length && Math.max(...out.map(wide)) > width; n++) out = lines(text, n, wide)[0]; return out.map(t => { if (wide(t) <= width) return t; while (t && wide(t + '…') > width) t = t.slice(0, -1); return t + '…' }) }
+
+// Play, and "Not for me", which is the quietest thing here
+export function actions(video, T) { const v = said(video); const size = (T.beside ? 17 : 16) * Math.min(T.large, 1.25) * (T.step > 1 ? 1 + (T.step - 1) * .16 : 1), tri = .75 * size, h = T.words.plate, fact = T.fact.size, eye = Math.round(1.3 * fact)
+  const plate = { text: v.act, mark: v.mark, size, tri, h, w: Math.ceil(Math.max(T.beside ? 112 : 96, measure(v.act, size, 'strong') + (v.mark === '' ? 0 : tri + 8) + 2 * (T.beside ? 22 : 17))) }, no = v.state === 'refused' ? null : { w: eye + 7 + measure('Not for me', fact), size: fact, eye }
+  return { plate, no, tall: h + (no ? 1.25 * room(fact) + CAP * fact : 0) } }
+
+function cutShort(v, T, width, act) { const k = SIZES.at(-1), size = T.focus.size * k, words = v.short.split(' '); let l = null
+  while (words.length > 1 && !l) { words.pop(); l = lines(words.join(' ').replace(/[\s,:;&.]+$/, '') + '…', MOST, t => measure(t, size, 'strong')); if (l && l[1] > width) l = null }
+  const t = textBlock(l?.[0] ?? words, l?.[1] ?? width, size, T, facts(v, T, width), 99); return { ...t, kind: 'stack', fits: false, h: t.h + T.words.act + act.tall } }
+
+// end: where the actions may end when they stand at the far end of the page, as on a phone under the first video
+export function place(b, T, x, y, end = null) {
+  const { act, title, facts: f, kind } = b, size = T.fact.size, h = act.plate.h, at = end !== null && kind !== 'stack', px = at ? end - (kind === 'row' ? act.plate.w + 24 + (act.no?.w ?? 0) : act.plate.w) : kind === 'stack' ? x : x + b.w - (kind === 'row' ? act.plate.w + (act.no ? 24 + act.no.w : 0) : b.column)
+  const text = kind === 'stack' ? f.y + f.h : b.h, py = Math.round(kind === 'stack' ? y + text + T.words.act : kind === 'row' ? y + b.h / 2 - h / 2 : y + (b.h - act.tall) / 2), lean = CUT * h // one side of Play is a piece of the cut: the side away from the words beside it
+  const w = act.plate.w, poly = at ? [[px, py], [px + w, py], [px + w, py + h], [px + lean, py + h]] : [[px, py], [px + w - lean, py], [px + w, py + h], [px, py + h]]
+  const plate = { ...act.plate, x: px, y: py, poly }, under = !(kind === 'row' || kind === 'stack' && b.fits), no = act.no && { ...act.no, x: under ? at ? end - act.no.w : px : px + w + (kind === 'row' ? 24 : 16), y: under ? py + h + 1.25 * room(size) + CAP * size / 2 : py + h / 2 }
+  const ty = y + (kind === 'stack' ? 0 : (b.h - (f.y + f.h)) / 2), fy = ty + f.y
+  return { refused: b.refused, title: { ...title, x, y: ty }, facts: { x, y: fy, size, who: f.who, why: f.rows, beside: f.beside }, plate, no } }

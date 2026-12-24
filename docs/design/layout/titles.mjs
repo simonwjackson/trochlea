@@ -11,9 +11,9 @@ export function shorten(title) { for (const mark of title.matchAll(/ \| | - | â€
 // The balanced break into n lines: the widest line is as narrow as it can be. Gives [lines, width of the widest].
 export function lines(text, n, wide) {
   const words = text.split(' '), sum = [0], gap = wide(' '); words.forEach((w, i) => sum.push(sum[i] + wide(w) + gap))
-  const span = (a, b) => sum[b] - sum[a] - gap, best = Array.from({ length: n + 1 }, () => new Array(words.length + 1).fill(null)); best[0][0] = [0, null]
+  const span = (a, b) => sum[b] - sum[a] - gap, best = Array.from({ length: n + 1 }, () => new Array(words.length + 1).fill(null)); best[0][0] = [0, null, 0]
   for (let k = 1; k <= n; k++) for (let b = 1; b <= words.length; b++) for (let a = k - 1; a < b; a++) { const p = best[k - 1][a]; if (!p) continue
-    const v = Math.max(p[0], span(a, b)); if (!best[k][b] || v < best[k][b][0]) best[k][b] = [v, a] }
+    const v = Math.max(p[0], span(a, b)), even = p[2] + span(a, b) ** 2, had = best[k][b]; if (!had || v < had[0] - .01 || v < had[0] + .01 && even < had[2]) best[k][b] = [v, a, even] } // among equals the one whose lines are most alike, so no word stands alone
   if (!best[n][words.length]) return null
   const out = []; for (let k = n, b = words.length; k > 0; k--) { const a = best[k][b][1]; out.unshift(words.slice(a, b).join(' ')); b = a }
   return [out, best[n][words.length][0]] }

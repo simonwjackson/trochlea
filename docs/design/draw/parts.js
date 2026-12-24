@@ -1,5 +1,6 @@
 // What every drawing shares: elements, icons, and text that stands by its capitals.
-const SLOPE = Math.tan(8 * Math.PI / 180), CUT = -SLOPE, ASCENT = .934, DESCENT = .212, CAP = .7
+// CUT and SLOPE, the lean of the one cut, come from layout/type.mjs: build.mjs writes them in front of this file
+const ASCENT = .934, DESCENT = .212, CAP = .7
 const add = (to, html, css = {}) => { const t = document.createElement('template'); t.innerHTML = html.trim(); const el = t.content.firstChild; put(el, css); to.append(el); return el }
 const put = (el, css) => { for (const k in css) { const v = typeof css[k] === 'number' && !/opacity|zIndex|fontWeight/.test(k) ? css[k] + 'px' : css[k]; if (k.startsWith('--')) el.style.setProperty(k, v); else el.style[k] = v } return el }
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -25,9 +26,9 @@ const ICON = {
 function pool(w, h, reach, strength) { const q = 4, c = Object.assign(document.createElement('canvas'), { width: Math.ceil((w + 2 * reach) / q), height: Math.ceil((h + 2 * reach) / q) }), x = c.getContext('2d'), im = x.createImageData(c.width, c.height)
   for (let j = 0, n = 0; j < c.height; j++) for (let i = 0; i < c.width; i++, n += 4) { const v = Math.max(0, 1 - Math.hypot(Math.max(reach - i * q, 0, i * q - reach - w), Math.max(reach - j * q, 0, j * q - reach - h)) / reach); im.data.set([244, 226, 196, 255 * strength * v * v + Math.random()], n) }
   x.putImageData(im, 0, 0); return `url(${c.toDataURL()})` }
-// A plate of bone. slant says which side is the cut
-const plateShape = (w, h, slant) => { const d = -CUT * h; return slant === 'right' ? poly([[0, 0], [w, 0], [w - d, h], [0, h]]) : slant === 'left' ? poly([[d, 0], [w, 0], [w, h], [0, h]]) : slant === 'both' ? poly([[d, 0], [w, 0], [w - d, h], [0, h]]) : poly([[0, 0], [w, 0], [w, h], [0, h]]) }
-const plate = (to, { x, y, w, h, text: words, size, tri, slant, mark }) => add(to, `<div class="plate" role="button" data-hit="${esc(words)}"><span class="strong" style="font-size:${size}px;gap:8px;padding-${slant === 'left' ? 'left' : 'right'}:${slant === 'both' || !slant ? 0 : h * CUT / 2}px">${mark === undefined ? triangle(tri) : mark ? icon(mark, size * 1.15, 2) : ''}<b>${esc(words)}</b></span></div>`, { left: x, top: y, width: w, height: h, '--shape': plateShape(w, h, slant) })
+// A plate of bone. slant says which side is the cut. d: how far the foot of a leaning side stands from its head
+const plateShape = (w, h, slant) => { const d = CUT * h, a = Math.max(0, -d), b = Math.max(0, d), left = slant === 'left' || slant === 'both', right = slant === 'right' || slant === 'both'; return poly([[left ? a : 0, 0], [right ? w - b : w, 0], [right ? w - a : w, h], [left ? b : 0, h]]) }
+const plate = (to, { x, y, w, h, text: words, size, tri, slant, mark }) => add(to, `<div class="plate" role="button" data-hit="${esc(words)}"><span class="strong" style="font-size:${size}px;gap:8px;padding-${slant === 'left' ? 'left' : 'right'}:${slant === 'both' || !slant ? 0 : h * SLOPE / 2}px">${mark === undefined ? triangle(tri) : mark ? icon(mark, size * 1.15, 2) : ''}<b>${esc(words)}</b></span></div>`, { left: x, top: y, width: w, height: h, '--shape': plateShape(w, h, slant) })
 // Play as a piece of the page: its polygon comes from the layout, in the px of the page
 const piece = (to, p) => { const box = p.poly, x0 = Math.min(...box.map(q => q[0])), x1 = Math.max(...box.map(q => q[0])), w = x1 - x0; return add(to, `<div class="plate" role="button" data-hit="${esc(p.text)}"><span class="strong" style="font-size:${p.size}px;gap:8px">${p.mark === undefined ? triangle(p.tri) : p.mark ? icon(p.mark, p.size * 1.15, 2) : ''}<b>${esc(p.text)}</b></span></div>`, { left: x0, top: p.y, width: w, height: p.h, '--shape': poly(box.map(([x, y]) => [x - x0, y - p.y])) }) }
 // A word that can be pressed: its hit area is 44 px high and reaches 8 px past the word

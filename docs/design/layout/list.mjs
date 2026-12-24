@@ -55,7 +55,7 @@ function fit(text, width, size, most, font = 'text') { // as few lines as possib
 // ---- wide: words | picture
 function placeBeside(L, { rows, more }) {
   const { T, head } = L, g = T.cut / 2; L.cut = { x: L.w * LEVEL, y: L.h / 2, top: L.w * LEVEL - CUT * L.h / 2, end: L.w * LEVEL + CUT * L.h / 2 }; const cut = y => L.cut.x + CUT * (y - L.cut.y)
-  const width = cut(L.bottom) - g - 1.6 * room(L.size) - head.x; let y = head.bottom; L.rows = []
+  const width = Math.min(cut(head.y), cut(L.bottom)) - g - 1.6 * room(L.size) - head.x; let y = head.bottom; L.rows = []
   rows.forEach((r, i) => { if (r.apart) y += 1.6 * L.gap; const on = i === L.lit, words = on ? { ...lit(r, width, L.size + .5), on } : run(r, width, L.size, 2), h = CAP * L.size + (words.lines - 1) * L.lead
     L.rows.push({ i, y, h, x: head.x, when: r.when && (i === 0 || r.when !== rows[i - 1].when ) ? { x: T.pad, text: r.when } : null, ...words }); y += h + L.lead - CAP * L.size + L.gap })
   L.more = more ? { x: head.x, y, text: 'More' } : null; L.length = y + (more ? CAP * L.size : -L.gap) + 2 * room(L.size)
