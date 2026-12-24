@@ -23,7 +23,7 @@ export function watch(view, v) {
     const words = wide >= 200, sh = Math.min(strip, words ? 84 : 96), foot = Math.max(bottom, need) , row = words ? 0 : 20 + CAP * size
     // in a very wide window the words stand beside the picture and the strip stands at the very foot; else one line of words runs under the strip
     S.strip = { x: 0, w, h: sh, y: Math.round(h - (words ? 14 : foot + DOWN * size + row + need * .6) - sh) }
-    const bar = wide / 2, mid = S.strip.y / 2; S.back = { x: words ? pad + 11 : bar, y: 36, s: small }; S.tune = { x: words ? w - pad - 11 : w - bar, y: 36, s: small }
+    const bar = wide / 2, mid = S.strip.y / 2; S.back = { x: words ? pad + 11 : bar, y: 36, s: small }; S.tune = { x: words ? w - pad - 11 - small : w - bar, y: 36, s: small }; if (words) S.full = { x: w - pad - 11, y: 36, s: small }
     if (words) { const inner = wide - 2 * pad, t = title(inner, 4, size + 3), y = 36 + 24 + need + 4; S.title = { ...t, x: pad, y }; let at = y + CAP * t.size + (t.lines.length - 1) * t.lead + need * 1.6; S.channel = { x: pad, y: at, w: Math.min(channel, inner) }
       at += CAP * size + need * 1.6; S.follow = { ...follow, x: pad, y: at }; const c = w - wide / 2; S.keys = { less: { x: c - 72, y: mid + 8 }, play: { x: c, y: mid + 8 }, more: { x: c + 72, y: mid + 8 } }; S.like = { x: pad, y: S.strip.y - need * 1.8 - CAP * size }; S.length = { x: w - pad - measure(v.clock, size), y: S.like.y } }
     else { const y = S.strip.y + sh + 20, gap = 18; const time = measure(v.clock, size), right = w - 16; S.length = { x: right - time, y }; S.like = { x: right - time - 34 - like, y }; const room_ = S.like.x - 34 - 16 - gap - channel - 14 - follow.w, t = title(room_, 1)
@@ -44,7 +44,7 @@ export function watch(view, v) {
     S.strip = { x: 0, w, h: sh, y: Math.round(under - foot - sh) }; const y = S.strip.y + sh, mid = y + 14 + row / 2, c = w / 2, d = 76
     S.keys = { less: { x: c - d, y: mid }, play: { x: c, y: mid }, more: { x: c + d, y: mid } }
     const time = measure(v.clock, size), end = w - pad - time // the length stands at the right end of the strip, at every size
-    S.back = { x: pad + 11, y: mid, s: small }; S.tune = { x: end - need * 2.2 - 12, y: mid, s: small }
+    S.back = { x: pad + 11, y: mid, s: small }; S.full = { x: end - need * 2.2 - 12, y: mid, s: small }; S.tune = { x: S.full.x - small, y: mid, s: small }
     const left = S.back.x + 24 + 10, half = c - d - key / 2 - 22 - left, a = wideEnough ? { x: left, w: half } : { x: pad, w: w - 2 * pad - like - 24 }, t = title(a.w, 1, size + 2)
     const gap = need * 1.35, block = CAP * t.size + gap + CAP * size, y0 = wideEnough ? mid - block / 2 : y + 14 + row + 12
     S.title = { ...t, x: a.x, y: y0 }; S.channel = { x: a.x, y: y0 + CAP * t.size + gap, w: Math.min(channel, a.w - 14 - follow.w) }; S.follow = { ...follow, x: a.x + S.channel.w + 14, y: S.channel.y }
@@ -58,6 +58,21 @@ export function watch(view, v) {
   const note = v.skipped.at(-1); if (note) { const text = `${note[2]} skipped`, button = 'Go back', at = S.note ?? { x: S.title.x, y: kind === 'foot' ? S.keys.play.y : S.title.y + CAP * S.title.size / 2 }, h_ = kind === 'beside' ? 31 : Math.ceil(3.05 * room(size)) + 3, tw = measure(text, size), bw = measure(button, size, 'strong') + 2 * room(size) + 8 + h_ * SLOPE; if (kind === 'beside' && S.picture.x >= 200) at.y = S.like.y + CAP * size / 2
     S.note = { text, button, h: h_, size, text_: { x: at.x, w: tw }, plate: { x: at.x + tw + 1.3 * room(size), y: at.y - h_ / 2, w: bw }, y: at.y, over: kind === 'foot' || kind === 'beside' && S.picture.x < 200 } }
   return S }
+
+// Speed, quality and captions: three rows of words without a heading, because every word says what it is. What is chosen stands on bone.
+// On a phone held upright they take the place of the keys, under the thumb. Else they stand over the strip on the right, cut on their left side.
+export function menu(S, rows) { const { size, T, strip } = S, line = 46 * Math.max(1, size / 17), inset = 11, gap = kind_ => kind_ ? 1.35 * room(size) : 1.7 * room(size), around = S.kind === 'around', wide = rows.map(r => r.reduce((a, t) => a + measure(t.text, size, t.on ? 'strong' : 'text') + (t.on ? 2 * inset : 0) + gap(around), -gap(around)))
+  const x0 = around ? S.pad : T.w - Math.max(...wide) - S.pad - inset, y0 = around ? strip.y + strip.h + 8 : strip.y - T.gut - rows.length * line - 14, items = []
+  rows.forEach((r, i) => { let x = x0; for (const t of r) { const w = measure(t.text, size, t.on ? 'strong' : 'text'), pad = t.on ? inset : 0; items.push({ text: t.text, on: !!t.on, x: x + pad, mid: y0 + (i + .5) * line + (around ? 0 : 7), w, more: around && x + w > T.w - S.pad - 44 }); x += w + 2 * pad + gap(around) } })
+  const h = rows.length * line + 14; return { items, size, around, inset, box: around ? null : { x: x0 - 1.8 * room(size) - SLOPE * h, y: y0, w: T.w - x0 + 1.8 * room(size) + SLOPE * h, h }, tune: around ? { ...S.tune, y: y0 + (rows.length - .5) * line } : S.tune } }
+
+// Trouble with one video: the picture waits in the dark, one sentence says what is wrong, one says what happens next, and one plate goes on
+export function trouble(S, v) { const { T, size, picture: P, pad } = S, big = size + 3 + 3 * T.step, around = S.kind === 'around', foot = Math.max(T.bottom, 0), need = room(size), split = around ? T.w * .60 : T.w * .56
+  const width = (around ? T.w - 2 * pad : split - pad - 40 - 40), say = []; let y = 0; const put = (text, s, lead, strong) => { let l = null; for (let n = 1; n <= 5 && !l; n++) { l = lines(text, n, t => measure(t, s, strong ? 'strong' : 'text')); if (l && l[1] > width) l = null } say.push({ lines: l[0], y, size: s, lead, strong }); y += CAP * s + (l[0].length - 1) * lead }
+  put(v.trouble.what, big, big * 1.2, true); y += 1.5 * need; put(v.trouble.next, size, size * 1.35, false); const tall = y, plates = v.trouble.acts.map((t, i) => ({ ...t, size: size + 1, w: Math.ceil(measure(t.text, size + 1, i ? 'text' : 'strong') + (t.mark ? 1.15 * size + 8 : 0) + (i ? 0 : 44)) }))
+  const y0 = around ? P.y + P.h + 2.6 * need + 10 : T.h - foot - 26 - Math.max(tall, 50), x = around ? pad : pad + 11 + 24 + 10; say.forEach(q => { q.x = x; q.y += y0 })
+  const at = around ? { x, y: y0 + tall + 2.4 * need } : { x: split, y: y0 + tall / 2 - 22 }; let ax = at.x; for (const p of plates) { p.x = ax; p.y = at.y; ax += p.w + 26 }
+  return { say, plates, around, band: around ? null : { y: y0 - 26, x: split - 12 }, back: around ? S.back : { x: pad + 11, y: y0 + CAP * big / 2, s: 48 }, dark: around } }
 
 // Which moment stands for a piece of the video: the one with the largest face, else the one with the most contrast. One that looks
 // like a moment already in the strip steps back, so every picture says something new.

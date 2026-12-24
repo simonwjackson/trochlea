@@ -36,6 +36,7 @@ const bare = line => line.replace(/ [|–—-]$/, '') // where a line breaks at 
 
 // The lines that are drawn, and how the title got there.
 export function set(text, size, width, n) {
+  const parts = text.split(/ [|–—-] /); if (n >= parts.length && parts.length === 2) for (const font of ['text', 'tight']) if (parts.every(t => measure(t, size, font) + .5 <= width) && measure(text, size, font) > width) return { lines: parts, font, step: font === 'text' ? 0 : 1 } // two parts break where they are two
   for (let s = 0; s < 4; s++) { const { font, whole } = STEPS[s], wide = t => measure(t, size, font)
     for (const t of whole ? sentences(text) : [text]) for (let k = 1; k <= n; k++) { const l = lines(t, k, wide); if (l && l[1] + .5 <= width) return { lines: l[0].map(bare), font, step: s } } }
   const words = text.split(' '), wide = t => measure(t, size, 'tight')

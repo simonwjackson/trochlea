@@ -18,6 +18,7 @@ const ICON = {
   shut: '<path d="m15 18-.722-3.25M2 8a10.645 10.645 0 0 0 20 0M20 15l-1.726-2.05M4 15l1.726-2.05M9 18l.722-3.25"/>',
   tune: '<path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/>',
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>', plus: '<path d="M5 12h14M12 5v14"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  full: '<path d="M4 10V4h6M20 14v6h-6"/>', small: '<path d="M10 4v6H4M14 20v-6h6"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>',
   away: '<path d="M14 4h6v6M20 4l-9.5 9.5M18 14v4.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 4 18.500v-11A1.500 1.500 0 0 1 5.500 6H10"/>', file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
   again: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>', less: TURN, more: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>' }
 // The light on bare ground: one soft picture around a panel of w x h, prepared once

@@ -8,15 +8,16 @@ function firstPage(view, P, day, stands, { start = 0, side: side0 = 'below', clo
   // a panel as a polygon in the px of the page: it is cut by the same line as everything else, also while the line moves
   const edge = (p, y) => CUT * (y - p.y - p.h / 2), shape = p => [[p.x + (p.sl ? edge(p, p.y) : 0), p.y], [p.x + p.w + (p.sr ? edge(p, p.y) : 0), p.y], [p.x + p.w + (p.sr ? edge(p, p.y + p.h) : 0), p.y + p.h], [p.x + (p.sl ? edge(p, p.y + p.h) : 0), p.y + p.h]]
   const image = (p, i) => `translate(${px(p.x + p.crop.left)},${px(p.y + p.crop.top)}) scale(${p.crop.W / day[i].size[0]})`
-  const panels = day.map((v, i) => { const gone = v.state === 'watched', el = add(sheet, '<div class="panel"></div>'), img = (dir, to = el) => add(to, `<img src="ROOT/${dir}/${v.id}.jpg" width="${v.size[0]}" height="${v.size[1]}" alt="">`)
-    const waits = img(gone ? 'gone' : 'night'), shade = add(el, '<div class="shade"></div>'), film = add(el, '<div class="film"></div>'), sweep = gone ? null : add(el, '<div class="sweep"></div>'), lit = gone ? img('night') : img('lit', sweep); if (gone) lit.className = 'spent'
-    const name = add(names, `<div class="t short ${gone ? 'gone' : ''}"></div>`); el.dataset.i = i; return { el, waits, shade, film, sweep, lit, name, gone, imgs: [waits, lit] } })
+  const panels = day.map((v, i) => { const gone = v.state === 'watched', out = v.state === 'refused', el = add(sheet, '<div class="panel"></div>'), img = (dir, to = el) => add(to, `<img src="ROOT/${dir}/${v.id}.jpg" width="${v.size[0]}" height="${v.size[1]}" alt="">`)
+    const waits = img(gone ? 'gone' : 'night'), shade = add(el, '<div class="shade"></div>'), film = add(el, '<div class="film"></div>'), sweep = gone ? null : add(el, '<div class="sweep"></div>'), lit = gone ? img('night') : img('lit', sweep); if (gone) lit.className = 'spent'; if (out) { waits.style.opacity = 0; if (sweep) sweep.style.display = 'none' } const closed = out && add(names, `<div class="abs closed" data-hit="Undo" style="color:var(--gone)">${icon('shut', 26, 1.6)}</div>`)
+    const name = add(names, `<div class="t short ${gone ? 'gone' : ''}"></div>`); el.dataset.i = i; return { el, out, closed, waits, shade, film, sweep, lit, name, gone, imgs: [waits, lit] } })
   const glows = [0, 1].map(() => add(under, '<div class="glow"></div>')), cut = drawCut(cutLayer, P)
 
   let S = null
   function say(from, now) { const s = S.words, words = said.reverse()[0], old = said[1]; old.classList.remove('on'); words.innerHTML = ''; put(words, { transition: 'none', opacity: 0, transform: `translateY(${from}px)` }); words.classList.add('on')
-    text(words, s.title.lines, { x: s.title.x, y: s.title.y, size: s.title.size, lead: s.title.lead, kind: 'strong title' })
-    const f = s.facts, own = f.whyY > f.y, name = text(words, f.channel.text, { x: f.x, y: f.y, size: f.size, lead: T.fact.lead, kind: 'channel', color: 'var(--second)', width: own ? '' : f.channel.w + 1, overflow: 'hidden', textOverflow: 'ellipsis' })
+    text(words, s.title.lines, { x: s.title.x, y: s.title.y, size: s.title.size, lead: s.title.lead, kind: 'strong title', color: s.refused ? 'var(--third)' : '' })
+    const f = s.facts; if (s.refused) press(words, f.channel.text, { x: f.x, mid: f.y + CAP * f.size / 2, size: f.size, color: 'var(--second)', mark: 'shut', eye: Math.round(1.3 * f.size) })
+    const own = f.whyY > f.y, name = s.refused ? null : text(words, f.channel.text, { x: f.x, y: f.y, size: f.size, lead: T.fact.lead, kind: 'channel', color: 'var(--second)', width: own ? '' : f.channel.w + 1, overflow: 'hidden', textOverflow: 'ellipsis' })
     if (f.why && own) name.innerHTML += `<br><span style="color:var(--third)">${esc(f.why)}</span>`; else if (f.why) text(words, f.why, { x: f.whyX, y: f.whyY, size: f.size, color: 'var(--third)' })
     piece(words, s.plate); if (s.no) press(words, 'Not for me', { x: s.no.x, mid: s.no.y, size: s.no.size, color: 'var(--third)', mark: 'shut', eye: s.no.eye })
     if (now) put(words, { transform: 'none', opacity: '' }); else { words.offsetHeight; put(words, { transition: '', transform: 'none', opacity: '' }) } }
@@ -28,14 +29,15 @@ function firstPage(view, P, day, stands, { start = 0, side: side0 = 'below', clo
       if (q.sweep) { const was = i === before?.lit, set = (p4, move) => { q.sweep.style.transition = move ? '' : 'none'; q.sweep.style.clipPath = poly(p4) } // only two pictures take part: the one that the light leaves, and the one that it reaches
         if (on) { if (!now) { set(wipe(p, from), false); q.sweep.offsetHeight } set(shape(p), !now) } else set(wipe(p, to), was && !now) }
       q.shade.style.opacity = q.gone ? 0 : on ? 0 : 1 - (1 - T.shade) * (near ? 1 : 1 - SINK)
-      put(q.film, { background: `url(ROOT/glow/${day[S.lit].id}.jpg) 0 0/100% 100%`, left: lit.x - .6 * T.reach, top: lit.y - .6 * T.reach, width: lit.w + 1.2 * T.reach, height: lit.h + 1.2 * T.reach, webkitMaskImage: falloff(lit.w, lit.h, .6 * T.reach), webkitMaskSize: '100% 100%', opacity: near && !on && !panels[S.lit].gone ? FILM : 0 })
+      put(q.film, { background: `url(ROOT/glow/${day[S.lit].id}.jpg) 0 0/100% 100%`, left: lit.x - .6 * T.reach, top: lit.y - .6 * T.reach, width: lit.w + 1.2 * T.reach, height: lit.h + 1.2 * T.reach, webkitMaskImage: falloff(lit.w, lit.h, .6 * T.reach), webkitMaskSize: '100% 100%', opacity: near && !on && !panels[S.lit].gone && !panels[S.lit].out ? FILM : 0 })
+      if (q.closed) put(q.closed, { transform: `translate(${px(p.x + p.w / 2 - 13)},${px(p.y + p.h / 2 - 13)})` }) // nothing takes its place. The closed eye says who closed it
       const t = p.title, label = t.lines.map(esc).join('<br>').replace(/\u00a0↗/, `<span class="away">${icon('away', T.title.size * .92, 1.5)}</span>`); if (q.name.innerHTML !== label) q.name.innerHTML = label
-      q.name.classList.toggle('tight', t.font === 'tight'); put(q.name, { fontSize: T.title.size, lineHeight: T.title.lead, transform: `translate(${px(t.x)},${px(t.y + slotAbove - caps(T.title.size, T.title.lead))})`, opacity: on ? 0 : 1 }) })
+      q.name.classList.toggle('tight', t.font === 'tight'); put(q.name, { fontSize: T.title.size, lineHeight: T.title.lead, transform: `translate(${px(t.x)},${px(t.y + slotAbove - caps(T.title.size, T.title.lead))})`, opacity: on || q.out ? 0 : 1 }) })
     // the light on bare ground, in the colours of the picture. It starts where the light was, and moves to where it is
     const g = glows.reverse()[0], last = glows[1], e = .8 * T.reach, spot = p => ({ left: 0, top: 0, width: p.w + 2 * e, height: p.h + 2 * e, transform: `translate(${px(p.x - e)},${px(p.y - e)})` })
     if (old && !now) { put(g, { transition: 'none', ...spot(lit), transform: `translate(${px(old.x + old.w / 2 - lit.w / 2 - e)},${px(old.y + old.h / 2 - lit.h / 2 - e)})`, opacity: 0 }); put(last, { transform: `translate(${px(to[0] - (parseFloat(last.style.width) || 0) / 2)},${px(to[1] - (parseFloat(last.style.height) || 0) / 2)})` }) }
     put(g, { background: `url(ROOT/glow/${day[S.lit].id}.jpg) ${e * .6}px ${e * .6}px/calc(100% - ${1.2 * e}px) calc(100% - ${1.2 * e}px) no-repeat` }); g.innerHTML = ''; put(g, { webkitMaskImage: falloff(lit.w, lit.h, e), webkitMaskSize: '100% 100%', background: `url(ROOT/glow/${day[S.lit].id}.jpg) 0 0/100% 100%` }); g.offsetHeight; put(g, { transition: now ? 'none' : '', ...spot(lit) })
-    g.style.opacity = panels[S.lit].gone ? .12 : .46; last.style.opacity = 0; cut.move(S) }
+    g.style.opacity = panels[S.lit].out ? 0 : panels[S.lit].gone ? .12 : .46; last.style.opacity = 0; cut.move(S) }
   const slotAbove = Math.max(10, CAP * T.title.size) + .085 * T.title.size + .75
 
   function look(i, side) { if (S && i === S.lit && !side) return; const before = S, row = r => day.findIndex((_, k) => k === r), r0 = before?.row, next = stands[i], r = next.below.row

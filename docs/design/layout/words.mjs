@@ -7,14 +7,15 @@ export function words(video, D, S) {
   const T = D.type, v = said(video), lit = S.panels[S.lit], left = S.dir > 0, half = T.cut / 2, fact = T.fact.size, clear = room(T.focus.size) + 1, line = y => D.c + S.dir * D.swing + CUT * (y - D.H / 2)
   const A = T.words, tall = A.facts + CAP * fact - A.top, y0 = S.zone.y + (S.side === 'below' ? A.top : T.open - A.top - tall - DOWN * fact) // nearer to its own picture than to anything else
   const yEnd = y0 + tall, from = left ? T.pad : line(y0) + half + clear, to = left ? line(yEnd) - half - clear : D.W - T.pad, foot = lit.sl ? line(lit.y + lit.h) + half : lit.x
-  const title = headline(v.short, to - from, T), channel = measure(v.channel, fact), why = v.why ? measure(v.why, fact) : 0, gap = v.why ? .85 * fact : 0, wide = Math.max(title.w, Math.min(channel + gap + why, to - from)), x = clamp(from, foot + (left && lit.x === 0 ? T.pad : lit.sl ? clear : T.pad), Math.max(from, to - wide))
+  const title = headline(v.short.replace('\u00a0↗', ''), to - from, T), shut = v.state === 'refused' ? Math.round(1.3 * fact) + 8 : 0, channel = shut + measure(v.channel, fact), why = v.why ? measure(v.why, fact) : 0, gap = v.why ? .85 * fact : 0, wide = Math.max(title.w, Math.min(channel + gap + why, to - from)), x = clamp(from, foot + (left && lit.x === 0 ? T.pad : lit.sl ? clear : T.pad), Math.max(from, to - wide))
   const block = CAP * title.size + (title.lines.length - 1) * title.lead, between = A.facts - A.top - CAP * T.focus.size - (A.lines - 1) * T.focus.lead, up = S.side === 'below' ? 0 : tall - block - between - CAP * fact // fewer lines, or more, end at the same distance from the picture
   const ty = y0 + up, fy = ty + block + between
   // Whose it is and why he sees it share one line. When they do not fit, the reason takes a line of its own, and there the name in it
   // gives way. "Because" always stays: without it the reason reads like a statement about the channel beside it.
   const own = why > 0 && channel + gap + why > to - x, text_ = own ? fitted(v.why, to - x, fact) : v.why, up2 = own && S.side === 'above' ? T.fact.lead : 0
-  return { title: { ...title, x, y: ty - up2 }, facts: { x, y: fy - up2, size: fact, channel: { text: v.channel, w: Math.min(channel, to - x) }, why: text_, whyX: own ? x : x + channel + gap, whyY: fy - up2 + (own ? T.fact.lead : 0) }, ...actions(v, D, S, line, left, y0, tall) } }
+  return { refused: v.state === 'refused', title: { ...title, x, y: ty - up2 }, facts: { x, y: fy - up2, size: fact, channel: { text: v.channel, w: Math.min(channel, to - x) }, why: text_, whyX: own ? x : x + channel + gap, whyY: fy - up2 + (own ? T.fact.lead : 0) }, ...actions(v, D, S, line, left, y0, tall) } }
 
+// A refused video: its picture is out, Undo stands where Play stood, and the one step further is offered where the facts were
 const said = v => v.state === 'refused' ? { ...v, act: 'Undo', mark: '', channel: `Nothing more from ${v.channel}`, why: '' } : v.state === 'browser' ? { ...v, act: v.length, mark: 'away', why: 'Opens in the browser' } : v.fresh ? { ...v, act: v.length, channel: `New from ${v.channel}`, why: '' } : { ...v, act: v.length }
 const fitted = (t, w, size) => { if (measure(t, size) <= w) return t; while (t && measure(t + '…', size) > w) t = t.slice(0, -1).trimEnd(); return t + '…' }
 
