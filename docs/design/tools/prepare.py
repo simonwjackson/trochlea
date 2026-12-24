@@ -4,7 +4,7 @@
 
     prepare.py MATERIAL [MODELS]
 
-MATERIAL holds stills/ID.jpg, and for a video that plays moments/NNN.jpg. Writes
+MATERIAL holds stills/ID.jpg and more/ID.jpg, and for a video that plays moments/NNN.jpg. Writes
   night/ID.jpg   the waiting picture, a photograph taken at night
   lit/ID.jpg     the picture under the light
   pictures.json  what the layout must know: size, faces, words, and the middle of a picture without a face
@@ -183,8 +183,8 @@ if __name__ == "__main__":
     for folder in (models, root / "night", root / "lit"): folder.mkdir(parents=True, exist_ok=True)
     for name, url in MODEL.items():
         if not (models / name).exists(): (models / name).write_bytes(urllib.request.urlopen(url, timeout=60).read())
-    os.nice(10); stills = sorted((root / "stills").glob("*.jpg"))
-    if (root / "wanted.json").exists(): wanted = set(json.loads((root / "wanted.json").read_text())); stills = [p for p in stills if p.stem in wanted]
+    os.nice(10); stills = sorted([*(root / "stills").glob("*.jpg"), *(root / "more").glob("*.jpg")])
+    if (root / "wanted.json").exists(): wanted = set(json.loads((root / "wanted.json").read_text())); stills = [p for p in stills if p.stem in wanted or p.parent.name == "more"]
     with concurrent.futures.ProcessPoolExecutor(6) as pool:
         done = dict(pool.map(picture, *zip(*[(root, models, p) for p in stills])))
         (root / "pictures.json").write_text(json.dumps(done, separators=(",", ":")) + "\n"); print(len(done), "pictures")

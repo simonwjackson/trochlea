@@ -1,6 +1,6 @@
 // THE LAYOUT: twelve videos and a window give one page. Pure: the same input always gives the same page.
 //
-//   page(videos, view)      view = { w, h, top, bottom, large }, see type.mjs
+//   page(videos, view, want) view = { w, h, top, bottom, large }, see type.mjs. want.on: endless mode, so the page is one of several. want.last: it is the last one
 //   openAt(page, i, before) where the open line goes when the light moves to video i
 //
 // The page is a pile of rows. One cut runs down through all of them, except through a first row that holds one video, and the last
@@ -20,11 +20,11 @@ const WIDE = 16 / 9, FLAT = 2.7, FLAT_FIRST = 3.45 // wider than this a picture 
 
 export const video = (v, picture) => ({ ...v, short: shorten(v.title), look: look(picture) })
 
-export function page(videos, view) {
+export function page(videos, view, { on = false, last = false } = {}) {
   const T = type(view), key = T.title.size; for (const v of videos) (v.needs ??= {})[key] ??= needs(v.short, key)
-  const whole = search(videos, T, { W: T.w, A: T.h - T.top - T.bottom, long: false }); if (whole && whole.cost < GOOD) return whole
+  const whole = !on && search(videos, T, { W: T.w, A: T.h - T.top - T.bottom, long: false }); if (whole && whole.cost < GOOD) return whole
   const side = T.w > T.h // too long for the window: the four ways out leave the end of the page and stand at the edge of the window
-  const longer = search(videos, T, side ? { W: T.w - T.touch - 2 * T.pad, A: T.h - T.top - T.bottom, long: 'side' } : { W: T.w, A: T.h - T.top - T.bottom - T.touch - 4, long: 'foot' })
+  const longer = search(videos, T, side ? { W: T.w - T.touch - 2 * T.pad, A: T.h - T.top - T.bottom, long: 'side', last } : { W: T.w, A: T.h - T.top - T.bottom - T.touch - 4, long: 'foot', last })
   return whole && whole.cost < longer.cost + AT_ONCE ? whole : longer }
 
 // ---- which rows
@@ -32,9 +32,9 @@ function splits(N, most) { // a row never holds fewer videos than the row above 
   const out = [], go = (left, low, row) => { if (row.length && left > 0 && left <= most) out.push([...row, left]); for (let n = low; n <= Math.min(most, left - 1); n++) go(left - n, n, [...row, n]) }
   if (N <= most) out.push([N]); go(N, 1, []); return out }
 
-function search(videos, T, { W, A, long }) {
+function search(videos, T, { W, A, long, last }) {
   const N = videos.length, at = (a, b) => a + (b - a) * T.step, minW = at(116, 170), minH = at(72, 124), minA = at(9600, 23000)
-  const across = T.step >= .6 && !long ? 4 : 2, end = long ? [at(44, 60), at(90, 130)] : across === 4 ? [4 * T.touch + 30, 4 * T.touch + 128] : [2 * T.touch + 20, 2 * T.touch + 92]
+  const across = T.step >= .6 && !long ? 4 : 2, end = last ? [at(112, 150), at(170, 230)] : long ? [at(44, 60), at(90, 130)] : across === 4 ? [4 * T.touch + 30, 4 * T.touch + 128] : [2 * T.touch + 20, 2 * T.touch + 92]
   const foot = Math.max(0, Math.ceil(room(T.title.size) + 2 - T.bottom)), slots = [1, 2, 3].map(n => slot(T.title, n)), S = slots.map(s => s.all), F = slots.map(s => Math.ceil(s.above + s.letters) + foot)
   const part = videos.map((_, i) => FALL ** i * (i ? 1 : at(...LEAD))), sum = part.reduce((a, b) => a + b, 0), over = CUT * T.open, most = Math.min(7, Math.floor(W / minW))
   let want = []

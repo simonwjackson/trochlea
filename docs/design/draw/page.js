@@ -1,9 +1,9 @@
 // The first page. Everything it needs to know comes from layout/page.mjs and layout/words.mjs; nothing is placed by hand.
 const SPILL = .55, SINK = .16, GONE = .40, POOL = .22 // light over an edge, how far the rest sinks, what is left of a watched picture, light on bare ground
-function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled = 0 } = {}) {
+function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled = 0, notice, back, into, at: y00 = 0, dark, over } = {}) {
   const T = lay.type, W = lay.w, P = lay.h, R = lay.rows.length, { panels, tops, line, open, H } = lay, cut = y => lay.cut.x + CUT * (y - lay.cut.y), g = T.gut / 2, y0 = lay.lone ? tops[1] - open - 4 : 0
-  const scroll = add(view, '<div class="scroll" tabindex="-1"></div>', { top: T.top, width: W, height: lay.window })
-  const root = add(scroll, '<div class="page still"></div>', { height: P }), under = add(root, '<div class="side"></div>')
+  const scroll = into ?? add(view, '<div class="scroll" tabindex="-1"></div>', { top: T.top, width: W, height: lay.window })
+  const root = add(scroll, '<div class="page still"></div>', { height: P, top: y00 }), under = add(root, '<div class="side"></div>')
   const said = [0, 1].map(() => add(root, '<div class="words"></div>', { height: open })) // under the pictures, so that a row that slides uncovers its words
   // Two sheets. Each is clipped once, by the cut, and never again. The rows slide past it.
   const whole = add(root, '<div class="side"></div>')
@@ -13,14 +13,14 @@ function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled 
   const at = panels.map(p => { const d = CUT * p.h / 2, s = moves(p.row) ? CUT * open : 0, x = p.sl ? p.x - d - s : p.x, r = p.x + p.w + (p.sr ? d + over : 0); return { x, w: r - x, s, foot: p.x + (p.sl ? d : 0) + T.pad } })
   const pic = (p, i, c, moved) => `translate(${p.x + (moved && p.sl ? -at[i].s : 0) + c.left - at[i].x}px,${c.top}px) scale(${c.W / day[i].size[0]})`
   panels.forEach((p, i) => {
-    const v = day[i], gone = v.state === 'watched', a = at[i], img = (dir, cls) => add(p.el, `<img class="${cls}" src="ROOT/${dir}/${v.id}.jpg" width="${v.size[0]}" height="${v.size[1]}" alt="">`)
+    const v = day[i], gone = v.state === 'watched' || v.state === 'refused', left_ = v.state === 'refused' ? .13 : GONE, a = at[i], img = (dir, cls) => add(p.el, `<img class="${cls}" src="ROOT/${dir}/${v.id}.jpg" width="${v.size[0]}" height="${v.size[1]}" alt="">`)
     p.el = add(p.sl ? right : p.sr ? left : p.w > W * .95 ? whole : p.x > cut(p.y) ? right : left, '<div class="panel"></div>', { left: a.x, top: p.y, width: a.w, height: p.h })
-    p.el.dataset.mid = p.x + p.w / 2; p.night = img('night', 'night'); p.night.style.opacity = gone ? GONE : 1 - T.shade
+    p.el.dataset.mid = p.x + p.w / 2; p.night = img('night', 'night'); p.night.style.opacity = gone ? left_ : 1 - T.shade
     p.spills = gone ? [] : [img('lit', 'spill'), img('lit', 'spill')]; p.spills.forEach(s => s.style.opacity = 0)
-    p.shade = add(p.el, '<div class="shade"></div>', { opacity: 0 }); p.lit = img(gone ? 'night' : 'lit', 'lit')
-    p.name = text(root, p.title.lines, { y: 0, size: T.title.size, lead: T.title.lead, kind: `short ${p.title.font === 'tight' ? 'tight' : ''} ${gone ? 'gone' : ''}`, top: 0 }) })
+    p.shade = add(p.el, '<div class="shade"></div>', { opacity: 0 }); p.lit = img(gone ? 'night' : 'lit', 'lit'); if (v.state === 'refused') p.lit.style.filter = 'opacity(.13)'
+    p.name = text(root, p.title.lines, { y: 0, size: T.title.size, lead: T.title.lead, kind: `short ${p.title.font === 'tight' ? 'tight' : ''} ${gone ? 'gone' : ''}`, top: 0 }); if (v.state === 'browser') p.name.innerHTML = p.name.innerHTML.replace(/\u00a0↗/, `<span class="away">${icon('away', T.title.size * .92, 1.5)}</span>`) })
   // the end: the only place where the cut is drawn, and nothing stands behind it
-  add(root, '<div class="abs line" style="inset:0;background:var(--bone);opacity:.5"></div>', { clipPath: poly([[cut(lay.end.from) - .75, lay.end.from], [cut(lay.end.from) + .75, lay.end.from], [cut(P) + .75, P], [cut(P) - .75, P]]), pointerEvents: 'none' })
+  if (!over) add(root, '<div class="abs line" style="inset:0;background:var(--bone);opacity:.5"></div>', { clipPath: poly([[cut(lay.end.from) - .75, lay.end.from], [cut(lay.end.from) + .75, lay.end.from], [cut(P) + .75, P], [cut(P) - .75, P]]), pointerEvents: 'none' })
   const glows = [add(under, '<div class="glow"></div>'), add(under, '<div class="glow"></div>')]
   // How the light gets over an edge: the lit picture of the neighbour, with the falloff in its alpha. Prepared once for each pair.
   const box = i => { const p = panels[i], up = p.row > 0 ? open : 0; return [p.x, p.y - up, p.x + p.w, p.y - up + p.h] }, masks = new Map() // the rows as they stand without the open line
@@ -34,10 +34,10 @@ function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled 
   function say(n, from, now) { const v = day[n], words = said.reverse()[0], old = said[1]; old.classList.remove('on')
     put(words, { transition: 'none', opacity: 0, top: tops[gap] - (moves(gap) ? open : 0) + H[gap] + line[gap], transform: `translateY(${from}px)` }); words.classList.add('on'), s = says[n], { title, facts, plate, no } = s, slant = plate.h * CUT; words.innerHTML = ''
     text(words, title.lines, { x: s.x, y: title.y, size: title.size, lead: title.lead, kind: 'strong title' })
-    text(words, v.channel, { x: s.x, y: facts.y, size: facts.size, kind: 'channel', color: 'var(--second)', width: facts.channel, overflow: 'hidden', textOverflow: 'ellipsis' })
-    text(words, v.why, { x: s.x + facts.channel + facts.gap, y: facts.y, size: facts.size, color: 'var(--third)' })
-    add(words, `<div class="plate" role="button"><span class="strong" style="font-size:${plate.text}px;gap:8px;${T.beside ? `padding-right:${slant / 2}px` : `padding-left:${slant / 2}px`}">${triangle(plate.tri)}<b>${v.length}</b></span></div>`, { left: plate.x, top: plate.y, width: plate.w, height: plate.h, '--shape': T.beside ? poly([[0, 0], [plate.w - slant, 0], [plate.w, plate.h], [0, plate.h]]) : poly([[0, 0], [plate.w, 0], [plate.w, plate.h], [slant, plate.h]]) })
-    add(words, `<div class="no" role="button" style="font-size:${facts.size}px;gap:9px">${icon('shut', no.eye)}<span>Not for me</span></div>`, { left: no.x, top: no.y, height: no.h })
+    text(words, s.say.channel, { x: s.x, y: facts.y, size: facts.size, kind: 'channel', color: 'var(--second)', width: facts.channel, overflow: 'hidden', textOverflow: 'ellipsis' })
+    text(words, s.say.why, { x: s.x + facts.channel + facts.gap, y: facts.y, size: facts.size, color: 'var(--third)' })
+    globalThis.plate(words, { ...plate, text: s.say.plate, size: plate.text, slant: T.beside ? 'right' : 'left', mark: v.state === 'refused' ? '' : v.state === 'browser' ? 'away' : undefined })
+    if (s.say.no) add(words, `<div class="no" role="button" data-hit="Not for me" style="font-size:${facts.size}px;gap:9px">${icon('shut', no.eye)}<span>Not for me</span></div>`, { left: no.x, top: no.y, height: no.h })
     if (now) put(words, { transform: 'none', opacity: '' }); else { words.offsetHeight; put(words, { transition: '', transform: 'none', opacity: '' }) } }
   function place() { panels.forEach((p, i) => { const up = moves(p.row) && gap >= p.row, on = i === lit, c = p[(up ? 'slid' : 'rest') + (on ? 'Lit' : '')], drop = p.y + p.h + slotAbove - caps(T.title.size, T.title.lead) - (up ? open : 0)
     put(p.el, { transform: `translateY(${up ? -open : 0}px)`, height: p.h + (on ? c.grow : 0) }); for (const m of [p.night, p.lit, ...p.spills]) m.style.transform = pic(p, i, c, up)
@@ -71,13 +71,17 @@ function firstPage(view, lay, day, says, { start = 0, clock = '07:10', scrolled 
   addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); const p = panels[lit]
     if (d[0]) return look(Math.max(0, Math.min(11, lit + d[0]))); const x = p.x + p.w / 2, near = panels.map((q, i) => [q.row === p.row + d[1] ? Math.abs(q.x + q.w / 2 - x) : 1e9, i]).sort((a, b) => a[0] - b[0])[0]; if (near[0] < 1e9) look(near[1]) })
 
+  if (dark) { place(); return { P } }
+  if (over) { const lines_ = ['No more', 'today'], size = T.fact.size + 1, lead = size * 1.25, y = lay.end.from + H[R - 1] / 2, x = cut(y) + T.pad + 6; lines_.forEach((t, i) => text(root, t, { x: x + CUT * lead * (i - .5), y: y - (CAP * size + lead) / 2 + i * lead, size, color: 'var(--second)' })) }
   // the four ways out: in the end, or at the edge of the window when the page is longer than the window
-  const tool = k => `<i>${icon(k, T.icon)}</i>`, all = ['search', 'fresh', 'history', 'settings'].map(tool).join(''), n = lay.across, t = T.touch
-  if (!lay.long) { const down = 4 / n * t, ey = (lay.end.from + P) / 2, ex = (cut(ey) + W) / 2; add(root, `<div class="icons">${all}</div>`, { gridTemplateColumns: `repeat(${n},auto)`, left: Math.round(ex - n * t / 2), top: Math.round(ey - down / 2) }) }
+  if (notice) { const size = T.fact.size, y = T.top - 22 - (T.beside ? 0 : 1); text(view, notice.text, { x: T.pad, y: y - CAP * size / 2, size, color: notice.act ? 'var(--bone)' : 'var(--second)' }); if (notice.more) text(view, notice.more, { x: T.pad + notice.wide + .9 * size, y: y - CAP * size / 2, size, color: 'var(--third)' }); if (notice.act) press(view, notice.act, { x: T.pad + notice.wide + 1.6 * size, mid: y, size, kind: 'strong' }) }
+  const tool = k => `<i role="button" data-hit="${k}">${icon(k, T.icon)}</i>`, all = ['search', 'fresh', 'history', 'settings'].map(tool).join(''), n = lay.across, t = T.touch
+  if (back) { const ey = (lay.end.from + P) / 2, x = cut(ey) + T.pad - 6, size = T.fact.size, wide = W - x - T.pad - 8; key(root, 'back', { x: x + 13, y: ey - 26 }); text(root, back.lines, { x: x + 1, y: ey + 4, size, lead: size * 1.2, color: 'var(--second)' }) }
+  else if (!lay.long) { const down = 4 / n * t, ey = (lay.end.from + P) / 2, ex = (cut(ey) + W) / 2; add(root, `<div class="icons">${all}</div>`, { gridTemplateColumns: `repeat(${n},auto)`, left: Math.round(ex - n * t / 2), top: Math.round(ey - down / 2) }) }
   else if (lay.long === 'side') add(view, `<div class="icons">${all}</div>`, { left: W + Math.round((T.w - W - t) / 2), top: T.pad - 13 })
   else add(view, `<div class="icons">${all}</div>`, { gridTemplateColumns: 'repeat(4,1fr)', justifyItems: 'center', left: 0, width: W, top: T.top + lay.window + 2 })
   if (lay.long) { const fade = add(view, '<div class="abs fade"></div>', { left: 0, width: W, top: T.top + lay.window - 40, height: 40, background: 'linear-gradient(#0000, #000)', pointerEvents: 'none' }), tell = () => fade.style.opacity = Math.min(1, Math.max(0, (P - lay.window - scroll.scrollTop) / 40)); scroll.addEventListener('scroll', tell); tell() }
-  if (T.top) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
-  if (start) { gap = 0 } look(start); if (scrolled) scroll.scrollTop = scrolled
+  if (T.clock) text(view, clock, { x: T.pad, y: 10.5, size: 13, kind: 'clock' })
+  look(start); if (scrolled) scroll.scrollTop = scrolled
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('still')))
   return { look, scroll } }

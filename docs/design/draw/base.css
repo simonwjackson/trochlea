@@ -1,7 +1,7 @@
 @font-face { font-family: Page; src: url(FONTS/AsapPage-Text.ttf); font-weight: 500 }
 @font-face { font-family: Page; src: url(FONTS/AsapPage-Strong.ttf); font-weight: 700 }
 @font-face { font-family: Tight; src: url(FONTS/AsapPageTight-Text.ttf); font-weight: 500 }
-:root { --night: #000; --bone: #f4f0e7; --second: #c2bcb0; --third: #958f84; --gone: #6f6a61;
+:root { --night: #000; --bone: #f4f0e7; --second: #c2bcb0; --third: #958f84; --gone: #7c766b;
   --light-in: 180ms cubic-bezier(.2, 0, 0, 1); --light-out: 240ms cubic-bezier(.3, 0, .3, 1); --row: 320ms cubic-bezier(.3, 0, .1, 1) }
 * { box-sizing: border-box; margin: 0 }
 html, body { background: var(--night) }
@@ -29,6 +29,14 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .plate { position: absolute; color: #000; cursor: pointer } .plate::before { content: ""; position: absolute; inset: 0; background: var(--bone); clip-path: var(--shape) }
 .plate > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center }
 .no { position: absolute; display: flex; align-items: center; color: var(--third); cursor: pointer }
+b { font-weight: inherit }
+.press { position: absolute; display: flex; align-items: center; white-space: nowrap; cursor: pointer }
+.press span { overflow: hidden; text-overflow: ellipsis; line-height: 1.4 }
+.row { position: absolute; left: 0; width: 100%; cursor: pointer; transition: transform var(--row) }
+.row > div { position: absolute; inset: 0; transition: opacity 160ms linear } .row .shining { opacity: 0 } .row.on .shining { opacity: 1 } .row.on .waiting { opacity: 0 }
+.shot { position: absolute; overflow: hidden; transition: opacity var(--light-out) } .shot img { position: absolute; transform-origin: 0 0 }
+.away { display: inline-block; margin-left: .35em; vertical-align: -.08em; color: var(--third) }
+.fades { transition: opacity 160ms linear }
 .icons { position: absolute; display: grid; color: var(--second) } .icons i { display: grid; place-items: center; width: 48px; height: 48px }
 .still, .still * { transition: none !important }
 @media (prefers-reduced-motion: reduce) { .page * { transition: none !important } }

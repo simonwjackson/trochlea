@@ -1,7 +1,7 @@
 // Titles: how they are shortened, how they break into lines, and how wide a panel must be to hold them.
 import { readFileSync } from 'node:fs'
 const LETTERS = JSON.parse(readFileSync(new URL('letters.json', import.meta.url)))
-export const measure = (text, size, font = 'text') => { let x = 0; for (const c of text) x += LETTERS[font][c] ?? (c > '\u2e80' ? 1 : .55); return x * size }
+export const measure = (text, size, font = 'text') => { let x = 0; for (const c of text) x += LETTERS[font][c] ?? (c === '↗' ? 1.05 : undefined) ?? (c > '\u2e80' ? 1 : .55); return x * size }
 
 // YouTube titles carry the name of the show behind a bar or a dash. The first part is the title.
 export const shorten = title => title.split(/ \| | - | – | — | \(/)[0].trim() || title

@@ -18,5 +18,16 @@ const ICON = {
   shut: '<path d="m15 18-.722-3.25M2 8a10.645 10.645 0 0 0 20 0M20 15l-1.726-2.05M4 15l1.726-2.05M9 18l.722-3.25"/>',
   tune: '<path d="M21 5h-7M10 5H3M21 12h-9M8 12H3M21 19h-5M12 19H3M14 3v4M8 10v4M16 17v4"/>',
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>', plus: '<path d="M5 12h14M12 5v14"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  away: '<path d="M14 4h6v6M20 4l-9.5 9.5M18 14v4.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 4 18.500v-11A1.500 1.500 0 0 1 5.500 6H10"/>', file: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/>',
   again: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>', less: TURN, more: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>' }
+// The light on bare ground: one soft picture around a panel of w x h, prepared once
+function pool(w, h, reach, strength) { const q = 4, c = Object.assign(document.createElement('canvas'), { width: Math.ceil((w + 2 * reach) / q), height: Math.ceil((h + 2 * reach) / q) }), x = c.getContext('2d'), im = x.createImageData(c.width, c.height)
+  for (let j = 0, n = 0; j < c.height; j++) for (let i = 0; i < c.width; i++, n += 4) { const v = Math.max(0, 1 - Math.hypot(Math.max(reach - i * q, 0, i * q - reach - w), Math.max(reach - j * q, 0, j * q - reach - h)) / reach); im.data.set([244, 226, 196, 255 * strength * v * v + Math.random()], n) }
+  x.putImageData(im, 0, 0); return `url(${c.toDataURL()})` }
+// A plate of bone. slant says which side is the cut
+const plateShape = (w, h, slant) => { const d = CUT * h; return slant === 'right' ? poly([[0, 0], [w - d, 0], [w, h], [0, h]]) : slant === 'left' ? poly([[0, 0], [w, 0], [w, h], [d, h]]) : slant === 'both' ? poly([[0, 0], [w - d, 0], [w, h], [d, h]]) : poly([[0, 0], [w, 0], [w, h], [0, h]]) }
+const plate = (to, { x, y, w, h, text: words, size, tri, slant, mark }) => add(to, `<div class="plate" role="button" data-hit="${esc(words)}"><span class="strong" style="font-size:${size}px;gap:8px;padding-${slant === 'left' ? 'left' : 'right'}:${slant === 'both' || !slant ? 0 : h * CUT / 2}px">${mark === undefined ? triangle(tri) : mark ? icon(mark, size * 1.15, 2) : ''}<b>${esc(words)}</b></span></div>`, { left: x, top: y, width: w, height: h, '--shape': plateShape(w, h, slant) })
+// A word that can be pressed: its hit area is 44 px high and reaches 8 px past the word
+const press = (to, words, { x, mid, size, kind = '', color, mark, w }) => add(to, `<div class="press" role="button" data-hit="${esc(words)}" style="font-size:${size}px;${color ? `color:${color};` : ''}">${mark ? icon(mark, 16, 1.8) : ''}<span class="${kind || 'plain'}">${esc(words)}</span></div>`, { left: x - 8, top: mid - 22, height: 44, padding: '0 8px', gap: 5, ...(w && { width: w + 16 }) })
+const key = (to, name, { x, y, s = 48 }, size = 26, w = 1.8) => add(to, `<div class="key" role="button" data-hit="${name}">${icon(name, size, w)}</div>`, { left: x - s / 2, top: y - s / 2, width: s, height: s })
 const triangle = s => `<svg width="${s}" height="${s}" viewBox="0 0 12 12"><path fill="currentColor" stroke="none" d="M1.5 0 12 6 1.5 12Z"/></svg>`
