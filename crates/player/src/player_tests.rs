@@ -72,10 +72,7 @@ fn a_jump_lands_on_the_exact_frame_with_its_sound() {
             evening.forget();
             evening.player.send(Command::Jump { to_ms });
             evening.wait_for_place(id, to_ms + 700);
-            // The first ones may still be from before the jump. Then comes the right frame, and nothing between them.
-            let at = |frame: &evening::Seen| frame.at_ms.abs_diff(to_ms.into());
-            let seen = evening.seen();
-            let first = seen.iter().find(|frame| at(frame) < 5000).unwrap();
+            let first = evening.first_near(to_ms);
             assert_eq!(first.number, number, "{id}: jump to {to_ms}");
             let second = i64::from(to_ms / 1000);
             assert_eq!(
@@ -288,7 +285,7 @@ fn d40_a_sponsor_is_skipped_and_go_back_brings_it_back_for_ever() {
     evening.forget();
     evening.player.send(Command::GoBack);
     evening.wait_for_place("the sponsor", 3500);
-    assert_eq!(evening.seen()[0].number, 60, "its first frame");
+    assert_eq!(evening.first_near(2000).number, 60, "its first frame");
     assert_eq!(evening.kept.parts(), [(2000, 30_000)], "R3");
     assert!(!evening.heard(|event| matches!(event, Event::Skipped { .. })));
 

@@ -476,6 +476,14 @@ impl Evening {
         self.seen.lock().unwrap().clone()
     }
 
+    /// The first frame of the place that he went to. Before it, one of the old place may still have come: the video
+    /// played until the order arrived.
+    pub fn first_near(&self, at_ms: u32) -> Seen {
+        let seen = self.seen();
+        let near = |frame: &&Seen| frame.at_ms.abs_diff(at_ms.into()) < 5000;
+        *seen.iter().find(near).expect("a frame of the new place")
+    }
+
     /// How often the picture went away.
     pub fn went(&self) -> u32 {
         self.went.load(SeqCst)
