@@ -28,7 +28,7 @@ impl Sides {
         usize::from(self.left) + 2 * usize::from(self.right)
     }
 
-    fn count(self) -> f64 {
+    pub fn count(self) -> f64 {
         f64::from(u8::from(self.left) + u8::from(self.right))
     }
 

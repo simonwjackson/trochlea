@@ -22,6 +22,19 @@ pub(crate) struct Held {
     pub x: f64,
 }
 
+impl Held {
+    /// Not looked at yet.
+    pub const NONE: Self = Self {
+        place: Place {
+            width: 0.0,
+            left: 0.0,
+            top: 0.0,
+        },
+        people: 0,
+        x: 0.0,
+    };
+}
+
 /// A picture exactly as it was published, without the margin that small panels need. A panel of another shape cuts it.
 pub(crate) fn published(look: &Look, width: f64, height: f64, care: Care) -> (Place, u32) {
     if (width / height - look.whole).abs() < 0.02 {
@@ -62,29 +75,26 @@ impl Draft<'_> {
         (0..self.videos.len()).map(title).collect()
     }
 
-    /// The crop of every waiting picture. The cut will pass over it, so the picture reaches as far as the cut ever goes, and
-    /// faces and words stand inside the part that always stays in sight. `ways`: how far the cut goes left and right of where
-    /// it is when he comes, for each row.
-    pub fn hold(&self, ways: impl Fn(usize) -> (f64, f64)) -> Vec<Held> {
-        let mut held = Vec::with_capacity(self.videos.len());
-        let tops = self.tops(0, self.extra_of(0));
-        for (r, rest) in tops.iter().enumerate().take(self.rows.len()) {
-            let way = ways(r);
-            self.row_panels(r, *rest, self.lines.heights[r], 0.0, |panel| {
-                held.push(if self.alone && r == 0 {
-                    // The first video that stands alone is whole.
-                    let (place, people) =
-                        published(self.videos[0].look, panel.width, panel.height, self.care);
-                    Held {
-                        place,
-                        people,
-                        x: place.left,
-                    }
-                } else {
-                    self.waits(&panel, way)
-                });
+    /// The crops of the waiting pictures of a row. The cut will pass over them, so a picture reaches as far as the cut ever
+    /// goes, and faces and words stand inside the part that always stays in sight. `way`: how far the cut goes left and right
+    /// of where it is when he comes.
+    pub fn hold_row(&self, r: usize, way: (f64, f64)) -> Vec<Held> {
+        let mut held = Vec::with_capacity(self.rows[r].n);
+        let rest = self.tops(0, self.extra_of(0))[r];
+        self.row_panels(r, rest, self.lines.heights[r], 0.0, |panel| {
+            held.push(if self.alone && r == 0 {
+                // The first video that stands alone is whole.
+                let look = self.videos[0].look;
+                let (place, people) = published(look, panel.width, panel.height, self.care);
+                Held {
+                    place,
+                    people,
+                    x: place.left,
+                }
+            } else {
+                self.waits(&panel, way)
             });
-        }
+        });
         held
     }
 
@@ -96,8 +106,9 @@ impl Draft<'_> {
             weight,
         };
         let mut moves = Vec::with_capacity(4);
-        // Beside the first video, which is in the light when he comes.
-        if panel.row == 0 && panel.video > 0 && self.half_of(panel.video) == self.half_of(0) {
+        // Beside the first video of a wide page, which is in the light when he comes.
+        let beside_first = !self.tall && panel.row == 0 && panel.video > 0;
+        if beside_first && self.half_of(panel.video) == self.half_of(0) {
             let height = panel.height + self.captions()[0] + scale.grow;
             let aim = Aim {
                 video: 0,
@@ -144,7 +155,7 @@ impl Draft<'_> {
         };
         let look = self.videos[panel.video].look;
         let crop = crop(look, (panel.width, panel.height), sides, wish, self.care);
-        let place = if self.alone {
+        let place = if self.tall {
             slid(look, panel, crop.place, Some(reach))
         } else {
             crop.place
@@ -191,6 +202,7 @@ impl Waiting<'_> {
                 draft.caps[panel.row],
             )
         };
+        let video = &draft.videos[i];
         Shown {
             row: panel.row,
             x: panel.x,
@@ -205,6 +217,9 @@ impl Waiting<'_> {
                 x: start,
                 y: panel.y + panel.height,
                 title,
+                under: video
+                    .under
+                    .map(|says| says.within(draft.scale.title.size, wide)),
             },
         }
     }

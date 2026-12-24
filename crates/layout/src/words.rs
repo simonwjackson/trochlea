@@ -17,6 +17,8 @@ pub(crate) const SIZES: [f64; 5] = [1.0, 0.93, 0.86, 0.78, 0.72];
 const MOST: usize = 5;
 /// What each line of a title after the second is worth, in px of height.
 const THIRD: f64 = 10.0;
+/// What a list keeps room for beside Play.
+const IN_ITS_PLACE: &str = "Not for me";
 
 /// How the title and the facts may be set.
 #[derive(Clone, Copy, Debug)]
@@ -161,7 +163,7 @@ pub(crate) struct Refuse {
 
 impl Actions {
     /// `small`: in the place of a picture there is less room.
-    fn of(video: &Shape, scale: &Scale, small: bool) -> Self {
+    fn of(video: &Shape, scale: &Scale, small: bool, listed: bool) -> Self {
         let larger = if scale.step > 1.0 {
             1.0 + (scale.step - 1.0) * 0.16
         } else {
@@ -182,8 +184,9 @@ impl Actions {
             (false, false) => (96.0, 17.0),
         };
         let wide = measure(&video.act, size, Font::Strong) + sign + 2.0 * side;
+        // In a list something shorter stands there, or nothing. The guide keeps the same room for it.
         let refuse = video.refuse.as_deref().map(|text| Refuse {
-            width: eye + 7.0 + measure(text, fact, Font::Text),
+            width: eye + 7.0 + measure(if listed { IN_ITS_PLACE } else { text }, fact, Font::Text),
             size: fact,
             eye,
         });
@@ -249,7 +252,7 @@ pub(crate) struct Said {
 
 impl Said {
     /// `short` is the title without the name of the show.
-    pub fn of(video: &Shape, short: &str, scale: &Scale) -> Self {
+    pub fn of(video: &Shape, short: &str, scale: &Scale, listed: bool) -> Self {
         let titles = SIZES.map(|part| {
             let size = scale.focus.size * part;
             let set = |n: usize| lines(short, n, |word| measure(word, size, Font::Strong));
@@ -266,8 +269,8 @@ impl Said {
             act: video.act.clone(),
             refuse: video.refuse.clone(),
             titles,
-            actions: Actions::of(video, scale, false),
-            small: Actions::of(video, scale, true),
+            actions: Actions::of(video, scale, false, listed),
+            small: Actions::of(video, scale, true, listed),
         }
     }
 

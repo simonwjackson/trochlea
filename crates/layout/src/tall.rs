@@ -1,5 +1,5 @@
-//! The tall form of the light, for windows where the first video stands alone, as on a phone. Every lit video takes the form
-//! of the first one there.
+//! The tall form of the light, for windows where the first video stands alone, as on a phone, and for the lists there. Every
+//! lit video takes the form of the first one.
 //!
 //! The picture opens above its row, over the full width, and whole. Its words and Play stand below it, where the picture
 //! waited. The row, the other pictures in it and the cut stand still: every row keeps its own piece of the cut, and the pieces
@@ -13,9 +13,10 @@ use crate::{
     hold::{Held, Waiting, published},
     in_place::{Span, Way},
     light::Side,
+    rows::MOST_ROWS,
     scale::{CUT, room},
     search::Place,
-    stand::{Cut, Opening, Pictured, Stand},
+    stand::{Cut, Opening, Pictured, Seen, Stand},
     titles::Title,
 };
 
@@ -142,29 +143,40 @@ fn clear_of_the_cut(draft: &Draft) -> f64 {
     room(draft.scale.fact.size) + 2.0 + draft.scale.cut / 2.0
 }
 
-/// A page of the tall form whose lights are worked out.
+/// What is found out about a tall page. It outlives the draft that it was found for.
+#[derive(Clone, Debug)]
+pub(crate) struct Found {
+    titles: Vec<Title>,
+    held: Vec<Held>,
+    /// For every video but a first one that stands alone.
+    words: Vec<Option<Wording>>,
+    caps: [u8; MOST_ROWS],
+    title_room: Vec<f64>,
+}
+
+/// A page or a sheet of a list in the tall form.
 #[derive(Debug)]
 pub(crate) struct Tall<'a> {
     pub draft: Draft<'a>,
-    titles: Vec<Title>,
-    held: Vec<Held>,
-    /// For every video but the first.
-    words: Vec<Option<Wording>>,
-    big: Vec<Option<Big>>,
+    pub found: Found,
 }
 
 impl<'a> Tall<'a> {
     pub fn of(mut draft: Draft<'a>) -> Self {
         let (scale, videos) = (draft.scale, draft.videos);
-        let words = videos[0]
-            .said
-            .arrange(scale, scale.width - 2.0 * scale.pad, 0.0);
-        let first = scale.words.top + words.height + scale.words.low - draft.captions()[0];
-        draft.first = Some(first.max(20.0));
+        if draft.alone {
+            let words = videos[0]
+                .said
+                .arrange(scale, scale.width - 2.0 * scale.pad, 0.0);
+            let first = scale.words.top + words.height + scale.words.low - draft.captions()[0];
+            draft.first = Some(first.max(20.0));
+        }
         let titles = draft.set_titles();
-        let words: Vec<Option<Wording>> = (0..videos.len())
-            .map(|i| if i == 0 { None } else { draft.wording(i) })
-            .collect();
+        let words = |i: usize| {
+            let parted = draft.half_of(i) != Half::Alone;
+            parted.then(|| draft.wording(i)).flatten()
+        };
+        let words: Vec<Option<Wording>> = (0..videos.len()).map(words).collect();
         let gives = || words.iter().flatten().map(|words| words.give);
         let (low, high) = (gives().fold(0.0, f64::min), gives().fold(0.0, f64::max));
         let more = words
@@ -172,42 +184,70 @@ impl<'a> Tall<'a> {
             .flatten()
             .map(|words| words.more)
             .fold(0.0, f64::max);
-        let held = draft.hold(|_| (low, high.max(CUT * more)));
-        let big = videos.iter().enumerate().map(|(i, video)| {
-            // A refused video has nothing to open: its row stays shut, and Undo stands in its place.
-            (i > 0 && !video.said.refused).then(|| {
-                let height = scale.width / video.look.whole.clamp(1.3, 2.1);
-                let (place, _) = published(video.look, scale.width, height, draft.care);
-                Big { height, place }
-            })
-        });
+        let way = (low, high.max(CUT * more));
+        let held = (0..draft.rows.len())
+            .flat_map(|r| draft.hold_row(r, way))
+            .collect();
         Self {
-            big: big.collect(),
-            words,
-            held,
-            titles,
+            found: Found {
+                titles,
+                held,
+                words,
+                caps: draft.caps,
+                title_room: draft.title_room.clone(),
+            },
             draft,
+        }
+    }
+
+    /// The same sheet again, from a draft that is as new.
+    pub fn back_on(mut draft: Draft<'a>, found: &Found) -> Self {
+        draft.caps = found.caps;
+        draft.title_room.clone_from(&found.title_room);
+        Self {
+            draft,
+            found: found.clone(),
         }
     }
 
     pub fn waiting(&self) -> Waiting<'_> {
         Waiting {
             draft: &self.draft,
-            titles: &self.titles,
-            held: &self.held,
+            titles: &self.found.titles,
+            held: &self.found.held,
         }
+    }
+
+    /// The lit picture. A first one that stands alone is as large as it can be while it waits. A refused video has nothing to
+    /// open: its row stays shut, and Undo stands in its place.
+    fn big(&self, i: usize) -> Option<Big> {
+        let (draft, video) = (&self.draft, &self.draft.videos[i]);
+        if draft.half_of(i) == Half::Alone || video.said.refused {
+            return None;
+        }
+        let width = draft.scale.width;
+        let height = width / video.look.whole.clamp(1.3, 2.1);
+        let (place, _) = published(video.look, width, height, draft.care);
+        Some(Big { height, place })
     }
 
     pub fn stand(&self, i: usize) -> Stand {
         let draft = &self.draft;
         let (scale, r, count) = (draft.scale, draft.row_of(i), draft.rows.len());
         let (captions, heights) = (draft.captions(), &draft.lines.heights);
-        let (words, big) = (self.words[i].as_ref(), self.big[i]);
-        let open = big.map_or(0.0, |big| ABOVE + big.height + BELOW);
+        let (words, big) = (self.found.words[i].as_ref(), self.big(i));
+        // The first row of a list opens right under the head.
+        let above = if r == 0 && draft.sheet.is_some_and(|sheet| sheet.first) {
+            0.0
+        } else {
+            ABOVE
+        };
+        let open = big.map_or(0.0, |big| above + big.height + BELOW);
         let (more, give) = words.map_or((0.0, 0.0), |words| (words.more, words.give));
+        let opens = draft.half_of(i) != Half::Alone;
         let rest = draft.tops(0, draft.extra_of(0));
         let mut tops = rest;
-        if i > 0 {
+        if opens {
             tops = draft.tops(0, 0.0);
             for (q, top) in tops.iter_mut().enumerate().skip(r) {
                 *top += open + if q > r { more } else { 0.0 };
@@ -215,25 +255,25 @@ impl<'a> Tall<'a> {
         }
         // From the page to the place of rest.
         let moved = |q: usize| {
-            if i > 0 && q >= r {
+            if opens && q >= r {
                 rest[r] - tops[r]
             } else {
                 rest[q] - tops[q]
             }
         };
-        let gives = |q: usize| if i > 0 && q >= r { give } else { 0.0 };
+        let gives = |q: usize| if opens && q >= r { give } else { 0.0 };
         let waiting = self.waiting();
         let mut panels = Vec::with_capacity(draft.videos.len());
         for q in 0..count {
             draft.row_panels(q, tops[q] + moved(q), heights[q], gives(q), |panel| {
-                let mut shown = waiting.shown(&panel, gives(q), i > 0 && q >= r);
+                let mut shown = waiting.shown(&panel, gives(q), opens && q >= r);
                 shown.y = tops[q];
                 shown.title.y = tops[q] + panel.height;
                 shown.lit = panel.video == i;
                 panels.push(shown);
             });
         }
-        let length = draft.length(if i > 0 {
+        let length = draft.length(if opens {
             open + more
         } else {
             draft.extra_of(0)
@@ -289,7 +329,7 @@ impl<'a> Tall<'a> {
             place,
             words,
             zone,
-            cut: (1..count).map(piece).collect(),
+            cut: (usize::from(draft.alone)..count).map(piece).collect(),
             light: None,
         }
     }
@@ -383,18 +423,18 @@ impl Draft<'_> {
 }
 
 /// The page rolls so that the row of the tapped picture stays where it is, and only what is above it moves. If the lit
-/// picture or its words would not be in sight, clear of the fade at the foot, it rolls as much farther as that needs.
-pub(crate) fn rolls(before: &Stand, next: &Stand, scroll: f64, window: f64) -> Opening {
-    let row = next.row;
-    let want = scroll + next.rows[row] - before.rows[row];
-    let foot = next.length.min(next.zone.1 + 40.0);
+/// picture or its words would not be in sight, clear of the fade at the foot, it rolls as much farther as that needs. `was`:
+/// where the row was before.
+pub(crate) fn rolls(was: f64, next: &Stand, seen: Seen, scroll: f64, window: f64) -> Opening {
+    let want = scroll + seen.by + next.rows[next.row] - was;
+    let foot = seen.length.min(seen.by + next.zone.1 + 40.0);
     let to = want
         .max(foot - window)
-        .min(next.panels[next.lit].y)
+        .min(seen.by + next.panels[next.lit].y)
         .max(0.0);
     Opening {
         side: Side::Below,
         scroll: to,
-        beyond: (to + window - window.max(next.length)).max(0.0),
+        beyond: (to + window - window.max(seen.length)).max(0.0),
     }
 }

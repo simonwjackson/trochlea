@@ -5,7 +5,7 @@
 
 use crate::{
     crop::{Care, Sides},
-    rows::{MOST_ROWS, Row},
+    rows::{MOST_ROWS, MOST_WALLS, Row},
     scale::{CUT, Scale, room, slot},
     video::{MOST, Video},
 };
@@ -62,34 +62,8 @@ impl Panel {
     }
 }
 
-/// Up to twelve panels, in the order of the videos.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Panels {
-    all: [Panel; MOST],
-    count: usize,
-}
-
-impl Panels {
-    pub const fn none() -> Self {
-        Self {
-            all: [Panel::NONE; MOST],
-            count: 0,
-        }
-    }
-
-    pub fn push(&mut self, panel: Panel) {
-        self.all[self.count] = panel;
-        self.count += 1;
-    }
-}
-
-impl std::ops::Deref for Panels {
-    type Target = [Panel];
-
-    fn deref(&self) -> &[Panel] {
-        &self.all[..self.count]
-    }
-}
+/// In the order of the videos, unless something else is said.
+pub(crate) type Panels = Vec<Panel>;
 
 /// What moves while a page is worked out.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -98,7 +72,7 @@ pub(crate) struct Lines {
     pub cut: f64,
     pub heights: [f64; MOST_ROWS],
     /// The upright edges of each row, left and right of the cut.
-    pub walls: [[[f64; MOST]; 2]; MOST_ROWS],
+    pub walls: [[[f64; MOST_WALLS]; 2]; MOST_ROWS],
 }
 
 /// How far the cut gives way for a video in the light, with its words under it and over it.
@@ -131,9 +105,27 @@ pub(crate) struct Draft<'a> {
     pub first: Option<f64>,
     /// The area that each video should have.
     pub want: [f64; MOST],
-    pub title_room: [f64; MOST],
+    pub title_room: Vec<f64>,
     pub total: f64,
     pub care: Care,
+    /// A lit picture opens above its row, over the full width.
+    pub tall: bool,
+    /// Only for a sheet of a list.
+    pub sheet: Option<Sheet>,
+}
+
+/// What a sheet of a list has and a page has not.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Sheet {
+    /// How many pictures a full row has left and right of the cut. A row that is not full keeps the size of its pictures and
+    /// leaves the rest dark.
+    pub full: (usize, usize),
+    /// Room for a quiet line below the titles.
+    pub under: f64,
+    /// More rows will follow the last one.
+    pub goes_on: bool,
+    /// It lies right under the head of the list.
+    pub first: bool,
 }
 
 impl Draft<'_> {
@@ -148,15 +140,21 @@ impl Draft<'_> {
     /// The height of the titles under each row.
     pub fn captions(&self) -> [f64; MOST_ROWS] {
         let mut captions = [0.0; MOST_ROWS];
+        let goes_on = self.sheet.is_some_and(|sheet| sheet.goes_on);
         for (r, caption) in captions.iter_mut().enumerate().take(self.rows.len()) {
             let slot = slot(self.scale.title, self.caps[r]);
-            *caption = if r == self.last() {
+            let own = if r == self.last() && !goes_on {
                 (slot.above + slot.letters).ceil() + 3.0
             } else {
                 slot.all
             };
+            *caption = own + self.under();
         }
         captions
+    }
+
+    fn under(&self) -> f64 {
+        self.sheet.map_or(0.0, |sheet| sheet.under)
     }
 
     /// What the row in the light gets on top of its own height, when nothing else is said.
@@ -230,7 +228,9 @@ impl Draft<'_> {
         let cut = self.cut_at(y + height / 2.0, give);
         for j in 0..n {
             let right = j >= k;
-            let (at, count) = if right { (j - k, n - k) } else { (j, k) };
+            let at = if right { j - k } else { j };
+            let (left_count, right_count) = self.sheet.map_or((k, n - k), |sheet| sheet.full);
+            let count = if right { right_count } else { left_count };
             let walls = &self.lines.walls[r][usize::from(right)];
             let x = match (right, at) {
                 (true, 0) => cut + half,
@@ -259,7 +259,8 @@ impl Draft<'_> {
 
     /// All panels while the light is on the row `lit`, which is `open` px higher.
     pub fn waiting(&self, lit: usize, open: f64) -> Panels {
-        let (tops, mut panels) = (self.tops(lit, open), Panels::none());
+        let tops = self.tops(lit, open);
+        let mut panels = Panels::with_capacity(self.videos.len());
         for (r, top) in tops.iter().enumerate().take(self.rows.len()) {
             self.row_panels(r, *top, self.lines.heights[r], 0.0, |panel| {
                 panels.push(panel)
@@ -277,7 +278,7 @@ impl Draft<'_> {
         let two = slot(scale.title, 2);
         let (above, below) = (
             self.cut_at(top, give),
-            self.cut_at(top + two.above + two.letters, give),
+            self.cut_at(top + two.above + two.letters + self.under(), give),
         );
         let start = if panel.sides.left {
             (above.max(below) + half + need).max(above + half + scale.pad)
@@ -292,22 +293,22 @@ impl Draft<'_> {
         (start, end)
     }
 
-    pub fn rooms(&self, panels: &Panels) -> [f64; MOST] {
-        let mut rooms = [0.0; MOST];
-        for panel in panels.iter() {
+    /// The room of every title, for panels in the order of the videos.
+    pub fn rooms(&self, panels: &Panels) -> Vec<f64> {
+        let room = |panel: &Panel| {
             let (start, end) = self.caption(panel, 0.0);
-            rooms[panel.video] = end - start;
-        }
-        rooms
+            end - start
+        };
+        panels.iter().map(room).collect()
     }
 
     /// The room of every title as he sees it first. Where the light later leaves a title less, it breaks anew.
-    pub fn room_at_rest(&self) -> [f64; MOST] {
+    pub fn room_at_rest(&self) -> Vec<f64> {
         self.rooms(&self.waiting(0, self.extra_of(0)))
     }
 
     /// The least room that a title gets while its row waits: when rows slide down along the cut, one side loses some.
-    pub fn least_room(&self) -> [f64; MOST] {
+    pub fn least_room(&self) -> Vec<f64> {
         let last = self.last();
         let (down, up) = (
             self.rooms(&self.waiting(0, self.extra)),
@@ -318,7 +319,7 @@ impl Draft<'_> {
 
     /// One line of titles only where every title of the row stands whole on one line. Else the row has two, also when that
     /// is only so while the row is pushed down: the second line comes before any "…".
-    pub fn line_counts(&self, least: &[f64; MOST]) -> [u8; MOST_ROWS] {
+    pub fn line_counts(&self, least: &[f64]) -> [u8; MOST_ROWS] {
         let mut caps = [2; MOST_ROWS];
         for (r, row) in self.rows.iter().enumerate() {
             let fits = |i: usize| self.videos[i].title_price(least[i], 1) <= crate::titles::WHOLE;
@@ -330,6 +331,9 @@ impl Draft<'_> {
     }
 }
 
-pub(crate) fn least(down: &[f64; MOST], up: &[f64; MOST]) -> [f64; MOST] {
-    std::array::from_fn(|i| down[i].min(up[i]))
+pub(crate) fn least(down: &[f64], up: &[f64]) -> Vec<f64> {
+    down.iter()
+        .zip(up)
+        .map(|(down, up)| down.min(*up))
+        .collect()
 }

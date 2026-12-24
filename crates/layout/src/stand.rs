@@ -1,13 +1,16 @@
 //! One state of a page: the light is on one video, and everything has its place in px.
 
+use std::cmp::Ordering;
+
 use serde::Serialize;
 
 use crate::{
     draft::Half,
     hold::Waiting,
-    light::{Aim, Lights, Side},
+    light::{Aim, Lights, Side, Slot},
     search::Place,
     titles::Title,
+    under::Under,
     words::Focus,
 };
 
@@ -82,6 +85,8 @@ pub struct Caption {
     pub y: f64,
     #[serde(flatten)]
     pub title: Title,
+    /// Only in a list.
+    pub under: Option<Under>,
 }
 
 /// A piece of the line that parts the page.
@@ -99,6 +104,8 @@ pub struct Cut {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Asleep {
     pub length: f64,
+    /// Where the pictures of each row begin.
+    pub rows: Vec<f64>,
     pub panels: Vec<Shown>,
     pub cut: Vec<Cut>,
 }
@@ -130,6 +137,7 @@ impl Waiting<'_> {
         };
         Asleep {
             length,
+            rows: tops[..draft.rows.len()].to_vec(),
             panels,
             cut: (draft.rows.len() > first).then(piece).into_iter().collect(),
         }
@@ -140,16 +148,16 @@ impl Lights<'_> {
     pub fn waiting(&self) -> Waiting<'_> {
         Waiting {
             draft: &self.draft,
-            titles: &self.titles,
-            held: &self.held,
+            titles: &self.work.titles,
+            held: &self.work.held,
         }
     }
 
-    pub fn stand(&self, i: usize, side: Side) -> Stand {
+    pub fn stand(&self, i: usize, side: Side, slot: &Slot) -> Stand {
         let draft = &self.draft;
         let (scale, r, half) = (draft.scale, draft.row_of(i), draft.half_of(i));
-        let (open, give) = (self.open[i], self.give[i].on(side));
-        let slot = &self.slots[i][usize::from(side == Side::Above)];
+        let open = self.work.open[i].unwrap_or(draft.extra);
+        let give = self.work.give[i].on(side);
         let tops = draft.tops(r, open);
         let mut rows = tops[..draft.rows.len()].to_vec();
         if side == Side::Above {
@@ -230,38 +238,55 @@ pub struct Opening {
     pub beyond: f64,
 }
 
+/// Where a state lies in something longer: a sheet in its list. A page is alone.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Seen {
+    pub by: f64,
+    /// The length of the whole.
+    pub length: f64,
+}
+
+/// What was tapped: how high its picture was, whether the light was on a row above it, on its own, or below it, and where its
+/// words stood.
+pub(crate) type Tapped = (f64, Ordering, Side);
+
 /// Which side a row opens to. The tapped picture must stay under the finger, and as much as possible of it and its words in
 /// sight. `next` is the page with the light on the tapped video, with its words below and above. `scroll` and `window` say
 /// what is in sight now.
-pub(crate) fn opens(before: &Stand, next: [&Stand; 2], scroll: f64, window: f64) -> Opening {
+pub(crate) fn opens(
+    (from, light, side): Tapped,
+    next: [(&Stand, Seen); 2],
+    scroll: f64,
+    window: f64,
+) -> Opening {
     let [below, above] = next;
-    let (from, same) = (&before.panels[below.lit], below.row == before.row);
+    let same = light == Ordering::Equal;
     let first = if same {
-        before.side == Side::Below
+        side == Side::Below
     } else {
-        below.row < before.row
+        light == Ordering::Greater
     };
     let order = if first {
         [below, above]
     } else {
         [above, below]
     };
-    let [one, other] = order.map(|stand| {
+    let [one, other] = order.map(|(stand, seen)| {
         let panel = &stand.panels[stand.lit];
-        let waits = stand.rows[stand.row];
-        let to = (scroll + waits - from.y).max(0.0);
+        let waits = seen.by + stand.rows[stand.row];
+        let to = (scroll + waits - from).max(0.0);
         let (top, low) = (
-            panel.y.min(stand.zone.0),
-            (panel.y + panel.height).max(stand.zone.1 - 14.0),
+            seen.by + panel.y.min(stand.zone.0),
+            seen.by + (panel.y + panel.height).max(stand.zone.1 - 14.0),
         );
         // A row that moves on the page also moves along the cut.
         let along = if same {
             0.0
         } else {
-            (waits - from.y).abs() * 0.14
+            (waits - from).abs() * 0.14
         };
-        let slip = (from.y - scroll - waits).max(0.0) + along;
-        let beyond = (to + window - window.max(stand.length)).max(0.0);
+        let slip = (from - scroll - waits).max(0.0) + along;
+        let beyond = (to + window - window.max(seen.length)).max(0.0);
         let hidden = (to - top).max(0.0) + (low - to - window).max(0.0);
         let opening = Opening {
             side: stand.side,

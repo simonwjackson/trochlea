@@ -8,9 +8,12 @@
 //! narrow one it opens above its row, over the full width, and its words stand where it waited. In both the row in the
 //! light gets some extra height, and rows only move up and down.
 //!
+//! A list, such as New or Search, uses the same light on rows of equal pictures: `List` and `Shelf`.
+//!
 //! This is a port of `docs/design/layout` from the design guide, and gives the same pages.
 
 mod arrange;
+mod course;
 mod crop;
 mod draft;
 mod hold;
@@ -22,10 +25,12 @@ mod rest;
 mod rows;
 mod scale;
 mod search;
+mod shelf;
 mod slide;
 mod stand;
 mod tall;
 mod titles;
+mod under;
 mod video;
 mod words;
 
@@ -35,6 +40,7 @@ use crate::{
     crop::Care,
     light::Lights,
     rest::Plan,
+    stand::Seen,
     tall::Tall,
     video::{Known, Video},
 };
@@ -44,9 +50,11 @@ pub use crate::{
     light::Side,
     look::{Area, Face, Picture},
     scale::{CUT, Scale, Text, Window},
+    shelf::{List, Lit, Sheet, Shelf},
     stand::{Asleep, Caption, Cut, Opening, Pictured, Shown, Stand},
     titles::Title,
-    video::{Shape, State},
+    under::{Says, Under},
+    video::{Listed, Shape, State},
     words::{Focus, Plate, Quiet},
 };
 
@@ -107,8 +115,7 @@ impl Day {
         }
         let mut wide = Lights::of(draft);
         loop {
-            let both = |i: usize| Side::BOTH.map(|side| wide.stand(i, side));
-            let stands: Vec<[Stand; 2]> = (0..videos.len()).map(both).collect();
+            let stands: Vec<[Stand; 2]> = (0..videos.len()).map(|i| wide.both(i)).collect();
             if !wide.gives_lines(&stands) {
                 let lights = Form::Wide(stands);
                 let (plan, asleep) = (Plan::of(&wide.draft), wide.waiting().asleep());
@@ -124,6 +131,15 @@ impl Day {
 }
 
 impl Lights<'_> {
+    /// The states of a video, with its words below and above.
+    fn both(&self, i: usize) -> [Stand; 2] {
+        let [below, above] = &self.slots[i];
+        [
+            self.stand(i, Side::Below, below),
+            self.stand(i, Side::Above, above),
+        ]
+    }
+
     /// The finished page looks at itself in every light: a row in which a title loses words on its one line gets a second
     /// line, and the page is worked out again. False when no row needs that.
     fn gives_lines(&mut self, stands: &[[Stand; 2]]) -> bool {
@@ -207,11 +223,22 @@ impl Page {
     /// he sees now, `scroll` how far the page is rolled, and `height` how much of it is in sight.
     #[must_use]
     pub fn opens(&self, before: &Stand, video: usize, scroll: f64, height: f64) -> Option<Opening> {
+        let alone = |stand: &Stand| Seen {
+            by: 0.0,
+            length: stand.length,
+        };
         match &self.lights {
-            Form::Tall(all) => Some(tall::rolls(before, all.get(video)?, scroll, height)),
+            Form::Tall(all) => {
+                let next = all.get(video)?;
+                let was = before.rows[next.row];
+                Some(tall::rolls(was, next, alone(next), scroll, height))
+            }
             Form::Wide(all) => {
                 let [below, above] = all.get(video)?;
-                Some(stand::opens(before, [below, above], scroll, height))
+                let light = before.row.cmp(&below.row);
+                let tapped = (before.panels[video].y, light, before.side);
+                let next = [(below, alone(below)), (above, alone(above))];
+                Some(stand::opens(tapped, next, scroll, height))
             }
         }
     }

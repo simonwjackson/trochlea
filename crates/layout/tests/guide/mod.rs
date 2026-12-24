@@ -1,8 +1,10 @@
 //! What the JavaScript of the design guide says about a page, and how far our page is from it.
 
+pub mod lists;
+
 use serde_json::{Value, json};
 use trochlea_layout::{
-    Area, Cut, Face, Half, Page, Picture, Shape, Shown, Side, Stand, State, Window,
+    Area, Cut, Face, Focus, Half, Page, Picture, Shape, Shown, Side, Stand, State, Window,
 };
 
 /// One number or text that is not the same.
@@ -143,32 +145,40 @@ fn strip(mut asleep: Value) -> Value {
     asleep
 }
 
+/// The words in the light, `by` px lower than they say.
+pub fn words_of_the_guide(words: &Focus, by: f64) -> Value {
+    let plate = &words.plate;
+    let refuse = words.refuse.as_ref().map(|refuse| {
+        json!({
+            "x": refuse.x, "y": refuse.middle + by, "w": refuse.width, "size": refuse.size, "eye": refuse.eye,
+        })
+    });
+    json!({
+        "refused": words.refused,
+        "title": {
+            "lines": words.title, "size": words.title_size, "lead": words.title_lead,
+            "x": words.title_at.0, "y": words.title_at.1 + by,
+        },
+        "facts": {
+            "x": words.facts_at.0, "y": words.facts_at.1 + by, "size": words.facts_size, "font": words.facts_font,
+            "who": words.who, "why": words.why, "beside": words.why_beside,
+        },
+        "plate": {
+            "text": plate.text, "x": plate.x, "y": plate.y + by, "w": plate.width, "h": plate.height,
+            "size": plate.size, "tri": plate.triangle,
+            "poly": plate.outline.map(|(x, y)| (x, y + by)),
+        },
+        "no": refuse,
+    })
+}
+
 /// A state in the words of the guide.
 fn as_the_guide(stand: &Stand, tall: bool) -> Value {
-    let (words, plate) = (&stand.words, &stand.words.plate);
-    let refuse = words.refuse.as_ref().map(|refuse| {
-        json!({ "x": refuse.x, "y": refuse.middle, "w": refuse.width, "size": refuse.size, "eye": refuse.eye })
-    });
     let mut state = json!({
         "lit": stand.lit, "side": stand.side, "row": stand.row, "length": stand.length,
         "dir": match stand.half { Half::Left => 1, Half::Right => -1, Half::Alone => 0 },
         "panels": stand.panels.iter().map(panel_of_the_guide).collect::<Vec<_>>(),
-        "words": {
-            "refused": words.refused,
-            "title": {
-                "lines": words.title, "size": words.title_size, "lead": words.title_lead,
-                "x": words.title_at.0, "y": words.title_at.1,
-            },
-            "facts": {
-                "x": words.facts_at.0, "y": words.facts_at.1, "size": words.facts_size, "font": words.facts_font,
-                "who": words.who, "why": words.why, "beside": words.why_beside,
-            },
-            "plate": {
-                "text": plate.text, "x": plate.x, "y": plate.y, "w": plate.width, "h": plate.height,
-                "size": plate.size, "tri": plate.triangle, "poly": plate.outline,
-            },
-            "no": refuse,
-        },
+        "words": words_of_the_guide(&stand.words, 0.0),
         "zone": { "y": stand.zone.0, "h": stand.zone.1 - stand.zone.0 },
     });
     if tall {

@@ -8,7 +8,7 @@ mod guide;
 
 use guide::{Difference, differences, shapes, window};
 use serde_json::Value;
-use trochlea_layout::{Day, Side, Stand, Window};
+use trochlea_layout::{Day, List, Shown, Side, Stand, Window};
 
 fn known() -> Value {
     serde_json::from_str(include_str!("guide/day.json")).unwrap()
@@ -125,5 +125,78 @@ fn a_window_that_changes_its_size_keeps_its_rows_in_a_quick_page() {
             day.quick(&Window::new(height, width), Some(&page))
                 .is_some()
         );
+    }
+}
+
+/// `guide/lists.json`: the lists of `docs/design/golden-lists.json`, and others with more videos, the largest text, and videos
+/// that are put away or open in the browser.
+#[test]
+fn d69_every_list_is_the_guides() {
+    let known = known();
+    let lists: Value = serde_json::from_str(include_str!("guide/lists.json")).unwrap();
+    let lists = lists.as_array().unwrap();
+    assert_eq!(lists.len(), 9);
+    let mut wrong = Vec::new();
+    for (n, guides) in lists.iter().enumerate() {
+        let found = guide::lists::differences(guides, &known["pictures"], 0.02);
+        if let Some(first) = found.first() {
+            wrong.push(format!(
+                "list {n}, {}: {} differences, such as {first:?}",
+                guides["size"],
+                found.len()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_next_load_moves_nothing_and_costs_only_its_own_sheets() {
+    let known = known();
+    let videos = |n: usize| {
+        let row = |i: usize| {
+            let mut video = known["day"][i % 12].clone();
+            (video["under"], video["age"]) = (video["channel"].clone(), "3 weeks".into());
+            video
+        };
+        guide::lists::videos(&(0..n).map(row).collect(), &known["pictures"])
+    };
+    for (width, height) in [(450.0, 995.0), (1280.0, 800.0)] {
+        let window = Window::new(width, height);
+        let mut list = List::default();
+        list.add(videos(20));
+        let first = list.shelf(&window, true, None);
+        let before: Vec<_> = first
+            .sheets()
+            .iter()
+            .map(|sheet| sheet.asleep().clone())
+            .collect();
+        list.add(videos(20));
+        let mut both = list.shelf(&window, true, Some(first));
+        assert_eq!(both.shown() % 2, 0);
+        for (before, after) in before.iter().zip(both.sheets()) {
+            // A sheet that was not full may get more rows, but nothing in it moves.
+            for (before, after) in before.panels.iter().zip(&after.asleep().panels) {
+                let place =
+                    |panel: &Shown| (panel.x, panel.y, panel.width, panel.height, panel.title.y);
+                assert_eq!(place(before), place(after));
+            }
+        }
+        // A tap on the second load keeps its row or its picture under the finger.
+        let lit = list.light(&mut both, 1, Side::Below).unwrap();
+        let (sheet, y) = (lit.sheet, both.tops(Some(&lit)));
+        assert_eq!(sheet, 0);
+        let (next, opening) = list
+            .opens(&mut both, &lit, 25, y[1] - 100.0, height - 100.0)
+            .unwrap();
+        let (tops, panel) = (both.tops(Some(&next)), &next.stand.panels[next.stand.lit]);
+        let top = tops[next.sheet] + panel.y;
+        assert!(
+            top >= opening.scroll - 0.5 && top < opening.scroll + height,
+            "the picture is in sight"
+        );
+        assert!(list.light(&mut both, 40, Side::Below).is_none());
+        let quick = list.quick(&Window::new(width + 7.0, height), true);
+        assert_eq!(quick.shown(), both.shown());
     }
 }

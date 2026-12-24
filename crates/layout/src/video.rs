@@ -10,6 +10,7 @@ use crate::{
     look::{Look, Picture},
     scale::Scale,
     titles::{self, Needs, shorten},
+    under::Says,
     words::Said,
 };
 
@@ -44,12 +45,20 @@ pub struct Shape {
     pub picture: Picture,
 }
 
+/// A video in a list, with the quiet line under its title.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Listed {
+    pub shape: Shape,
+    pub says: Says,
+}
+
 /// What is known of a video in every window.
 #[derive(Clone, Debug)]
 pub(crate) struct Known {
     shape: Shape,
     look: Look,
     prices: Prices,
+    under: Option<Says>,
 }
 
 impl Known {
@@ -57,7 +66,15 @@ impl Known {
         Self {
             look: Look::of(&shape.picture),
             prices: Prices::default(),
+            under: None,
             shape,
+        }
+    }
+
+    pub fn listed(Listed { shape, says }: Listed) -> Self {
+        Self {
+            under: Some(says),
+            ..Self::of(shape)
         }
     }
 }
@@ -69,6 +86,8 @@ pub(crate) struct Video<'a> {
     pub short: String,
     pub look: &'a Look,
     pub said: Said,
+    /// Only in a list.
+    pub under: Option<&'a Says>,
     prices: &'a Prices,
     asked: Cell<[Asked; 2]>,
     needs: Needs,
@@ -84,8 +103,9 @@ impl<'a> Video<'a> {
         }
         Self {
             needs: titles::needs(&short, scale.title.size),
-            said: Said::of(shape, title, scale),
+            said: Said::of(shape, title, scale, known.under.is_some()),
             look: &known.look,
+            under: known.under.as_ref(),
             prices: &known.prices,
             asked: Cell::default(),
             short,

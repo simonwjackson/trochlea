@@ -3,7 +3,7 @@
 use crate::{
     crop::Care,
     draft::{Draft, Lines, Panels, least},
-    rows::{MOST_ROWS, Row, patterns, under},
+    rows::{MOST_ROWS, MOST_WALLS, Row, patterns, under},
     scale::{CUT, Scale},
     video::{MOST, Video},
 };
@@ -50,10 +50,23 @@ fn least_width(scale: &Scale) -> f64 {
     112.0 + 53.0 * scale.step
 }
 
-/// The height that a page has to be seen at once, and whether the first video stands alone.
-fn form(scale: &Scale) -> (f64, bool) {
-    let window = scale.height - scale.top - scale.bottom - scale.foot;
-    (window, scale.width / WIDE <= ALONE * window)
+/// What a window makes of a page.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Form {
+    /// The height that a page has to be seen at once.
+    pub window: f64,
+    /// The first video stands alone, and every lit picture opens over the full width.
+    pub alone: bool,
+}
+
+impl Form {
+    pub fn of(scale: &Scale) -> Self {
+        let window = scale.height - scale.top - scale.bottom - scale.foot;
+        Self {
+            window,
+            alone: scale.width / WIDE <= ALONE * window,
+        }
+    }
 }
 
 /// The rows and the cut of a finished page, for a page of nearly the same window to begin with.
@@ -86,7 +99,7 @@ pub(crate) fn like<'a>(
     scale: &'a Scale,
     plan: &Plan,
 ) -> Option<Draft<'a>> {
-    let (window, alone) = form(scale);
+    let Form { window, alone } = Form::of(scale);
     let count: usize = plan.rows.iter().map(|row| row.n).sum();
     if alone != plan.alone || count != videos.len() {
         return None;
@@ -120,7 +133,7 @@ pub(crate) fn at_rest<'a>(
     scale: &'a Scale,
     care: Care,
 ) -> Option<Draft<'a>> {
-    let (window, alone) = form(scale);
+    let Form { window, alone } = Form::of(scale);
     let try_all = |all: Vec<Vec<Row>>, long: bool| {
         best(
             all.into_iter()
@@ -183,7 +196,7 @@ fn start<'a>(
         lines: Lines {
             cut: 0.0,
             heights,
-            walls: [[[0.0; MOST]; 2]; MOST_ROWS],
+            walls: [[[0.0; MOST_WALLS]; 2]; MOST_ROWS],
         },
         mid: if long {
             heights.iter().sum::<f64>() * 0.6
@@ -195,9 +208,11 @@ fn start<'a>(
         extra,
         first: None,
         want: [0.0; MOST],
-        title_room: [0.0; MOST],
+        title_room: Vec::new(),
         total: 0.0,
         care,
+        tall: alone,
+        sheet: None,
         rows,
     };
     if !long && !draft.fit() {
@@ -346,12 +361,12 @@ impl Draft<'_> {
         let (last, first) = (self.last(), usize::from(self.alone));
         let (down, up) = (self.waiting(0, self.extra), self.waiting(last, self.extra));
         let down_rooms = self.rooms(&down);
+        let least = least(&down_rooms, &self.rooms(&up));
         self.title_room = if self.alone {
             self.room_at_rest()
         } else {
             down_rooms
         };
-        let least = least(&down_rooms, &self.rooms(&up));
         self.caps = self.line_counts(&least);
         if !self.long && !self.fit() {
             return IMPOSSIBLE;

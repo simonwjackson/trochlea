@@ -1,6 +1,7 @@
 //! Our pages against those of the design guide's JavaScript, and how long they take.
 //!
 //!     pages DAYS PICTURES EXPECTED-FOLDER [days|large|few|marked]
+//!     pages lists PICTURES LISTS.JSON
 //!     pages DAY.JSON [ROUNDS]
 //!     pages busy DAY.JSON ROUNDS
 
@@ -11,7 +12,7 @@ use std::{collections::BTreeMap, error::Error, fs::File, io::BufReader, path::Pa
 
 use guide::{differences, shapes, window};
 use serde_json::Value;
-use trochlea_layout::{Area, Day, Face, Shape};
+use trochlea_layout::{Area, Day, Face, List, Shape, Side};
 
 fn read(path: &Path) -> Result<Value, Box<dyn Error>> {
     Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
@@ -22,6 +23,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     match given.as_slice() {
         [busy, day, rounds] if busy == "busy" => {
             time(&read(Path::new(day))?, rounds.parse()?, true)
+        }
+        [lists, pictures, expected] if lists == "lists" => {
+            compare_lists(&read(Path::new(pictures))?, &read(Path::new(expected))?)
         }
         [days, pictures, expected, rest @ ..] => compare(
             &read(Path::new(days))?,
@@ -100,28 +104,68 @@ fn compare(
             );
             pages += 1;
             other += usize::from(!found.is_empty());
-            // Which kinds of places, and one of each.
-            let mut kinds: BTreeMap<String, (usize, &guide::Difference)> = BTreeMap::new();
-            for one in &found {
-                let kind: Vec<&str> = one
-                    .place
-                    .split('.')
-                    .filter(|part| part.parse::<u32>().is_err())
-                    .collect();
-                kinds.entry(kind.join(".")).or_insert((0, one)).0 += 1;
-            }
-            for (kind, (count, one)) in kinds {
-                match one.by {
-                    Some(_) => println!(
-                        "    {kind} x {count}, such as {}: {} for {}",
-                        one.place, one.ours, one.guides
-                    ),
-                    None => println!("    {kind} x {count}, such as {}: another text", one.place),
-                }
-            }
+            tell(&found);
         }
     }
     println!("{pages} pages, {other} with differences of {near} px or more");
+    Ok(())
+}
+
+/// Which kinds of places are different, and one of each. Never a title.
+fn tell(found: &[guide::Difference]) {
+    let mut kinds: BTreeMap<String, (usize, &guide::Difference)> = BTreeMap::new();
+    for one in found {
+        let words = one.place.split('.');
+        let kind: Vec<&str> = words.filter(|part| part.parse::<u32>().is_err()).collect();
+        kinds.entry(kind.join(".")).or_insert((0, one)).0 += 1;
+    }
+    for (kind, (count, one)) in kinds {
+        match one.by {
+            Some(_) => println!(
+                "    {kind} x {count}, such as {}: {} for {}",
+                one.place, one.ours, one.guides
+            ),
+            None => println!("    {kind} x {count}, such as {}: another text", one.place),
+        }
+    }
+}
+
+/// Lists against the guide's, and how long a load and a light take.
+fn compare_lists(pictures: &Value, lists: &Value) -> Result<(), Box<dyn Error>> {
+    let lists = lists.as_array().ok_or("the lists are a list")?;
+    let mut other = 0;
+    for guides in lists {
+        let found = guide::lists::differences(guides, pictures, 0.5);
+        let mut all = List::default();
+        all.add(
+            guide::lists::videos(&guides["given"], pictures)
+                .into_iter()
+                .take(20)
+                .collect(),
+        );
+        let start = on_core()?;
+        let mut shelf = all.shelf(&window(&guides["view"]), false, None);
+        let middle = on_core()?;
+        for i in 0..all.len() {
+            all.light(&mut shelf, i, Side::Below).ok_or("no light")?;
+        }
+        let end = on_core()?;
+        println!(
+            "{} {} {}: {} differences; 20 videos {:.1} ms, a light {:.1} ms",
+            guides["kind"],
+            guides["size"],
+            guides["view"]["large"],
+            found.len(),
+            middle - start,
+            (end - middle) / all.len() as f64
+        );
+        other += usize::from(!found.is_empty());
+        tell(&found);
+    }
+    println!(
+        "{} lists, {other} with differences of 0.5 px or more",
+        lists.len()
+    );
     Ok(())
 }
 

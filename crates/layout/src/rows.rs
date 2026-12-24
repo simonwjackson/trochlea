@@ -1,7 +1,9 @@
 //! Which rows a page can have, and how many videos stand left of the cut in each.
 
-/// Room for all rows: twelve videos in pairs, or one alone and eleven under it.
-pub(crate) const MOST_ROWS: usize = 6;
+/// Room for all rows. A page has at most six, one sheet of a list twelve.
+pub(crate) const MOST_ROWS: usize = 12;
+/// Room for the upright edges on one side of a row.
+pub(crate) const MOST_WALLS: usize = 12;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Row {
@@ -10,6 +12,12 @@ pub(crate) struct Row {
     pub n: usize,
     /// How many stand left of the cut.
     pub k: usize,
+}
+
+impl Row {
+    pub fn videos(&self) -> std::ops::Range<usize> {
+        self.from..self.from + self.n
+    }
 }
 
 /// A row never holds fewer videos than the row above it, except the last.
