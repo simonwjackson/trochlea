@@ -6248,6 +6248,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "trochlea-app"
+version = "0.0.1"
+dependencies = [
+ "image",
+ "jiff",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2",
+ "slint",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "trochlea-core",
+ "trochlea-frame",
+ "trochlea-layout",
+ "trochlea-library",
+ "trochlea-picks",
+ "trochlea-pictures",
+ "trochlea-player",
+ "trochlea-screens",
+ "trochlea-stream",
+ "trochlea-youtube",
+ "zbus",
+]
+
+[[package]]
 name = "trochlea-core"
 version = "0.0.1"
 dependencies = [
