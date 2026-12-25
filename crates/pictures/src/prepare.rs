@@ -12,7 +12,7 @@ use crate::{
     grade::{glow, gone, lit, night},
     matters::{detail, matters},
     photo::Photo,
-    room::{Sides, continued, contrast, wanted, without_bars},
+    room::{Sides, allowed, continued, contrast, wanted, without_bars},
 };
 
 /// How sure the model must be about a face in a thumbnail, and in a moment, which is small and moves.
@@ -57,7 +57,7 @@ impl Finder {
         let words = self.words(&photo)?;
         let faces = self.faces(&photo, SURE)?;
         let face_areas: Vec<Area> = faces.iter().map(|face| face.area).collect();
-        let room = wanted(&words, &face_areas);
+        let room = allowed(&photo, wanted(&words, &face_areas), &words);
         let middle = detail(&photo);
         let photo = continued(photo, room, &words);
 

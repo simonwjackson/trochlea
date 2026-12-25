@@ -12,6 +12,11 @@ fn mirrored(at: isize, length: usize) -> usize {
     at.min(period - at).unsigned_abs()
 }
 
+/// A place outside of a line of this length lands on its end, so that the line goes on as it ends.
+fn nearest(at: isize, length: usize) -> usize {
+    at.clamp(0, length.cast_signed() - 1).unsigned_abs()
+}
+
 /// A soft brush of this size, four times as wide on each side.
 fn brush(sigma: f32) -> Vec<f32> {
     let size = (sigma * 8.0 + 1.0).round_ties_even() as usize | 1;
@@ -29,6 +34,16 @@ fn add(to: &mut [f32], weight: f32, from: &[f32]) {
 
 /// `GaussianBlur`.
 pub(crate) fn soft(plane: &Plane, sigma: f32) -> Plane {
+    blurred(plane, sigma, mirrored)
+}
+
+/// The same with `BORDER_REPLICATE`: past its end a line goes on as it ends.
+pub(crate) fn soft_to_the_end(plane: &Plane, sigma: f32) -> Plane {
+    blurred(plane, sigma, nearest)
+}
+
+/// `inside`: where a place outside of a line of some length lands.
+fn blurred(plane: &Plane, sigma: f32, inside: fn(isize, usize) -> usize) -> Plane {
     let brush = brush(sigma);
     let (width, height, reach) = (plane.width, plane.height, brush.len() / 2);
     let mut across = vec![0.0; plane.values.len()];
@@ -39,7 +54,7 @@ pub(crate) fn soft(plane: &Plane, sigma: f32) -> Plane {
         .zip(across.chunks_exact_mut(width))
     {
         for (at, value) in line.iter_mut().enumerate() {
-            *value = from[mirrored(at.cast_signed() - reach.cast_signed(), width)];
+            *value = from[inside(at.cast_signed() - reach.cast_signed(), width)];
         }
         for (n, weight) in brush.iter().enumerate() {
             add(to, *weight, &line[n..n + width]);
@@ -48,7 +63,7 @@ pub(crate) fn soft(plane: &Plane, sigma: f32) -> Plane {
     let mut both = vec![0.0; plane.values.len()];
     for (y, to) in both.chunks_exact_mut(width).enumerate() {
         for (n, weight) in brush.iter().enumerate() {
-            let from = mirrored((y + n).cast_signed() - reach.cast_signed(), height) * width;
+            let from = inside((y + n).cast_signed() - reach.cast_signed(), height) * width;
             add(to, *weight, &across[from..from + width]);
         }
     }

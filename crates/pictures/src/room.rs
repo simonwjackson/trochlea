@@ -2,7 +2,7 @@
 
 use crate::{
     area::Area,
-    filter::{mean, soft},
+    filter::{mean, soft, soft_to_the_end},
     photo::{Photo, Plane, byte},
 };
 
@@ -11,6 +11,11 @@ const ASIDE: f64 = 0.11;
 const ABOVE: f64 = 0.10;
 /// A picture is continued by at most this much on a side.
 const MOST: f64 = 0.11;
+/// And only past an edge that is calm: no place in it is further than this from a soft gradient, in levels of 255 ...
+const STEADY: f32 = 10.0;
+/// ... and it has no frame: a line beside the edge, a step of so many levels along so much of its length.
+const LINE: f32 = 16.0;
+const FRAME: f64 = 0.75;
 
 /// Four numbers for the four sides.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -108,6 +113,102 @@ pub(crate) fn wanted(words: &[Area], faces: &[Area]) -> Sides {
     }
 }
 
+/// The side of a picture that an edge is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Edge {
+    Left,
+    Top,
+    Right,
+    Bottom,
+}
+
+/// One colour of the first `count` lines beside an edge. The edge itself is the first line.
+fn beside(photo: &Photo, edge: Edge, count: usize, colour: usize) -> Plane {
+    let (width, height) = (photo.width, photo.height);
+    let along = match edge {
+        Edge::Left | Edge::Right => height,
+        Edge::Top | Edge::Bottom => width,
+    };
+    let value = |line: usize, at: usize| {
+        let (x, y) = match edge {
+            Edge::Left => (line, at),
+            Edge::Top => (at, line),
+            Edge::Right => (width - 1 - line, at),
+            Edge::Bottom => (at, height - 1 - line),
+        };
+        f32::from(photo.pixels[y * width + x][colour])
+    };
+    let values = (0..count).flat_map(|line| (0..along).map(move |at| (line, at)));
+    Plane {
+        width: along,
+        height: count,
+        values: values.map(|(line, at)| value(line, at)).collect(),
+    }
+}
+
+/// Whether the picture may be continued past an edge. Only where nobody can see it: the part that the mirror repeats, `deep`
+/// px and at least 2 % of the height, is one colour or a soft gradient along the whole edge, and no frame runs beside it.
+/// Letters, a logo or a thing in that part make it not calm. Then the picture stays as its maker made it, also when its words
+/// touch its edge.
+fn is_calm(photo: &Photo, edge: Edge, deep: usize) -> bool {
+    let part = |of: f64, length: usize| (of * length as f64).round_ties_even() as usize;
+    let length = match edge {
+        Edge::Left | Edge::Right => photo.width,
+        Edge::Top | Edge::Bottom => photo.height,
+    };
+    let still = |plane: &Plane, much: f32| soft_to_the_end(plane, much * photo.height as f32);
+    let colours = |count: usize| {
+        let count = count.min(length);
+        [0, 1, 2].map(|colour| still(&beside(photo, edge, count, colour), 0.002))
+    };
+    let steady = colours(deep.max(part(0.02, photo.height)))
+        .iter()
+        .all(|strip| {
+            let away = strip.with(&still(strip, 0.08), |value, soft| (value - soft).abs());
+            away.values.iter().all(|away| *away < STEADY)
+        });
+    if !steady {
+        return false;
+    }
+    let near = colours(part(0.14, length));
+    let step = part(0.008, photo.height).max(2);
+    let along = near[0].width;
+    // How much of its length each line differs from the one a step farther in, in any colour.
+    (0..near[0].height.saturating_sub(step)).all(|line| {
+        let is_step = |at: &usize| {
+            let (here, there) = (line * along + at, (line + step) * along + at);
+            near.iter()
+                .any(|colour| (colour.values[there] - colour.values[here]).abs() > LINE)
+        };
+        ((0..along).filter(is_step).count() as f64) < FRAME * along as f64
+    })
+}
+
+/// The room that the words want, where the edge allows it.
+pub(crate) fn allowed(photo: &Photo, room: Sides, words: &[Area]) -> Sides {
+    let free = free(words);
+    let side = |edge: Edge, room: f64, free: f64, length: usize| {
+        let px = |part: f64| part * length as f64;
+        let deep = (px(room).round_ties_even() as usize).min(strip(free, px(1.0)));
+        if room > 0.0 && is_calm(photo, edge, deep) {
+            room
+        } else {
+            0.0
+        }
+    };
+    Sides {
+        left: side(Edge::Left, room.left, free.left, photo.width),
+        top: side(Edge::Top, room.top, free.top, photo.height),
+        right: side(Edge::Right, room.right, free.right, photo.width),
+        bottom: side(Edge::Bottom, room.bottom, free.bottom, photo.height),
+    }
+}
+
+/// How many px beside an edge hold no letter.
+fn strip(free: f64, length: f64) -> usize {
+    ((free * length) as isize - 8).max(2).unsigned_abs()
+}
+
 /// For each place of the longer line, where it comes from: a mirror of the strip that holds no letter, back and forth.
 fn sources(
     before: usize,
@@ -140,7 +241,6 @@ pub(crate) fn continued(photo: Photo, room: Sides, words: &[Area]) -> Photo {
         return photo;
     }
     let free = free(words);
-    let strip = |part: f64, length: f64| ((part * length) as isize - 8).max(2).unsigned_abs();
     let across = sources(
         left,
         photo.width,
@@ -268,6 +368,53 @@ mod tests {
         };
         assert_eq!(wanted(&[word], &[face]), Sides::default());
         assert_eq!(wanted(&[], &[]), Sides::default());
+    }
+
+    #[test]
+    fn a_picture_goes_on_only_past_a_calm_edge() {
+        let word = Area {
+            left: 0.02,
+            top: 0.4,
+            right: 0.5,
+            bottom: 0.6,
+        };
+        let room = wanted(&[word], &[]);
+        let left = |colour: &dyn Fn(usize, usize) -> u8| {
+            allowed(&photo(640, 360, colour), room, &[word]).left
+        };
+        let wants = room.left;
+        assert_eq!(left(&|_, _| 90), wants, "one colour");
+        assert_eq!(
+            left(&|x, y| (60 + y / 6 + x / 20) as u8),
+            wants,
+            "a soft gradient"
+        );
+        // A thing that touches the edge, and a frame beside it.
+        assert_eq!(
+            left(&|x, y| if x < 30 && (100..140).contains(&y) {
+                200
+            } else {
+                90
+            }),
+            0.0
+        );
+        assert_eq!(
+            left(&|x, _| if (24..28).contains(&x) { 240 } else { 90 }),
+            0.0
+        );
+        // What is farther in does not matter, and an edge that wants nothing gets nothing.
+        assert_eq!(
+            left(&|x, y| if x > 200 && (x / 9 + y / 9) % 2 == 0 {
+                240
+            } else {
+                90
+            }),
+            wants
+        );
+        assert_eq!(
+            allowed(&photo(640, 360, |_, _| 90), room, &[word]).right,
+            0.0
+        );
     }
 
     #[test]
