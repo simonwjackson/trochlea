@@ -9,6 +9,7 @@ publish.workspace = true
 build = "build.rs"
 
 [dependencies]
+glow.workspace = true
 image.workspace = true
 jiff.workspace = true
 # raw-window-handle: Slint cannot keep the screen on while a video plays, so the window's own handle is needed.

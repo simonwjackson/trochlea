@@ -6351,6 +6351,7 @@ dependencies = [
 name = "trochlea-screens"
 version = "0.0.1"
 dependencies = [
+ "glow",
  "i-slint-core",
  "image",
  "jiff",
