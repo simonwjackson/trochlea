@@ -220,7 +220,7 @@ fn time(known: &Value, rounds: usize, busy: bool) -> Result<(), Box<dyn Error>> 
         }
     };
     let pages = known["pages"].as_array().ok_or("the pages are a list")?;
-    for guides in pages.iter().take(9) {
+    for guides in pages.iter().take(11) {
         let window = window(&guides["view"]);
         let wider = trochlea_layout::Window {
             width: window.width + 7.0,

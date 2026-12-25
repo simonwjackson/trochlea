@@ -101,6 +101,12 @@ pub const fn room(size: f64) -> f64 {
 }
 
 impl Scale {
+    /// A tall window that is at least this wide is a tablet, or a screen that was turned. Its page is seen at once, and a lit
+    /// picture does not take the full width.
+    pub(crate) const fn is_upright(&self) -> bool {
+        self.width >= 800.0
+    }
+
     /// How high Play is.
     #[must_use]
     pub const fn plate(&self) -> f64 {

@@ -103,12 +103,14 @@ pub(crate) struct Draft<'a> {
     pub extra: f64,
     /// The same for a first video that stands alone.
     pub first: Option<f64>,
+    /// The height of its words with the room above and below them.
+    pub first_words: f64,
     /// The area that each video should have.
     pub want: [f64; MOST],
     pub title_room: Vec<f64>,
     pub total: f64,
     pub care: Care,
-    /// A lit picture opens above its row, over the full width.
+    /// A lit picture opens above its row.
     pub tall: bool,
     /// Only for a sheet of a list.
     pub sheet: Option<Sheet>,
@@ -164,6 +166,18 @@ impl Draft<'_> {
         } else {
             self.extra
         }
+    }
+
+    /// What a first video that stands alone needs under it for its words, on top of the place of its title.
+    pub fn first_opens(&self) -> f64 {
+        (self.first_words - self.captions()[0]).max(20.0)
+    }
+
+    /// How wide a lit picture is that opens above its row. In a large upright window the full width would push the first
+    /// video out of sight.
+    pub fn lit_width(&self) -> f64 {
+        const SHARE: f64 = 0.75;
+        self.scale.width * if self.scale.is_upright() { SHARE } else { 1.0 }
     }
 
     /// Where each row begins, when the row `lit` is `open` px higher.

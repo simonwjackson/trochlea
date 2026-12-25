@@ -198,7 +198,7 @@ impl Shelf {
         self.shown
     }
 
-    /// Every lit picture opens above its row, over the full width.
+    /// Every lit picture opens above its row.
     #[must_use]
     pub const fn is_tall(&self) -> bool {
         self.rule.tall
@@ -359,10 +359,12 @@ pub(crate) struct Rule {
 impl Rule {
     pub fn of(scale: &Scale, more: bool) -> Self {
         let each = (225.0 + 95.0 * scale.step) * scale.large.min(1.35);
-        let across = ((scale.width / each + 0.5) as usize).clamp(2, 2 * MOST_WALLS);
+        let tall = Form::of(scale).alone;
+        // A tall window has height to spare, so its pictures can be larger.
+        let widest = if tall { 3 } else { 2 * MOST_WALLS };
+        let across = ((scale.width / each + 0.5) as usize).clamp(2, widest);
         let height = scale.width / across as f64 / FLAT;
         let under = (scale.title.lead + 2.0 + 0.5).floor();
-        let tall = Form::of(scale).alone;
         let row = height + slot(scale.title, 2).all + under;
         let crossed = ((CROSS * scale.width / SLOPE / row) as usize).clamp(2, MOST_ROWS);
         let most = if tall {
@@ -445,6 +447,7 @@ impl Rule {
             // On a wide window it is worked out, and begins with this.
             extra: if self.tall { 0.0 } else { 150.0 },
             first: None,
+            first_words: 0.0,
             want: [0.0; crate::video::MOST],
             title_room: Vec::new(),
             total: 0.0,

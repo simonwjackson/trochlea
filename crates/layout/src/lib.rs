@@ -5,7 +5,7 @@
 //! through the titles. Every row waits at its own height.
 //!
 //! The light has two forms. On a wide window the lit picture grows in its row, and its words stand under or over it. On a
-//! narrow one it opens above its row, over the full width, and its words stand where it waited. In both the row in the
+//! narrow one it opens above its row, over the full width or most of it, and its words stand where it waited. In both the row in the
 //! light gets some extra height, and rows only move up and down.
 //!
 //! A list, such as New or Search, uses the same light on rows of equal pictures: `List` and `Shelf`.

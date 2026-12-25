@@ -8,7 +8,7 @@ mod guide;
 
 use guide::{Difference, differences, shapes, window};
 use serde_json::Value;
-use trochlea_layout::{Day, Leans, List, Opening, Shown, Side, Stand, Window, crop};
+use trochlea_layout::{Day, Half, Leans, List, Opening, Shown, Side, Stand, Window, crop};
 
 fn known() -> Value {
     serde_json::from_str(include_str!("guide/day.json")).unwrap()
@@ -23,7 +23,7 @@ fn every_page_is_the_guides() {
     let known = known();
     let mut wrong = Vec::new();
     let pages = known["pages"].as_array().unwrap();
-    assert_eq!(pages.len(), 41);
+    assert_eq!(pages.len(), 57);
     for guides in pages {
         let mut videos = match guides["marked"].as_u64() {
             Some(n) => shapes(&known["marked"][n as usize], &known["pictures"]),
@@ -137,7 +137,7 @@ fn d69_every_list_is_the_guides() {
     let known = known();
     let lists: Value = serde_json::from_str(include_str!("guide/lists.json")).unwrap();
     let lists = lists.as_array().unwrap();
-    assert_eq!(lists.len(), 9);
+    assert_eq!(lists.len(), 13);
     let mut wrong = Vec::new();
     for (n, guides) in lists.iter().enumerate() {
         let found = guide::lists::differences(guides, &known["pictures"], 0.02);
@@ -344,4 +344,27 @@ fn one_panel_gets_the_crop_that_it_has_on_a_page() {
         }
     }
     assert!(waiting > 2, "{waiting}");
+}
+
+#[test]
+fn a_tablet_is_full_and_its_light_stays_on_its_own_side() {
+    let known = known();
+    let page = day(&known).page(&Window::new(1232.0, 1973.0)).unwrap();
+    let (rest, window) = (page.rest(), 1973.0 - 48.0);
+    assert!(page.is_tall() && rest.length <= window + 0.5 && rest.length > 0.97 * window);
+    for i in 1..12 {
+        let stand = page.lit(i, Side::Below).unwrap();
+        let (lit, waits) = (&stand.panels[i], stand.place.as_ref().unwrap());
+        assert!((lit.width - 0.75 * 1232.0).abs() < 1e-6);
+        let edge = if stand.half == Half::Left {
+            0.0
+        } else {
+            1232.0 - lit.width
+        };
+        assert!((lit.x - edge).abs() < 1e-6);
+        assert!(
+            lit.width * lit.height > 1.7 * waits.width * waits.height,
+            "video {i} hardly grows"
+        );
+    }
 }

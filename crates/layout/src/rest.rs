@@ -2,8 +2,8 @@
 
 use crate::{
     crop::Care,
-    draft::{Draft, Lines, Panels, least},
-    rows::{MOST_ROWS, MOST_WALLS, Row, patterns, under},
+    draft::{Draft, Lines, Panel, Panels, least},
+    rows::{MOST_ROWS, MOST_WALLS, Row, patterns, under, under_at_most},
     scale::{CUT, Scale},
     video::{MOST, Video},
 };
@@ -33,6 +33,11 @@ const AT_ONCE: f64 = 250.0;
 const TOO_WIDE: f64 = 2.5;
 /// On a wide window the cut runs near the middle, so that both sides hold pictures.
 const OFF_CENTRE: f64 = 1500.0;
+/// Only in a large upright window: a picture that hardly grows in the light, one that is higher than wide, and the part of the
+/// window that a day with fewer videos leaves empty.
+const GROWS: f64 = 400.0;
+const UPRIGHTS: f64 = 150.0;
+const EMPTY: f64 = 400.0;
 /// No page at all.
 const IMPOSSIBLE: f64 = 1e9;
 
@@ -55,7 +60,7 @@ fn least_width(scale: &Scale) -> f64 {
 pub(crate) struct Form {
     /// The height that a page has to be seen at once.
     pub window: f64,
-    /// The first video stands alone, and every lit picture opens over the full width.
+    /// The first video stands alone, and every lit picture opens above its row.
     pub alone: bool,
 }
 
@@ -101,7 +106,13 @@ pub(crate) fn like<'a>(
 ) -> Option<Draft<'a>> {
     let Form { window, alone } = Form::of(scale);
     let count: usize = plan.rows.iter().map(|row| row.n).sum();
-    if alone != plan.alone || count != videos.len() {
+    let was_upright = Scale {
+        width: plan.width,
+        ..*scale
+    }
+    .is_upright();
+    let same = alone == plan.alone && (!alone || was_upright == scale.is_upright());
+    if !same || count != videos.len() {
         return None;
     }
     let form = (alone, plan.long);
@@ -141,6 +152,13 @@ pub(crate) fn at_rest<'a>(
             care,
         )
     };
+    if alone && scale.is_upright() {
+        // Four only where three do not fit. With very large text neither does, and the page rolls as on a phone.
+        let at_once = |most| try_all(under_at_most(videos.len() - 1, most), false);
+        if let Some(page) = at_once(3).or_else(|| at_once(4)) {
+            return Some(page);
+        }
+    }
     if alone {
         return try_all(under(videos.len() - 1, scale.width), true);
     }
@@ -187,6 +205,9 @@ fn start<'a>(
         .skip(usize::from(alone))
         .map(|video| video.said.arrange(scale, side, 0.0).height);
     let extra = scale.words.top + scale.words.low + words.fold(0.0, f64::max);
+    let whole_width = scale.width - 2.0 * scale.pad;
+    let words = videos[0].said.arrange(scale, whole_width, 0.0).height;
+    let first_words = scale.words.top + words + scale.words.low;
     let mut draft = Draft {
         scale,
         videos,
@@ -207,6 +228,7 @@ fn start<'a>(
         two: [false; MOST_ROWS],
         extra,
         first: None,
+        first_words,
         want: [0.0; MOST],
         title_room: Vec::new(),
         total: 0.0,
@@ -267,6 +289,9 @@ impl Draft<'_> {
     /// Makes a page fit that is seen at once: its rows share what the words leave. With few videos it ends before the
     /// window does. False when the pattern cannot fit.
     fn fit(&mut self) -> bool {
+        if self.alone {
+            return self.fit_under();
+        }
         let count = self.rows.len();
         let captions = self.captions();
         let free = self.window - captions.iter().take(count).sum::<f64>() - self.extra;
@@ -287,6 +312,30 @@ impl Draft<'_> {
         for height in &mut self.lines.heights[..count] {
             *height = *height * free.min(highest) / now;
         }
+        true
+    }
+
+    /// The same under a first video that stands alone and keeps its height. A full day takes no rows that would leave the foot
+    /// of the window empty.
+    fn fit_under(&mut self) -> bool {
+        let (count, full) = (self.rows.len(), self.videos.len() == MOST);
+        let captions = self.captions();
+        let free = self.window
+            - self.lines.heights[0]
+            - captions.iter().take(count).sum::<f64>()
+            - self.first_opens();
+        let ratio = if full { 1.45 } else { WIDE };
+        let all = |ratio: f64| -> f64 {
+            let height = |row: &Row| self.scale.width / row.n as f64 / ratio;
+            self.rows[1..].iter().map(height).sum()
+        };
+        let (lowest, highest) = (all(2.75), all(ratio));
+        if free < lowest || full && free > highest * 1.05 {
+            return false;
+        }
+        let low = &mut self.lines.heights[1..count];
+        let part = free.min(highest) / low.iter().sum::<f64>();
+        low.iter_mut().for_each(|height| *height *= part);
         true
     }
 
@@ -380,7 +429,7 @@ impl Draft<'_> {
                 return IMPOSSIBLE;
             }
         }
-        let mut cost = self.tiers_price(&down, &up) + self.rows_price(&down);
+        let mut cost = self.tiers_price(&down, &up) + self.rows_price(&down, &up);
         if cost > most {
             return cost;
         }
@@ -415,9 +464,14 @@ impl Draft<'_> {
     }
 
     /// What the rows cost, the cut, and the length of the page.
-    fn rows_price(&self, down: &Panels) -> f64 {
+    fn rows_price(&self, down: &Panels, up: &Panels) -> f64 {
         let scale = self.scale;
-        let mut cost = 0.0;
+        let upright = self.alone && scale.is_upright();
+        let mut cost = if upright {
+            self.upright_price(down, up)
+        } else {
+            0.0
+        };
         // A picture that is alone on its side is as wide as its side. If it cannot be whole in the light without a higher
         // row, every row pays for that.
         if !self.alone {
@@ -437,7 +491,11 @@ impl Draft<'_> {
                 cost += 30.0 * (pair[1] / pair[0]).ln();
             }
         }
-        if scale.width > 900.0 {
+        if self.alone && !self.long && self.videos.len() < MOST {
+            let empty = 1.0 - self.length(self.extra_of(0)) / self.window;
+            cost += EMPTY * empty.max(0.0);
+        }
+        if scale.width > 900.0 && !upright {
             cost += OFF_CENTRE * ((self.lines.cut / scale.width - 0.5).abs() - 0.08).max(0.0);
         }
         if self.long {
@@ -448,6 +506,18 @@ impl Draft<'_> {
             }
         }
         cost
+    }
+
+    /// In a large upright window a waiting picture is at most half as large as in the light, and no narrower than it is high.
+    fn upright_price(&self, down: &Panels, up: &Panels) -> f64 {
+        let price = |(down, up): (&Panel, &Panel)| {
+            let whole = self.videos[down.video].look.whole.clamp(1.3, 2.1);
+            let lit = self.lit_width().powi(2) / whole;
+            let narrow = down.width.min(up.width);
+            GROWS * (2.1 * down.area() / lit).ln().max(0.0)
+                + UPRIGHTS * (1.15 * down.height / narrow).ln().max(0.0)
+        };
+        down.iter().zip(up).skip(1).map(price).sum()
     }
 
     fn shape_price(&self, i: usize, width: f64, height: f64) -> f64 {

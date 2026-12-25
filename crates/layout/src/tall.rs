@@ -1,7 +1,8 @@
 //! The tall form of the light, for windows where the first video stands alone, as on a phone, and for the lists there. Every
 //! lit video takes the form of the first one.
 //!
-//! The picture opens above its row, over the full width, and whole. Its words and Play stand below it, where the picture
+//! The picture opens above its row, whole, over the full width or, in a large upright window, over three quarters of it at the
+//! edge of its own side of the cut. Its words and Play stand below it, where the picture
 //! waited. The row, the other pictures in it and the cut stand still: every row keeps its own piece of the cut, and the pieces
 //! make one line. The line pauses where the lit picture lies.
 //!
@@ -48,9 +49,10 @@ struct Wording {
     cost: f64,
 }
 
-/// The lit picture over the full width.
+/// The lit picture.
 #[derive(Clone, Copy, Debug)]
 struct Big {
+    width: f64,
     height: f64,
     place: Place,
 }
@@ -163,13 +165,9 @@ pub(crate) struct Tall<'a> {
 
 impl<'a> Tall<'a> {
     pub fn of(mut draft: Draft<'a>) -> Self {
-        let (scale, videos) = (draft.scale, draft.videos);
+        let videos = draft.videos;
         if draft.alone {
-            let words = videos[0]
-                .said
-                .arrange(scale, scale.width - 2.0 * scale.pad, 0.0);
-            let first = scale.words.top + words.height + scale.words.low - draft.captions()[0];
-            draft.first = Some(first.max(20.0));
+            draft.first = Some(draft.first_opens());
         }
         let titles = draft.set_titles();
         let words = |i: usize| {
@@ -225,10 +223,14 @@ impl<'a> Tall<'a> {
         if draft.half_of(i) == Half::Alone || video.said.refused {
             return None;
         }
-        let width = draft.scale.width;
+        let width = draft.lit_width();
         let height = width / video.look.whole.clamp(1.3, 2.1);
         let (place, _) = published(video.look, width, height, draft.care);
-        Some(Big { height, place })
+        Some(Big {
+            width,
+            height,
+            place,
+        })
     }
 
     pub fn stand(&self, i: usize) -> Stand {
@@ -312,9 +314,14 @@ impl<'a> Tall<'a> {
             (focus, (low, low + captions[0] + draft.extra_of(0)))
         };
         if let Some(big) = big {
+            let x = if draft.half_of(i) == Half::Left {
+                0.0
+            } else {
+                scale.width - big.width
+            };
             let lit = &mut panels[i];
-            (lit.x, lit.y) = (0.0, tops[r] - BELOW - big.height);
-            (lit.width, lit.height) = (scale.width, big.height);
+            (lit.x, lit.y) = (x, tops[r] - BELOW - big.height);
+            (lit.width, lit.height) = (big.width, big.height);
             (lit.cut_left, lit.cut_right) = (false, false);
             lit.picture = Pictured::of(big.place, false);
         }

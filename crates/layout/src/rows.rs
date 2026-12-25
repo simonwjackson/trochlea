@@ -79,24 +79,36 @@ pub(crate) fn under(others: usize, width: f64) -> Vec<Vec<Row>> {
         pairs.extend((odd == 1).then_some(3));
         vec![pairs]
     };
-    let mut found = Vec::new();
-    for list in counts {
-        let mut all = vec![vec![first]];
-        let mut from = 1;
-        for n in list {
-            let longer = |rows: Vec<Row>| {
-                (1..=(n.max(2) - 1)).map(move |k| {
-                    let mut rows = rows.clone();
-                    rows.push(Row { from, n, k });
-                    rows
-                })
-            };
-            all = all.into_iter().flat_map(longer).collect();
-            from += n;
-        }
-        found.extend(all);
+    counts.into_iter().flat_map(parted).collect()
+}
+
+/// The same for a large upright window: at most `most` in a row.
+pub(crate) fn under_at_most(others: usize, most: usize) -> Vec<Vec<Row>> {
+    let mut all = Vec::new();
+    counts(others, 2, most, &mut Vec::new(), &mut all);
+    all.into_iter().flat_map(parted).collect()
+}
+
+/// Every way to part these rows by the cut, under a first video that stands alone.
+fn parted(list: Vec<usize>) -> Vec<Vec<Row>> {
+    let mut all = vec![vec![Row {
+        from: 0,
+        n: 1,
+        k: 1,
+    }]];
+    let mut from = 1;
+    for n in list {
+        let longer = |rows: Vec<Row>| {
+            (1..n.max(2)).map(move |k| {
+                let mut rows = rows.clone();
+                rows.push(Row { from, n, k });
+                rows
+            })
+        };
+        all = all.into_iter().flat_map(longer).collect();
+        from += n;
     }
-    found
+    all
 }
 
 fn counts(left: usize, low: usize, most: usize, list: &mut Vec<usize>, all: &mut Vec<Vec<usize>>) {
@@ -152,5 +164,19 @@ mod tests {
                 .iter()
                 .any(|rows| sizes(rows) == [1, 3, 4, 4])
         );
+    }
+    #[test]
+    fn a_tablet_has_at_most_three_in_a_row() {
+        let tablet = under_at_most(11, 3);
+        assert!(tablet.iter().any(|rows| sizes(rows) == [1, 2, 3, 3, 3]));
+        assert!(
+            tablet
+                .iter()
+                .all(|rows| sizes(rows).iter().sum::<usize>() == 12)
+        );
+        assert!(tablet.iter().flatten().all(|row| row.n <= 3));
+        assert_eq!(under_at_most(0, 3).len(), 1);
+        // One other video cannot have a row like that. The rule of the phone takes over.
+        assert!(under_at_most(1, 3).is_empty());
     }
 }
