@@ -30,6 +30,7 @@ function table2(grid) { const s = new Float64Array((COLS + 1) * (ROWS + 1)); for
 function corner(s, x, y) { x = Math.min(COLS, Math.max(0, x * COLS)); y = Math.min(ROWS, Math.max(0, y * ROWS)); const i = Math.min(COLS - 1, x | 0), j = Math.min(ROWS - 1, y | 0), f = x - i, g = y - j, a = j * (COLS + 1) + i, b = a + COLS + 1; return (s[a] * (1 - f) + s[a + 1] * f) * (1 - g) + (s[b] * (1 - f) + s[b + 1] * f) * g }
 const part = (s, x0, y0, x1, y1) => corner(s, x1, y1) - corner(s, x0, y1) - corner(s, x1, y0) + corner(s, x0, y0)
 const STILL = [[0, 0, 1]] // no edge moves
+const HALF = 1e5, LOST = 1e4 // a word that is cut in the middle, and the main person cut or gone, where neither may be
 const ENDS = .002 // so near to an edge of the panel, in panel heights, the picture ends there
 const EDGE = .03 // an edge is felt this far on both sides, as a part of the picture
 
@@ -37,7 +38,8 @@ const RING = Array.from({ length: 12 }, (_, k) => [.5 + Math.cos(k * Math.PI / 6
 
 // The best crops for a panel of aspect a: one for each distance in `needs` (in panel heights) that words must keep.
 // near: the crop that this one moves from. It stays as close to it as it can.
-export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10, most = 2.2, margin = PRICE.margin, dearer = 1, near = null, around = null, cover = null, shifts = STILL } = {}) {
+export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10, most = 2.2, margin = PRICE.margin, dearer = 1, near = null, around = null, cover = null, shifts = STILL, strict = false } = {}) {
+  // strict: at rest, which is the first of `shifts`, no word is cut in the middle and the main person stays. What breaks that wins only when nothing keeps it
   // cover: how far the picture must reach, when the cut will move over it. shifts: where the two sides will
   // stand, as [left, right, weight]: the cut moves over a picture, and a lit neighbour covers a part of it. In each of these places faces and words are whole, or not there
   const d = SLOPE / 2, x0 = sl ? -d : 0, wide = a + (sr ? d : 0) - x0, X0 = Math.min(x0, cover?.[0] ?? x0), WIDE = Math.max(x0 + wide, cover?.[1] ?? 0) - X0, R = q.ratio, base = Math.max(WIDE, R), eye = q.faces.length ? EYE : .5, first = q.faces[0], dear = first ? 1.2 : 4 // without a face nobody knows what matters, so as much as possible stays in sight
@@ -56,7 +58,8 @@ export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10
     if (cost >= limit) return
     let nobody = !!first
     for (let k = 0; k < q.faces.length; k++) { const f = q.faces[k], l = left + f.x * W, w = (f.r - f.x) * W, t = top + f.y * H, h = (f.b - f.y) * H; let worst = 0
-      for (const [dl, dr, weight] of shifts) { let out = 0, gap = 9; for (const [u, v] of RING) { const x = l + u * w, y = t + v * h, g = Math.min(y, 1 - y, x - L(y) - dl, E(y) + dr - x); if (g < -.006) out++; if (g < gap) gap = g }
+      for (const shift of shifts) { const [dl, dr, weight] = shift; let out = 0, gap = 9; for (const [u, v] of RING) { const x = l + u * w, y = t + v * h, g = Math.min(y, 1 - y, x - L(y) - dl, E(y) + dr - x); if (g < -.006) out++; if (g < gap) gap = g }
+        if (strict && !k && out > 1 && shift === shifts[0]) cost += LOST
         if (out) cost += weight * (out === 12 && k ? PRICE.away * dearer ** 2 : (k ? PRICE.half : PRICE.face) * out ** .8)
         else { const own = f.y < .02 || f.b > .98 || f.x < .02 || f.r > .98; if (gap < .03 && !own) cost += weight * (k ? 2 : PRICE.near) } worst = Math.max(worst, out); if (weight >= .9 && out < 5) nobody = false }
       if (worst && !k) cost += PRICE.eyes * Math.max(0, Math.abs(t + .42 * h - .48) - .12); else if (!worst) cost += 2.5 * Math.max(0, .2 * h - t) // a face that cannot be whole still shows its eyes; a whole one its hair
@@ -71,6 +74,7 @@ export function search(q, a, sl, sr, needs, { zooms = 16, across = 18, down = 10
     for (let j = 0; j < needs.length; j++) { const need = needs[j]; let c = cost
       for (let m = 0; m < n * S && c < best[j].cost; m++) { if (inside[m] >= need) continue
         const k = m % n, tiny = (q.words[k][3] - q.words[k][1]) * H < need * .57 // letters under 6 px are texture
+        if (strict && m < n && cut[m] && !tiny) c += HALF
         c += shifts[(m - k) / n][2] * dearer * (cut[m] || PRICE.room * (.25 + .75 * (need - inside[m]) / need)) * (tiny ? .12 : 1) }
       if (c < best[j].cost) best[j] = { cost: c, W, left, top }
       if (best[j].cost > worst) worst = best[j].cost }
@@ -98,9 +102,21 @@ export function price(q, w, h, sl, sr) { // read between two shapes; where the p
 // The crop of one real panel, in px: W is the width of the whole picture, left and top its corner from the corner of the panel.
 export function crop(q, w, h, sl, sr, near = null, light = false, reach = null, moves = null) { // light: the panel is lit, and a margin would show
   const shifts = moves ? moves.map(([a, b, v]) => [a / h, b / h, v]) : STILL, cover = reach && [reach[0] / h, reach[1] / h], a = w / h, needs = [NEED / h], n = near && { W: near.W / h, left: near.left / h, top: near.top / h, hold: near.hold ?? 1 }, margin = light ? 9 * PRICE.margin : PRICE.margin, dearer = light ? 2 : 1 // the light never shows less of a picture than the dark did
-  let c = search(q, a, sl, sr, needs, { zooms: 24, across: 24, down: 14, near: n, margin, dearer, cover, shifts })[0]
-  for (const s of [1, .3, .09]) { const next = search(q, a, sl, sr, needs, { near: n, margin, dearer, cover, shifts, around: { W: c.W, left: c.left, top: c.top, dz: .05 * s, dx: .08 * s, dy: .08 * s } })[0]; if (next.cost <= c.cost) c = next }
-  return { W: c.W * h, left: c.left * h, top: c.top * h, cost: c.cost, ...faults(q, w, h, sl, sr, c.W * h, c.left * h, c.top * h) } }
+  const find = strict => { let c = search(q, a, sl, sr, needs, { zooms: 24, across: 24, down: 14, near: n, margin, dearer, cover, shifts, strict })[0]
+  for (const s of [1, .3, .09]) { const next = search(q, a, sl, sr, needs, { near: n, margin, dearer, cover, shifts, strict, around: { W: c.W, left: c.left, top: c.top, dz: .05 * s, dx: .08 * s, dy: .08 * s } })[0]; if (next.cost <= c.cost) c = next }
+    return c }
+  const px = c => ({ W: c.W * h, left: c.left * h, top: c.top * h, cost: c.cost, ...faults(q, w, h, sl, sr, c.W * h, c.left * h, c.top * h) }), c = find(false); if (light || !halved(q, h, a, sl, sr, shifts[0], c)) return px(c)
+  const s = find(true); if (s.cost < LOST) return px(s)
+  const rest = moves?.slice(0, 1) ?? [[0, 0]], fills = c => c.W * c.W / q.ratio / (w * h), every = small(q, w, h, sl, sr, moves ?? rest), whole = fills(every) > 1 - SPARE ? every : small(q, w, h, sl, sr, rest), empty = 1 - fills(whole); // clear of the cut in every light, or if that is too small, where it waits first
+  return s.cost < HALF && empty > SPARE ? px(s) : { ...whole, cost: c.cost, ...faults(q, w, h, sl, sr, whole.W, whole.left, whole.top), small: true } }
+
+// HALF WORDS: a word in a waiting picture is whole or gone. Where the best crop cuts one, the best crop that cuts none and keeps the main
+// person is taken. Where there is none, the picture is shown whole and smaller, on black: it stands on its title, away from the cut. Only
+// where that would leave more than SPARE of the panel empty, a crop without the person and with every word whole is better.
+const SPARE = .45
+function halved(q, h, a, sl, sr, [dl, dr], { W, left, top }) { const H = W / q.ratio, L = y => (sl ? CUT * (y - .5) : 0) + dl, E = y => a + (sr ? CUT * (y - .5) : 0) + dr
+  return q.words.some(b => { const l = left + b[0] * W, t = top + b[1] * H, r = left + b[2] * W, u = top + b[3] * H, t1 = Math.max(0, t), u1 = Math.min(1, u); return (u - t) * h >= 6 && u > 0 && t < 1 && r > Math.min(L(t1), L(u1)) && l < Math.max(E(t1), E(u1)) && Math.min(t, 1 - u, l - Math.max(L(t1), L(u1)), Math.min(E(t1), E(u1)) - r) < -.004 }) }
+function small(q, w, h, sl, sr, moves) { const lean = SLOPE * h / 2, from = Math.max(0, ...moves.map(m => m[0])) + (sl ? lean : 0), to = w + Math.min(0, ...moves.map(m => m[1])) - (sr ? lean : 0), W = Math.min(to - from, h * q.ratio); return { W, left: sl ? to - W : from, top: h - W / q.ratio } }
 
 // THE LAW OF THE LIGHT: a lit picture cuts no face and none of its own words. `shapes` are the slots that it may take, the best first.
 // The first one that keeps the law and shows everybody and every word is taken; else the one that leaves out the least.

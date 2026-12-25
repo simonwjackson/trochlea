@@ -16,7 +16,7 @@ Port exactly first, with the same steps, and compare with `golden.json` (made by
 | `type.mjs` | Every size from the window, `CUT`, the room around letters | |
 | `titles.mjs`, `letters.json` | The width of text, breaking lines, shortening | type |
 | `crop.mjs` | Which part of a picture a panel shows | type |
-| `slide.mjs` | A narrowed picture slides until a face is whole | crop |
+| `slide.mjs` | A narrowed picture slides until the main person is whole, then no word is cut in the middle, then no other face is cut | crop |
 | `words.mjs` | How title, reason, Play and "Not for me" stand in a width | titles |
 | `page.mjs` | Rows, heights, the cut, and the crops that waiting pictures keep | all above |
 | `stand.mjs` | The light in the wide form, and `opens`: which side a row opens to | page |
@@ -87,6 +87,8 @@ In the tall form the words are chosen by what they leave empty: 3 for each px th
 | Top of a picture without a face | 14 for all of it, because of heads that nobody found |
 | Size, middle, eye level | 0 to 3 each |
 
+**Half words.** A word in a waiting picture is whole or gone. Where the best crop cuts one in the middle (`halved`), the search runs again with `strict`: a crop with half a word, or without the main person (more than one of the twelve points of the outline outside), only wins when there is no other. If there is none, the picture is shown whole and smaller on black (`small`): it stands on its title, away from the cut, and clear of the cut in every light, or if that leaves more than 45 % of the panel empty (`SPARE`), clear of it where it waits first. Only when even that is too small, a crop without the person and with whole words is taken. A small picture never slides, and sliding never cuts a word that was whole or gone.
+
 **The light.** `lawful` tries the slots, the best first, and takes the first in which nobody and no word is cut, left out, or too near to an edge that we cut. When none is free of that, it takes the one that loses least. If that still loses somebody or more than a third of the words (`LOSS`), the picture is shown whole and smaller (`inside`): its corner touches the cut, and it is never higher than the highest slot. Then the light on the wall starts at the picture, not at its panel.
 
 **The added margin** comes from `tools/prepare.py`, and only few pictures have one: 11 of 124 in seven days and the lists. `calm` allows it for an edge when
@@ -153,6 +155,7 @@ In the wide form `light` searches a crop for every video of the sheet, twice. Th
 | Broken tiers at rest | 0 |
 | The page rolls past its last title | 0 px |
 | Waiting pictures that zoom | 0 |
+| Words cut in the middle in waiting pictures, where the page rests | 0 |
 | Words that do not begin and end where their place does | 0 |
 
 A face counts as cut when a point of its outline lies more than 1.5 px outside. What the photograph itself cuts does not count.

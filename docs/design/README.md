@@ -71,7 +71,7 @@ Sizes lie on a line between two windows: `step = clamp(0, min((w - 450) / 830, (
 
 Words inside a picture keep 10.5 px to an edge that we cut, or they are not there. At the picture's own edge they stand as its maker put them.
 
-A picture gets painted room beside its words only where nobody can see it: the edge must be calm, one colour or a soft gradient (nothing in it further than 10 of 255 levels from that), and without a frame. Else it is shown as it is. A lit picture that would lose a person, or more than a third of its words, to the cut is shown whole and a little smaller, with the dark of the cut beside it.
+A picture gets painted room beside its words only where nobody can see it: the edge must be calm, one colour or a soft gradient (nothing in it further than 10 of 255 levels from that), and without a frame. Else it is shown as it is. A word in a waiting picture is whole or gone, never cut in the middle: where no crop can do that and keep the main person, the picture is shown whole and smaller, on black, standing on its title. A lit picture that would lose a person, or more than a third of its words, to the cut is shown whole and a little smaller, with the dark of the cut beside it.
 
 Two edges either touch, or stand clearly apart.
 
@@ -112,7 +112,7 @@ The white: from a mean light of 0.35 to 0.60 the factor goes from 1 to 0.92. At 
 | The light, wide form | 320 ms | `cubic-bezier(.3, 0, .1, 1)` | The row opens: downwards, or upwards when the light comes from above. The tapped picture stays |
 | The light over a picture, wide form | 260 ms | `cubic-bezier(.3, 0, .2, 1)` | It enters from the side where it was |
 | Words change | 80 ms out, 120 ms in | linear | |
-| A waiting picture that gets narrower | with its row | | It slides sideways until a face is whole. No zoom |
+| A waiting picture that gets narrower | with its row | | It slides sideways until the main person is whole and no word is cut in the middle. No zoom |
 
 With reduced motion everything changes at once. The page never moves by itself, except to follow the light.
 
@@ -236,5 +236,5 @@ node tools/build.mjs /tmp/day/material /tmp/day
 - At 360 x 780 empty places are up to 45 px higher than the picture beside them, and a page with a lit video is 1.8 windows long.
 - At 640 x 800 it is 2.2 windows long.
 - On a waiting picture faces and words may still be cut. Of 66 pictures with a face, 14 cut one at 486 x 1075 and 15 at 1280 x 800.
-- The rule knows faces and words, but no arrows or other marks in a picture.
+- The rule knows faces and words, but no arrows or other marks in a picture. Handwriting is not always found as words, so it may be cut.
 - The movements were judged in still frames, not on a phone.
