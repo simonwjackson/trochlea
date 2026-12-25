@@ -4,6 +4,7 @@ Every bundled font, model and picture is listed here with its source and licence
 
 | Own work | Made with | Licence |
 |---|---|---|
+| The icon, `packaging/trochlea.svg` | drawn by a script from the numbers of the design guide | GPL-3.0-or-later, as the source |
 | Pictures in `tests/material` | drawn by a script for this project | GPL-3.0-or-later, as the source |
 
 | From others | Where | Source | Licence |

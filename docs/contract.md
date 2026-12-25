@@ -262,7 +262,9 @@ The types stand in [`crates/screens/src/messages`](../crates/screens/src/message
 
 ## The night's work
 
-Once after 04:00, only while charging (D48): new videos of followed channels, then the picks, then their pictures, then the page. No stream is looked up at night, because its address ends after 6 hours. The result replaces yesterday's in one step.
+[app.md](app.md) says when it begins, which files it writes, and what happens when it is cut off.
+
+Once after 04:00, in the background only while charging, and at once when he opens the app (D48): new videos of followed channels, then the picks, then their pictures, then the page. No stream is looked up at night, because its address ends after 6 hours. The result replaces yesterday's in one step.
 
 ## Tests
 
