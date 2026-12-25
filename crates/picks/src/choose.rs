@@ -14,7 +14,7 @@ use crate::{
     new_page::{NewPage, tonight},
     night::{Answers, Asking, Checked, Limit},
     past::{Past, Watched},
-    plan::{self, BESIDE, CHECKS, HISTORY, REQUESTS, Seed, Why},
+    plan::{self, BESIDE, CHECKS, ENOUGH, HISTORY, REQUESTS, Seed, Why},
     pool::{self, Found, Offer, Standing},
     progress::Progress,
     rank::{Ranking, Strongest},
@@ -59,11 +59,17 @@ pub fn choose(
     let new = tonight(night, past, &mut asking)?;
     let background = asking.background(REQUESTS)?;
 
-    let newest: Vec<_> = new
+    let mut newest: Vec<_> = new
         .videos
         .iter()
         .map(|(channel, cards)| (channel.clone(), names(cards)))
         .collect();
+    if watched.len() + newest.iter().map(|(_, videos)| videos.len()).sum::<usize>() < ENOUGH {
+        // A feed has fifteen videos, and that is little for somebody who follows one channel. Its list has a hundred.
+        for (channel, cards) in asking.lists(&new.followed, REQUESTS - CHECKS)? {
+            add(&mut newest, channel, names(&cards));
+        }
+    }
     let seeds = plan::seeds(&watched, &newest, &new.turn, BESIDE, night.day);
     // He may delete a video while the night runs. Then nothing more is written about it (D31).
     let gone = |seed: &Seed| match seed.why {
@@ -130,6 +136,24 @@ pub fn choose(
         "the day is chosen"
     );
     Ok(set)
+}
+
+/// Puts more videos of a channel behind those that are known.
+fn add(
+    newest: &mut Vec<(Channel, Vec<(VideoId, String)>)>,
+    channel: Channel,
+    more: Vec<(VideoId, String)>,
+) {
+    match newest.iter_mut().find(|(known, _)| known.id == channel.id) {
+        Some((_, videos)) => {
+            for video in more {
+                if videos.iter().all(|known| known.0 != video.0) {
+                    videos.push(video);
+                }
+            }
+        }
+        None => newest.push((channel, more)),
+    }
 }
 
 fn names(cards: &[Card]) -> Vec<(VideoId, String)> {

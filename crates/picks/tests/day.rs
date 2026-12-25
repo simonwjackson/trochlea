@@ -63,6 +63,21 @@ fn d11_twelve_videos_of_twelve_channels_and_at_least_four_he_does_not_follow() {
 }
 
 #[test]
+fn d44_one_followed_channel_is_enough_for_twelve() {
+    for of in [12, 61, 333] {
+        let shelf = Shelf::of([of], []);
+        for date in 14..28 {
+            let folder = tempfile::tempdir().unwrap();
+            let now = morning(date);
+            let (youtube, asked, _) = youtube(&now, Goes::Well, folder.path());
+            let set = choose(&night(now), &shelf, &youtube, folder.path()).unwrap();
+            assert_eq!(set.twelve.len(), 12, "channel {of} on the {date}th");
+            assert!(asked.others() < 100, "{asked:?}");
+        }
+    }
+}
+
+#[test]
 fn d11_followed_channels_compete_and_get_no_sure_place() {
     let shelf = Shelf::of(0..200, (0..60).map(|n| (n * 3, 30)));
     let new = |date| {

@@ -11,7 +11,8 @@
 //! - **The channels he follows** come round, [`FOLLOWED`] each night, each with its newest videos.
 //! - **What he watched earlier** comes round in at most [`MONTH`] nights, one channel after the other.
 //!
-//! Each channel gives one video first. When places are left, it gives its next one, up to [`DEEP`].
+//! Each channel gives one video first. When places are left, it gives its next one, up to [`DEEP`]. Somebody who follows
+//! one channel has few videos to start from even then, so they go on until the night asks about [`ENOUGH`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,6 +42,9 @@ const FOLLOWED: usize = 20;
 /// In how many nights everything has had its turn.
 const MONTH: usize = 28;
 const DEEP: usize = 5;
+/// So many videos to start from give a page of twelve. Five of one channel lead to 40 others, and only a seventh of what
+/// they offer belongs to the day (D30): six picks on average, on a real night.
+pub(crate) const ENOUGH: usize = 40;
 
 /// How much of his history the plan needs at most: every place of a month, and more than one video for some.
 pub(crate) const HISTORY: u32 = 4000;
@@ -233,8 +237,15 @@ pub(crate) fn seeds(
     let earlier = part_of(&earlier, left, number(day));
 
     let (mut chosen, mut known) = (Vec::new(), BTreeSet::new());
-    for depth in 0..DEEP {
-        for seeds in latest.iter().chain(&followed).chain(&earlier) {
+    let all = || latest.iter().chain(&followed).chain(&earlier);
+    let deepest = all().map(Vec::len).max().unwrap_or_default();
+    for depth in 0..deepest {
+        let places = if depth < DEEP {
+            places
+        } else {
+            places.min(ENOUGH)
+        };
+        for seeds in all() {
             if let Some(seed) = seeds.get(depth)
                 && chosen.len() < places
                 && known.insert(seed.video.clone())

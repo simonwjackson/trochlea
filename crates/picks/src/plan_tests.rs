@@ -107,6 +107,21 @@ fn few_channels_give_several_videos_each() {
 }
 
 #[test]
+fn d44_one_channel_gives_as_many_videos_as_a_page_needs() {
+    // Of fifteen in a feed all are asked about, and of a hundred in a list only some.
+    for (videos, asked) in [(15, 15), (100, ENOUGH)] {
+        let newest = vec![(
+            channel(1),
+            (0..videos).map(|n| (video(1, n), String::new())).collect(),
+        )];
+        let turn = Turn::of(&[channel(1)], FEEDS, day(0));
+        let seeds = seeds(&[], &newest, &turn, BESIDE, day(0));
+        assert_eq!(seeds.len(), asked);
+        assert_eq!(seeds[0].video, video(1, 0), "the newest first");
+    }
+}
+
+#[test]
 fn a_followed_channel_is_asked_in_every_round_and_the_windows_touch() {
     let zone = TimeZone::fixed(jiff::tz::offset(-7));
     for count in [0, 1, 36, 300, 301, 700] {
