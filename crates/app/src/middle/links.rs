@@ -61,10 +61,7 @@ impl Middle {
                     }),
                     Ok(Led::Elsewhere) => middle.goes_elsewhere(link.clone()),
                     // The page of a playlist has a way to try again, and no other page can say what happened to a link.
-                    Err(why) => middle.tell(Tell::Link(Link::Playlist {
-                        title: String::new(),
-                        videos: Listing::Trouble(why),
-                    })),
+                    Err(why) => middle.leads_to_a_playlist(String::new(), Listing::Trouble(why)),
                 }
             },
         );
@@ -83,10 +80,14 @@ impl Middle {
         if link.starts_with("https://") || link.starts_with("http://") {
             self.open_with_the_desktop(link);
         } else {
-            self.tell(Tell::Link(Link::Playlist {
-                title: String::new(),
-                videos: Listing::Trouble(Trouble::NotFound),
-            }));
+            self.leads_to_a_playlist(String::new(), Listing::Trouble(Trouble::NotFound));
         }
+    }
+
+    /// Opens the page of a playlist. The window asks for every other page, and not for this one: its videos come with it.
+    /// So nobody else says that he left the video that was open.
+    pub(crate) fn leads_to_a_playlist(&mut self, title: String, videos: Listing) {
+        self.goes_to_a_page();
+        self.tell(Tell::Link(Link::Playlist { title, videos }));
     }
 }

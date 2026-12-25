@@ -10,8 +10,8 @@ use trochlea_core::{Channel, ChannelId, Named, Pick, Playable, Reason, Trouble, 
 use trochlea_library::{Library, PAGE, Refusal as Refused};
 use trochlea_picks::{Reads, more_like_this};
 use trochlea_screens::messages::{
-    FollowedChannel, Length, Link, Listing, More, Page, Refusal, RefusedThing, Row, Search,
-    SettingsNow, Tell, When,
+    FollowedChannel, Length, Listing, More, Page, Refusal, RefusedThing, Row, Search, SettingsNow,
+    Tell, When,
 };
 use trochlea_youtube::{self as youtube, Card, ListId, Listed, Next, YouTube};
 
@@ -126,8 +126,7 @@ impl About {
         }
     }
 
-    /// `leads`: a playlist opens its page with this. Later it only says what stands there.
-    fn tell(self, listing: Listing, follows: bool, leads: bool) -> Tell {
+    fn tell(self, listing: Listing, follows: bool) -> Tell {
         match self {
             Self::Search(search) => Tell::Found(search, listing),
             Self::Channel(channel) => Tell::Channel {
@@ -135,10 +134,6 @@ impl About {
                 follows,
                 videos: listing,
             },
-            Self::Playlist { name, .. } if leads => Tell::Link(Link::Playlist {
-                title: name,
-                videos: listing,
-            }),
             Self::Playlist { .. } => Tell::Playlist(listing),
         }
     }
@@ -333,12 +328,13 @@ impl Middle {
     /// What stands in a list now. The page of a playlist opens with its name, and only a link has one. So he is led there
     /// until its videos came, or did not.
     fn tell_list(&mut self, about: About, listing: Listing, follows: bool) {
-        let mut leads = false;
-        if matches!(about, About::Playlist { .. }) {
-            leads = self.lists.leads;
-            self.lists.leads &= listing == Listing::Looking;
+        match about {
+            About::Playlist { name, .. } if self.lists.leads => {
+                self.lists.leads = listing == Listing::Looking;
+                self.leads_to_a_playlist(name, listing);
+            }
+            about => self.tell(about.tell(listing, follows)),
         }
-        self.tell(about.tell(listing, follows, leads));
     }
 
     /// He went somewhere else. A playlist that is still on its way does not take him back.
