@@ -156,6 +156,10 @@ list.quick(&Window, goes_on) -> Shelf                                    // whil
 list.light(&mut Shelf, video, Side) -> Option<Lit { sheet, stand }>      // the light on one video
 list.opens(&mut Shelf, before: &Lit, video, scroll, height) -> Option<(Lit, Opening)>
 shelf.sheets() -> &[Sheet]    sheet.videos()    sheet.asleep()    shelf.tops(Option<&Lit>) -> Vec<f64>    shelf.length(Option<&Lit>)
+
+crop(&Picture, (width, height), Leans { left, right }, lit: bool) -> Pictured   // one panel with nothing around it
+shorten(title) -> &str    lines(text, n, wide) -> Option<Lines { lines, width }>
+room(size) -> f64    CAP    DOWN    SLOPE    scale.plate()               // distances to letters, the lean, and how high Play is
 ```
 
 - `prepare` writes `night.jpg`, `lit.jpg`, `gone.jpg` and `glow.jpg` into the folder `out`. All places are parts of `size`. `own` is where the picture lies without the margin that its words got.
@@ -167,6 +171,8 @@ shelf.sheets() -> &[Sheet]    sheet.videos()    sheet.asleep()    shelf.tops(Opt
 - A list is made of sheets, 34 px apart, each with its own cut. Only the sheet with the light changes: a `Lit` has that sheet, and all others stay as `sheet.asleep` says, moved to `shelf.tops`. Places and numbers in a sheet begin at that sheet.
 - With `goes_on` a list shows only full rows, so nothing moves when more videos come. Give the last `Shelf` back, and only the new sheets are worked out. After `change`, too.
 - `Listed` is a `Shape` and what the quiet line under its title says: day, channel, age. The first video of a day says the day. In a list `refuse` is "Put away" or "Follow", or an empty text where nothing stands; the room is the same.
+- `crop` is for a picture outside of a page, such as the one beside a list of words. `width` is that at half the height. A lit panel gets what the guide gives it there, and over the full width what a lit picture has on a phone. A waiting panel that does not touch the cut gets what it has on a page. At the cut it gets what it would have if the cut never moved, so on a page it may lie a little differently.
+- `lines` breaks a text into just so many lines, the widest as narrow as it can be. It gives nothing when there are fewer words than lines. `wide` is mostly `measure`.
 - The screens draw with the three font files of `layout` (`PAGE`, `PAGE_STRONG`, `PAGE_TIGHT`). Its widths are sums of letters without kerning. With kerning none of 251 real texts was wider, and some were up to 1.8 % narrower. All leaning lines use its `CUT`.
 
 ## stream and player
