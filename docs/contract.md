@@ -164,9 +164,10 @@ shorten(title) -> &str    lines(text, n, wide) -> Option<Lines { lines, width }>
 room(size) -> f64    CAP    DOWN    SLOPE    scale.plate()               // distances to letters, the lean, and how high Play is
 ```
 
-- `prepare` writes `night.jpg`, `lit.jpg`, `gone.jpg` and `glow.jpg` into the folder `out`. All places are parts of `size`. `own` is where the picture lies without the margin that its words got.
+- `prepare` writes `night.jpg`, `lit.jpg`, `gone.jpg` and `glow.jpg` into the folder `out`. All places are parts of `size`. `own` is where the picture lies without the margin that its words got. Few pictures have one: only an edge that is calm is continued.
 - `layout` is a port of `docs/design/layout`, which the design guide owns, and gives the same pages. The guide's JavaScript wrote what its test compares with.
 - A `Page` is plain data with every light in it, so a tap calculates nothing. A `Stand` gives every place in px: pictures, titles, the words in the light, and the cut.
+- A picture need not fill its panel. `Pictured.inside` says that all of it is in sight and smaller than the panel, and the rest of the panel is black. That can be so in the light, and also while a picture waits: a word in a waiting picture is whole or gone, and where no crop keeps that and the main person, the picture is shown whole. Light and shade begin at the picture then, not at its panel.
 - A `Day` keeps what no window changes, so its second page is faster. It can go to another thread, but two threads need a clone each.
 - `Shape` has the words as they are drawn: "Nothing more from ..." and "Undo" for a refused video, "Opens in the browser" for one that does. The layout only finds room for them.
 - In endless mode every twelve videos are a `Day` of their own. One page has the light, and the others show `page.asleep`. All of its places begin at the top of that page.
