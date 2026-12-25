@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Trochlea
-Comment=Twelve videos a day, and then it ends
+Comment=Twelve videos a day, chosen for you
 Exec=trochlea %u
 Icon=trochlea
 Terminal=false

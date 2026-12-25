@@ -29,7 +29,7 @@ runCommand "trochlea-${program.version}"
     # See media.nix. One path to them brings back 900 MB.
     disallowedRequisites = media.whole;
     meta = {
-      description = "Twelve videos a day, and then it ends";
+      description = "Twelve videos a day, chosen for you";
       homepage = "https://github.com/simonwjackson/trochlea";
       license = lib.licenses.gpl3Plus;
       mainProgram = "trochlea";

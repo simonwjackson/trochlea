@@ -1,5 +1,5 @@
 {
-  description = "Trochlea: twelve videos a day, and then it ends";
+  description = "Trochlea: twelve videos a day, chosen for you";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

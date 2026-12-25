@@ -1,6 +1,6 @@
 # Rules for this repository
 
-Trochlea is a native YouTube app for Linux. Its first page offers twelve videos a day, and then it ends.
+Trochlea is a native YouTube app for Linux. Its first page offers twelve videos a day, chosen for him.
 
 Read [docs/product](docs/product) for what the app does and why, and [docs/design](docs/design) for how it looks and moves. A later decision wins over an earlier one. If neither answers a question, the answer is "not decided": write down the choice you made and the reason.
 
