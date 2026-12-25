@@ -17,7 +17,8 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
   const beyond = tail && add(root, '<div class="abs beyond"></div>', { left: 0, top: 0, width: W, height: tail }); if (tail) { endless(beyond, T, after, last); for (const s of stands) for (const k in s) s[k].page = s[k].length, s[k].length += tail }
 
   let S = null
-  function say(from, now) { const s = S.words, words = said.reverse()[0], old = said[1]; old.classList.remove('on'); words.innerHTML = ''; put(words, { transition: 'none', opacity: 0, transform: `translateY(${from}px)` }); words.classList.add('on')
+  // from: how far the row of the new words stood from where it goes. gone: how far the row of the old ones goes. In the tall form words ride with their row
+  function say(from, now, gone = 0) { const s = S.words, words = said.reverse()[0], old = said[1]; old.classList.remove('on'); if (gone && !now) old.style.transform = `translateY(${px(gone)})`; words.innerHTML = ''; put(words, { transition: 'none', opacity: 0, transform: `translateY(${from}px)` }); words.classList.add('on')
     text(words, s.title.lines, { x: s.title.x, y: s.title.y, size: s.title.size, lead: s.title.lead, kind: 'strong title', color: s.refused ? 'var(--third)' : '' })
     const mine = day[S.lit], word = mine.no ?? no, sign = mine.follows === undefined ? '' : mine.follows ? 'check' : 'plus', f = s.facts, follow = f.why[0]?.startsWith('↗ ') && f.why[0].slice(2); if (s.refused) press(words, f.who.join(' '), { x: f.x, mid: f.y + CAP * f.size / 2, size: f.size, color: 'var(--second)', mark: mine.away ? 'check' : 'shut', eye: Math.round(1.3 * f.size) })
     else { const name = text(words, f.who, { x: f.x, y: f.y, size: f.size, lead: T.fact.lead, kind: `channel ${f.font === 'tight' ? 'tight' : ''}`, color: 'var(--second)' })
@@ -61,7 +62,7 @@ function firstPage(view, P, day, stands, { start = 0, clock = '07:10', scrolled 
     if (forced && forced !== way.side && !P.tall) { way.side = forced; way.scroll = from } S = stands[i][way.side]; root.style.height = Math.max(P.window, S.length, way.scroll + P.window) + 'px'; scroll.scrollTop = way.scroll; const slid = scroll.scrollTop - from
     if (slid && !now) { put(root, { transition: 'none', transform: `translateY(${slid}px)` }); root.offsetHeight; put(root, { transition: '', transform: 'none' }) }
     // Words never arrive later than their row. When the row opens upwards they ride up with it, out from under its old place; when it opens downwards the next row uncovers them.
-    say(before && S.side === 'above' && S.row !== r0 ? S.zone.h * .5 : 0, now); place(before, now); if (!P.tall) see(now); tell() }
+    const ride = P.tall && before; say(ride ? before.rows[S.row] - S.rows[S.row] : before && S.side === 'above' && S.row !== r0 ? S.zone.h * .5 : 0, now, ride ? S.rows[r0] - before.rows[r0] : 0); place(before, now); if (!P.tall) see(now); tell() }
   function see(now) { if (!long) return; const p = S.panels[S.lit], z = S.words, top = Math.min(p.y, S.zone.y), foot = Math.max(p.y + p.h, z.plate.y + z.plate.h, z.no ? z.no.y + 8 : 0) + 14, s = scroll.scrollTop, to = top < s ? top : foot > s + P.window ? foot - P.window : s; if (Math.abs(to - s) > 1) scroll.scrollTo({ top: to, behavior: now ? 'auto' : 'smooth' }) }
 
   // A hand moves the light, and only when it means to. See intent.js

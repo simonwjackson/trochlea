@@ -107,7 +107,7 @@ The white: from a mean light of 0.35 to 0.60 the factor goes from 1 to 0.92. At 
 | What | Time | Curve | What moves |
 |---|---|---|---|
 | The light, tall form | 360 ms | `cubic-bezier(.32, 0, .16, 1)` | Everything above the row slides up as one, and the picture is lying there. The row stays, unless the picture or its words would be out of sight: then the page rolls that much farther |
-| Its words, tall form | 160 ms, after 120 ms | linear | They come where the picture waited, which goes out at once |
+| Its words, tall form | 160 ms, after 120 ms | linear | They come where the picture waited, which goes out at once, and ride with their row from the first moment. The words that go do the same |
 | Its glow, tall form | 200 ms, after 160 ms | linear | The old one goes in 110 ms |
 | The light, wide form | 320 ms | `cubic-bezier(.3, 0, .1, 1)` | The row opens: downwards, or upwards when the light comes from above. The tapped picture stays |
 | The light over a picture, wide form | 260 ms | `cubic-bezier(.3, 0, .2, 1)` | It enters from the side where it was |
@@ -229,12 +229,13 @@ node tools/build.mjs /tmp/day/material /tmp/day
 | `contrast.py` | Can every word be read on what lies behind it |
 | `touch-test.py` | Does everything answer on 44 px |
 | `tap-test.py`, `intent-test.py` | Does a second tap do no harm, and does the mouse reach Play |
+| `move-test.py` | Do words stay on their row while the light moves |
 | `open-test.py` | Does every page open, and does it stop rolling at its end |
 
 ## What is known to be weak
 
 - At 360 x 780 empty places are up to 45 px higher than the picture beside them, and a page with a lit video is 1.8 windows long.
 - At 640 x 800 it is 2.2 windows long.
-- On a waiting picture faces and words may still be cut. Of 66 pictures with a face, 14 cut one at 486 x 1075 and 15 at 1280 x 800.
+- On a waiting picture a face may still be cut where the page rests, and a word while another video is lit. Of 66 pictures with a face, 14 cut one at 486 x 1075 and 13 at 1280 x 800.
 - The rule knows faces and words, but no arrows or other marks in a picture. Handwriting is not always found as words, so it may be cut.
 - The movements were judged in still frames, not on a phone.
