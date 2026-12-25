@@ -14,7 +14,7 @@ import { needs, price as titlePrice, set, shorten, STEPS } from './titles.mjs'
 import { arrange } from './words.mjs'
 import { beside, light } from './stand.mjs'
 import { slid } from './slide.mjs'
-import { lightTall } from './tall.mjs'
+import { lightTall, SHARE } from './tall.mjs'
 
 // ---- rank. Size tells how strongly a video is recommended, in three tiers. No video is larger than one in a higher tier.
 export const tier = i => i === 0 ? 0 : i < 4 ? 1 : 2
@@ -22,11 +22,16 @@ const WANT = [[2.0, 2.6], [1.42, 1.45], [.86, .8]] // the area of each tier agai
 const CLOSE = 1.3                     // inside a tier the largest is at most this much larger than the smallest
 const WIDE = 16 / 9, FLAT = 2.45, TALL = 1.3 // a picture that is flatter or taller than this loses too much
 const ALONE = .5                      // the first video stands alone where it takes no more of the window than this when it is whole
+// A LARGE UPRIGHT WINDOW is one where the first video stands alone and that is at least UPRIGHT px wide: a tablet, a turned screen. There
+// the page is seen at once, as on a desktop: the rows under the first video share the height that is left, with up to three in a row, and four only where three do not fit.
+const UPRIGHT = 800, MANY = [3, 4]
+export const upright = T => T.w >= UPRIGHT
 
 // ---- what a page costs. Pictures that cut nothing cost 0 to 3 each
 const RANK = 3600, SPREAD = 40, WORDY = 2.6         // a broken tier; a tier that is not close; a title that loses words
 const LONGER = 90, AT_ONCE = 250      // what it costs to put the end farther away; what it is worth to see all twelve at once
 const TOO_WIDE = 2.5                  // for each px that a lit picture lacks to be whole
+const GROWS = 400, UPRIGHTS = 150, EMPTY = 400 // only in a large upright window: a picture that hardly grows in the light; one that is higher than wide; the part of the window that a day with fewer videos leaves empty
 const OFF_CENTRE = 1500               // on a wide window the cut runs near the middle, so that both sides hold pictures
 
 export const video = (v, picture) => ({ ...v, short: shorten(v.title) + (v.state === 'browser' ? '\u00a0↗' : ''), look: look(picture) })
@@ -35,6 +40,7 @@ export const sum = v => v.reduce((a, b) => a + b, 0)
 export function page(videos, view, want = {}) {
   const T = type(view), size = T.title.size; for (const v of videos) (v.needs ??= {})[size] ??= needs(v.short, size, 2)
   const window_ = T.h - T.top - T.bottom - T.foot, alone = T.w / WIDE <= ALONE * window_
+  if (alone && upright(T)) for (const many of MANY) { const D = best([...counts(videos.length - 1, 2, many)].flatMap(parted).map(rows => start(videos, T, window_, rows, { alone }))); if (D) return lightTall(D) } // else, with very large text, it rolls
   if (alone) return lightTall(best(under(videos.length - 1, T.w, want.rows).map(rows => start(videos, T, window_, rows, { alone, long: true }))))
   const all = [...patterns(videos.length, most(T))], whole = best(all.map(rows => start(videos, T, window_, rows, {})))
   if (whole && (whole.total < 90 || videos.length < 12)) return light(whole)
@@ -52,7 +58,9 @@ export function* patterns(N, most) { const go = function* (left, low, rows) { if
 const LEAST = 170
 export function under(M, W, only) { if (!M) return [[{ from: 0, n: 1, k: 1 }]] // one video: nothing to part, so no cut
   const widest = Math.max(2, Math.floor(W / LEAST)), all = only ? [[...only].slice(1).map(Number)] : widest > 2 && M > 1 ? [...counts(M, 2, widest)] : [M < 2 ? [M] : [...Array((M - (M % 2 ? 3 : 0)) / 2).fill(2), ...(M % 2 ? [3] : [])]]
-  return all.flatMap(list => { let out = [[{ from: 0, n: 1, k: 1 }]], from = 1; for (const n of list) { const f = from; out = out.flatMap(rows => Array.from({ length: Math.max(1, n - 1) }, (_, k) => [...rows, { from: f, n, k: k + 1 }])); from += n } return out }) }
+  return all.flatMap(parted) }
+// Every way to part these rows by the cut, under a first video that stands alone
+function parted(list) { let out = [[{ from: 0, n: 1, k: 1 }]], from = 1; for (const n of list) { const f = from; out = out.flatMap(rows => Array.from({ length: Math.max(1, n - 1) }, (_, k) => [...rows, { from: f, n, k: k + 1 }])); from += n } return out }
 function* counts(M, low, most) { if (!M) { yield []; return } for (let n = low; n <= Math.min(most, M); n++) for (const rest of counts(M - n, n, most)) yield [n, ...rest] }
 
 // ---- 2. the first guess for a pattern of rows, and what may move from there
@@ -64,8 +72,15 @@ function start(videos, T, window_, rows, { alone = false, long = false }) { cons
 // What the row in the light gets on top of its own height, before it is known exactly: the words of the video that asks for the most
 function estimate(D) { const { T, W, videos } = D, side = W / 2 - 2 * T.pad - 4; return T.words.top + T.words.low + Math.max(0, ...videos.slice(D.alone ? 1 : 0).map(v => (v.blocks ??= {})[Math.round(side)] ??= arrange(v, T, side).h)) }
 // A page that is seen at once: its rows share what the words leave. With few videos it ends before the window does.
-function fit(D) { const free = D.window - sum(captions(D)) - D.extra, now = sum(D.heights), lowest = sum(D.rows.map(r => D.W / r.n / 2.75)), highest = sum(D.rows.map(r => D.W * (r.n === 1 ? .6 : 1 / r.n) / (D.N < 12 ? WIDE : 1.5))); if (free < lowest || D.N === 12 && free > highest * 1.05) return false
+function fit(D) { if (D.alone) return fitUnder(D)
+  const free = D.window - sum(captions(D)) - D.extra, now = sum(D.heights), lowest = sum(D.rows.map(r => D.W / r.n / 2.75)), highest = sum(D.rows.map(r => D.W * (r.n === 1 ? .6 : 1 / r.n) / (D.N < 12 ? WIDE : 1.5))); if (free < lowest || D.N === 12 && free > highest * 1.05) return false
   D.heights = D.heights.map(h => h * Math.min(free, highest) / now); return true }
+const litArea = (D, q) => (D.W * SHARE) ** 2 / clamp(1.3, q.whole, 2.1)
+// The same under a first video that stands alone and keeps its height. A full day takes no rows that would leave the foot of the window empty
+function fitUnder(D) { const [first, ...low] = D.heights, own = D.rows.slice(1), free = D.window - first - sum(captions(D)) - firstOpens(D), highest = sum(own.map(r => D.W / r.n / (D.N < 12 ? WIDE : 1.45))); if (free < sum(own.map(r => D.W / r.n / 2.75)) || D.N === 12 && free > highest * 1.05) return false
+  const k = Math.min(free, highest) / sum(low); D.heights = [first, ...low.map(h => h * k)]; return true }
+// What a first video that stands alone needs under it for its words, on top of the place of its title
+export const firstOpens = D => { const { T, videos } = D, side = D.W - 2 * T.pad; return Math.max(20, T.words.top + arrange(videos[0], T, side).h + T.words.low - captions(D)[0]) }
 const wanted = D => { const at = ([a, b]) => a + (b - a) * D.T.step, first = D.alone ? 1 : 0, w = D.videos.map((_, i) => at(WANT[tier(i)]) * (tier(i) ? .985 ** i : 1)), area = sum(D.heights.slice(first)) * D.W, all = sum(w.slice(first)); return w.map((v, i) => i < first ? D.heights[0] * D.W : area * v / all) }
 // Where the cut would stand if every row had its own, and how far one straight line is from that
 const cutRows = D => D.rows.map((_, r) => r).filter(r => !(D.alone && !r))
@@ -116,7 +131,10 @@ function cost(D) { const { T, videos } = D, last = D.rows.length - 1, down = wai
   // a picture that is alone on its side is as wide as its side. If it cannot be whole in the light without a higher row, every row pays for that
   if (!D.alone) for (const p of down) { const { k, n } = D.rows[p.row], most = p.h + captions(D)[p.row] + T.grow; if ((sideOf(D, p.i) > 0 ? k : n - k) === 1) c += TOO_WIDE * Math.max(0, p.w / videos[p.i].look.whole - most) }
   for (let r = 1; r <= last; r++) if (D.heights[r] > D.heights[r - 1] * 1.02) c += 30 * Math.log(D.heights[r] / D.heights[r - 1])
-  if (D.W > 900) c += OFF_CENTRE * Math.max(0, Math.abs(D.c / D.W - .5) - .08)
+  // in a large upright window a waiting picture is at most half as large as in the light, and no narrower than it is high
+  if (D.alone && upright(T)) for (const p of down.slice(1)) c += GROWS * Math.max(0, Math.log(2.1 * p.w * p.h / litArea(D, videos[p.i].look))) + UPRIGHTS * Math.max(0, Math.log(1.15 * p.h / Math.min(p.w, up[p.i].w)))
+  if (D.alone && !D.long && D.N < 12) c += EMPTY * Math.max(0, 1 - lengthOf(D, 0) / D.window)
+  if (D.W > 900 && !(D.alone && upright(T))) c += OFF_CENTRE * Math.max(0, Math.abs(D.c / D.W - .5) - .08)
   if (D.long) c += LONGER * Math.log(Math.max(1, lengthOf(D, 0) / D.window)) + (D.alone ? 0 : 120 * Math.max(0, Math.log((D.heights[0] + D.extra + 60) / (.76 * D.window))))
   return D.total = c }
 function shape(D, i, w, h) { const off = Math.log(w * h / D.want[i]), r = w / h; return (D.alone ? 1 : 3) * Math.abs(off) + 1.6 * Math.abs(Math.log(r / WIDE)) ** 1.5 + 150 * Math.max(0, Math.log(r / FLAT)) + 34 * Math.max(0, Math.log(TALL / r)) + 30 * Math.max(0, Math.log(D.minW / w)) + 60 * Math.max(0, Math.log((72 + 40 * D.T.step) / h)) }

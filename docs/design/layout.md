@@ -38,6 +38,17 @@ The **tall form** is for windows where the first video, over the full width and 
 
 Three tiers: number 1, numbers 2 to 4, and the rest. At rest no video is larger than one in a higher tier.
 
+### Large upright windows
+
+A tall window that is at least 800 px wide (`upright` in `page.mjs`), such as a tablet at 1232 x 1973, has the tall form with four differences, because the phone's rule would leave 40 % of it black there:
+
+1. The page is seen at once. The first video keeps its full width, and the rows under it share all the height that is left (`fitUnder`). A picture is never higher than its width in an even row / 1.45, and never lower than that width / 2.75. A full day takes no rows that would leave the foot empty. With fewer than twelve videos the page may end before the window does.
+2. At most three pictures stand in a row, and four only when no page with three fits (820 x 1180). If four do not fit either, with very large text, the phone's rule is used and the page rolls.
+3. A lit picture is whole and stands above its row, as on a phone, but over three quarters of the width (`SHARE`) and at the edge of its own side of the cut (`opened`). So the first video stays in sight, and the light has dark ground to fall on. The first video itself keeps the full width.
+4. Two more prices keep the light clear: 400 x ln(2.1 x waiting area / lit area) for a picture that would hardly grow, and 150 x ln(1.15 x height / width) for one that is higher than wide, each only above 0. The price for a cut off the middle does not count there. With fewer than twelve videos the empty part of the window costs 400, so pairs win over small rows of three.
+
+Lists as pictures have at most three in a row in every tall window, and the same three quarters in the light.
+
 ## How a page is found
 
 1. List every pattern of rows, and for each how many stand left of the cut.
@@ -143,7 +154,7 @@ With fewer steps a row or the cut moves by 9 px on average and 40 at most, and o
 
 In the wide form `light` searches a crop for every video of the sheet, twice. That took 2 to 3 s in Node for twenty videos. Work it out for the video that gets the light, or on several threads.
 
-`golden-lists.json` holds New and Search with the invented day, at 486x1075 and 1280x800, for four lights. `tools/try-lists.mjs` tries every light at all sizes.
+`golden-lists.json` holds New and Search with the invented day, at 486x1075, 1280x800, 1232x1973 and 1973x1232, for four lights. `tools/try-lists.mjs` tries every light at all sizes.
 
 ## What must hold
 

@@ -14,10 +14,11 @@ import { CAP, CUT, SLOPE, clamp, room, slot } from './type.mjs'
 import { crop } from './crop.mjs'
 import { set } from './titles.mjs'
 import { arrange, inPlace, place, placeIn } from './words.mjs'
-import { captionBox, captions, held, lineAt, rowPanels, sideOf, sum, titles, tops } from './page.mjs'
+import { captionBox, captions, firstOpens, held, lineAt, rowPanels, sideOf, sum, titles, tops, upright } from './page.mjs'
 import { slid } from './slide.mjs'
 
 export const ABOVE = 4, BELOW = 20  // px between the lit picture and what stands over it (titles have their own room already), and the row under it
+export const SHARE = 3 / 4  // of the width: a lit picture in a large upright window. Over the full width it would push the first video out of sight
 const LOW = 18               // px between the last word and the next row
 const LONGER = .25           // what each px costs that the page gets longer
 const HOLE = 3, GIVES = .9   // what an empty place costs, for each px that it is higher than the picture that waits beside it; what each px costs that the cut gives way
@@ -25,14 +26,15 @@ const HOLE = 3, GIVES = .9   // what an empty place costs, for each px that it i
 const rowOf = (D, i) => D.rows.findIndex(q => i >= q.from && i < q.from + q.n)
 
 export function lightTall(D) { const { T, videos } = D
-  D.first = Math.max(20, T.words.top + arrange(videos[0], T, D.W - 2 * T.pad).h + T.words.low - captions(D)[0])
+  D.first = firstOpens(D)
   titles(D); D.give = videos.map(() => 0); D.more = videos.map(() => 0); D.words = []
   for (let i = 1; i < D.N; i++) { const best = wording(D, i); D.words[i] = best; D.give[i] = best.give; D.more[i] = best.more }
   held(D); D.big = videos.map((v, i) => i && v.state !== 'refused' ? whole(D, v.look) : null) // a refused video has nothing to open: its row stays shut, and Undo stands in its place
  ; return D }
 
-// The lit picture: exactly as it was published, over the full width
-export function whole(D, q) { const [l, t, r] = q.own, W = D.W / (r - l), h = D.W / clamp(1.3, q.whole, 2.1); return Math.abs(D.W / h - q.whole) < .02 ? { h, crop: { W, left: -l * W, top: -t * W / q.ratio, faces: 0, words: 0 } } : { h, crop: crop(q, D.W, h, 0, 0, null, true) } }
+// The lit picture: exactly as it was published, over the full width. In a large upright window over three quarters of it, on its own side
+export function whole(D, q) { const w = upright(D.T) ? D.W * SHARE : D.W, [l, t, r] = q.own, W = w / (r - l), h = w / clamp(1.3, q.whole, 2.1); return Math.abs(w / h - q.whole) < .02 ? { w, h, crop: { W, left: -l * W, top: -t * W / q.ratio, faces: 0, words: 0 } } : { w, h, crop: crop(q, w, h, 0, 0, null, true) } }
+export const opened = (D, i, wait, y) => { const { w, h, crop } = D.big[i]; return { ...wait, x: sideOf(D, i) > 0 ? 0 : D.W - w, y: y - BELOW - h, w, h, sl: 0, sr: 0, crop } } // y: the top of its row
 
 // The words in the place of video i: every way to set them, with the cut where it is or giving way a little, and the best of them. An empty
 // place under the titles beside them should not be higher than the picture that waits there.
@@ -57,7 +59,7 @@ export function standTall(D, i) { const { T, videos } = D, r = rowOf(D, i), rest
   const length = sum(D.heights) + sum(c) + (i ? open + more : D.first), end = q => q === D.rows.length - 1 ? length : big && q + 1 === r ? Y[q] + D.heights[q] + c[q] - 1.5 * room(T.title.size) + 2 : Y[q + 1]
   const parts = D.rows.map((_, q) => q).slice(1).map(q => ({ top: Y[q], end: end(q), x0: lineAt(D, Y[q] + at(q), gives(q)), x1: lineAt(D, end(q) + at(q), gives(q)) })), S = { lit: i, side: 'below', dir: i ? sideOf(D, i) : 0, row: r, rows: Y, tall: true, length, panels, cut: { parts, light: null } }
   if (!i) { const block = arrange(videos[0], T, D.W - 2 * T.pad), p = panels[0]; return { ...S, words: place(block, T, T.pad, p.h + T.words.top, D.W - T.pad), zone: { y: p.h, h: c[0] + D.first } } }
-  const b = D.words[i], wait = panels[i]; if (big) panels[i] = { ...wait, x: 0, y: Y[r] - BELOW - big.h, w: D.W, h: big.h, sl: 0, sr: 0, crop: big.crop }
+  const b = D.words[i], wait = panels[i]; if (big) panels[i] = opened(D, i, wait, Y[r])
   return { ...S, place: wait, words: placeIn(b, T, b.x, Y[r] + (b.up ?? 0)), zone: { y: Y[r], h: b.h } } }
 
 // The page rolls so that the row of the tapped picture stays where it is, and only what is above it moves. If the lit picture or its words

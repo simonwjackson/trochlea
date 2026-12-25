@@ -19,7 +19,7 @@ import { measure, needs, set, shorten } from './titles.mjs'
 import { placeIn } from './words.mjs'
 import { captionBox, captions, lineAt, rowPanels, sum, titles, tops } from './page.mjs'
 import { light, stand } from './stand.mjs'
-import { ABOVE, BELOW, whole, wording } from './tall.mjs'
+import { ABOVE, BELOW, opened, whole, wording } from './tall.mjs'
 import { slid } from './slide.mjs'
 import { asleep } from './asleep.mjs'
 
@@ -29,10 +29,10 @@ const CROSS = .28                // the part of the window that one cut may cros
 const LOAD = 20                  // videos that come at once
 const TALL = .5                  // the same test as on the first page: a picture over the full width takes at most half of the height
 
-// How many pictures stand in a row, and how many of them left of the cut
-export const across = T => { const n = Math.max(2, Math.round(T.w / ((225 + 95 * T.step) * Math.min(T.large, 1.35)))); return { n, k: Math.floor(n / 2) } }
+// How many pictures stand in a row, and how many of them left of the cut. An upright window has height to spare, so never more than three there
+export const across = (T, tall) => { const n = Math.min(tall ? 3 : 99, Math.max(2, Math.round(T.w / ((225 + 95 * T.step) * Math.min(T.large, 1.35))))); return { n, k: Math.floor(n / 2) } }
 
-export function shelf(rows, view, head, more = false) { const T = type(view), W = T.w, { n, k } = across(T), h = W / n / FLAT, under = Math.round(T.title.lead + 2), tall = W * 9 / 16 <= TALL * (T.h - T.top - T.bottom - T.foot)
+export function shelf(rows, view, head, more = false) { const T = type(view), W = T.w, tall = W * 9 / 16 <= TALL * (T.h - T.top - T.bottom - T.foot), { n, k } = across(T, tall), h = W / n / FLAT, under = Math.round(T.title.lead + 2)
   for (const v of rows) (v.needs ??= {})[T.title.size] ??= needs(v.short, T.title.size, 2)
   const pitch = h + captions({ T, caps: [2, 2], under })[0], deep = Math.min(clamp(2, Math.floor(CROSS * W / SLOPE / pitch), 12), tall ? 12 : Math.floor(LOAD / n)), whole_ = tall ? n : deep * n, sheets = []; if (more) rows = rows.slice(0, Math.floor(rows.length / whole_) * whole_)
   for (let from = 0; from < rows.length; from += deep * n) sheets.push({ from, D: sheet(T, rows.slice(from, from + deep * n), { n, k, h, under, tall, full: more ? deep : 0 }) })
@@ -55,7 +55,7 @@ function standSheet(D, i, first) { const { T, videos } = D, r = D.rows.findIndex
   const Y = shut.map((v, q) => v + (q >= r ? open : 0) + (q > r ? more : 0)), at = q => q >= r ? shut[r] - Y[r] : 0, gives = q => q >= r ? give : 0
   const panels = D.rows.flatMap((_, q) => rowPanels(D, q, Y[q] + at(q), D.heights[q], gives(q)).map(p => { const box = captionBox(D, p, gives(q)), wide = box.end - box.x, kept = { ...D.held[p.i], left: D.held[p.i].X - p.x }; return { ...p, y: Y[q], on: p.i === i, crop: q < r ? kept : slid(videos[p.i].look, p, kept), title: { x: box.x, y: Y[q] + p.h, room: wide, ...(wide >= D.titleRoom[p.i] - 1 ? D.titles[p.i] : set(videos[p.i].short, T.title.size, Math.max(20, wide), D.caps[q])) } } }))
   const length = sum(D.heights) + sum(c) + open + more, end = q => q === D.rows.length - 1 ? length : big && q + 1 === r ? Y[q] + D.heights[q] + c[q] - 1.5 * room(T.title.size) + 2 : Y[q + 1], place = panels[i]
-  if (big) panels[i] = { ...place, x: 0, y: Y[r] - BELOW - big.h, w: D.W, h: big.h, sl: 0, sr: 0, crop: big.crop }
+  if (big) panels[i] = opened(D, i, place, Y[r])
   return { row: r, rows: Y, length, panels, place, words: placeIn(D.words[i], T, D.words[i].x, Y[r] + (D.words[i].up ?? 0)), zone: { y: Y[r], h: D.words[i].h }, cut: { parts: D.rows.map((_, q) => ({ top: Y[q], end: end(q), x0: lineAt(D, Y[q] + at(q), gives(q)), x1: lineAt(D, end(q) + at(q), gives(q)) })), light: null } } }
 
 // All sheets of the list, one under the other, with the light on video i of the whole list. The others sleep.
