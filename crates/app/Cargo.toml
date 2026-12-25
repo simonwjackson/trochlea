@@ -10,6 +10,12 @@ publish.workspace = true
 [lib]
 doctest = false
 
+[[bin]]
+name = "trochlea"
+path = "src/main.rs"
+# Everything that can be tested is in the library.
+test = false
+
 [dependencies]
 trochlea-core.workspace = true
 trochlea-frame.workspace = true

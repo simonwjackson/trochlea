@@ -8,4 +8,5 @@ mod common;
 mod days;
 mod forgets;
 mod kills;
+mod media;
 mod troubles;

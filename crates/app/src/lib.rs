@@ -8,9 +8,11 @@
 //! `docs/app.md` says which files there are and what happens when the app is killed.
 
 mod album;
+pub mod desktop;
 mod disk;
 pub mod door;
 mod folders;
+pub mod media;
 mod middle;
 pub mod night;
 mod power;
