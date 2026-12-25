@@ -30,6 +30,7 @@ By the XDG rules, each in a folder `trochlea` that only he can read.
 | state | `new.json` | The New page of the last night, and what the next night has to know |
 | state | `night/` | The answers of a night that is not done yet |
 | state | `tended.json` | The day on which yt-dlp was looked after |
+| state | `timer.json` | Whether the app is woken at night, once somebody decided it |
 | state | `restored.json` | The night found the library damaged, and he does not know it yet |
 | state | `visitor.json` | The visitor id, and the pauses after a refusal |
 | cache | `pictures/ID/` | The four copies of a picture. Only those of the page of the day and of New stay |
@@ -60,6 +61,8 @@ It may be killed anywhere. The next one goes on from there: every answer is in `
 | He opens the app, or presses anything | at once, on the battery too: he wants to see the new day |
 | There was no night yet | right after the import, or a minute after his last new follow |
 
+- **The timer** is switched on by the app itself, once: when there is a first channel to choose from. After that it is his. `trochlea night off`, or `systemctl --user disable --now trochlea-night.timer`, is final: the app never switches it on again. Without the package or without systemd there is no timer, and the work waits until he opens the app.
+- **Whom he follows during the first night** counts too. That page stays all day, so the night chooses again before it is placed. The answers it has are not asked for again.
 - A page that is ready while the app is open waits until he wants to see it. A new start of the app shows it.
 - Off the cable, a night without a window stops, and goes on another time.
 - After `Offline` it tries again after a minute, then after 2, 4, 8 and 15, and as soon as anything reaches the network. After `Refused` it waits for the end of the pause. After `Changed` it waits an hour, and yesterday's page stays.
@@ -83,6 +86,16 @@ The page of the day is shown before the library is open, so the app opens at onc
 4. `Changed` looks for a new yt-dlp, at most every 30 minutes, and tries again when there is one.
 5. While it plays, the app has a name on the session bus for media keys (MPRIS), and holds off sleep, so that the sound goes on with a dark screen.
 
+## The desktop
+
+| He wants | First | Otherwise |
+|---|---|---|
+| An address in the browser | the portal `OpenURI` | `xdg-open` |
+| The folder of a file | `org.freedesktop.FileManager1` | `xdg-open` |
+| To choose a file | the portal `FileChooser` | it says that this desktop has no way to choose one |
+
+The app first asks whether the portal is awake, for 3 s at most. Only then it hands over the address, so that no video opens twice. A program that it starts goes on without the app, and does not get the plugins of the package.
+
 ## Forgetting
 
 `Forget` ends the video when it is open, and then goes through the parts in this order: `player`, `library`, what an undo would bring back, the night and the reasons of the page (`picks`), its picture, and `new.json`. A video that the page of the day or New offers stays there as an offer, with its picture. That says nothing about him (D11, D31).
@@ -94,11 +107,12 @@ The page of the day is shown before the library is open, so the app opens at onc
 | `trochlea` | Opens the window |
 | `trochlea LINK` | Opens the link in it (D46) |
 | `trochlea night` | The night's work without a window, when it is due |
+| `trochlea night on`, `trochlea night off` | Lets the timer do that every night, or not any more |
 
 A Linux desktop knows an app for a kind of address, such as `https`, and not for one website. So the package takes `youtube:` and `vnd.youtube:`, and never `https`: it would become the browser. For ordinary links the browser has to hand them over.
 
 ## The package
 
-`nix build` makes it: the program, yt-dlp, QuickJS, Python, the plugins of GStreamer that the player names, a desktop entry, an icon, and `trochlea-night.timer` for `systemctl --user enable --now`.
+`nix build` makes it: the program, yt-dlp, QuickJS, Python, the plugins of GStreamer that the player names, a desktop entry, an icon, and `trochlea-night.timer`, which the app switches on.
 
 The parts of GStreamer are copied out of their packages, with the libraries that they share (`packaging/media.nix`). Whole, they bring 900 MB, because a package counts as one.

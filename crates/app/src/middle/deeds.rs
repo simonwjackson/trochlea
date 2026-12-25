@@ -22,6 +22,9 @@ const IMPORT_AT_MOST: Duration = Duration::from_secs(10 * 60);
 /// He looks for the file as long as he likes.
 const CHOOSES_AT_MOST: Duration = Duration::from_secs(24 * 60 * 60);
 
+/// A browser that has to start first.
+const OPENS_AT_MOST: Duration = Duration::from_secs(60);
+
 /// How to put back what he did since the app started (R2).
 #[derive(Debug, Default)]
 pub(crate) struct Undos(Vec<(Deed, Undo)>);
@@ -296,7 +299,7 @@ impl Middle {
     pub(crate) fn open_with_the_desktop(&mut self, what: String) {
         let desktop = self.world.desktop.clone();
         self.beside(
-            self.asks_library("the desktop"),
+            self.asks_library("the desktop").at_most(OPENS_AT_MOST),
             move || desktop.open(&what),
             |middle, opened| {
                 if let Err(why) = opened {

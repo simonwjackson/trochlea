@@ -6,7 +6,9 @@
 mod alone;
 mod common;
 mod days;
+mod desktop;
 mod forgets;
 mod kills;
 mod media;
+mod timer;
 mod troubles;

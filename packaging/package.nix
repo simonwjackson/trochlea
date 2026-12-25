@@ -59,7 +59,7 @@ runCommand "trochlea-${program.version}"
       --set GST_PLUGIN_PATH_1_0 "" \
       --set GST_PLUGIN_SCANNER ${gst_all_1.gstreamer.out}/libexec/gstreamer-1.0/gst-plugin-scanner \
       --run 'export GST_REGISTRY="''${XDG_CACHE_HOME:-$HOME/.cache}/trochlea/gstreamer.bin"' \
-      --set-default SSL_CERT_FILE ${cacert}/etc/ssl/certs/ca-bundle.crt \
+      --set TROCHLEA_CERTIFICATES ${cacert}/etc/ssl/certs/ca-bundle.crt \
       ${lib.concatStringsSep " " (
         lib.mapAttrsToList (name: value: "--set ${name} ${value}") environment
       )}

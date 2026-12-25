@@ -8,6 +8,7 @@
     clippy::missing_panics_doc
 )] // Not every test needs all of it.
 
+pub mod bus;
 #[path = "../../../../picks/tests/common/mod.rs"]
 pub mod invented;
 pub mod outside;
@@ -26,7 +27,10 @@ use std::{
 use jiff::{SignedDuration, Timestamp, ZonedDateTime, tz};
 use serde_json::json;
 use tempfile::TempDir;
-use trochlea_app::{App, Desktop, Folders, Kit, Outer, Patience, Power, World};
+use trochlea_app::{
+    App, Desktop, Folders, Kit, Outer, Patience, Power, World,
+    timer::{Nightly, Wakes},
+};
 use trochlea_core::{Trouble, Video, VideoId};
 use trochlea_frame::Frames;
 use trochlea_library::Library;
@@ -57,6 +61,21 @@ pub struct Cable(pub Mutex<bool>);
 impl Power for Cable {
     fn is_charging(&self) -> bool {
         *self.0.lock().unwrap()
+    }
+}
+
+/// The timer of a system. Somebody can switch it off without the app.
+#[derive(Debug)]
+pub struct Alarm(pub Mutex<Wakes>);
+
+impl Nightly for Alarm {
+    fn wakes(&self) -> Result<Wakes, Trouble> {
+        Ok(*self.0.lock().unwrap())
+    }
+
+    fn switch(&self, on: bool) -> Result<(), Trouble> {
+        *self.0.lock().unwrap() = if on { Wakes::On } else { Wakes::Off };
+        Ok(())
     }
 }
 
@@ -92,6 +111,7 @@ pub struct Phone {
     pub outside: Arc<Outside>,
     pub cable: Arc<Cable>,
     pub around: Arc<Around>,
+    pub alarm: Arc<Alarm>,
     /// Where the streams of all videos come from. They are all the same minute.
     pub server: Server,
     pub patience: Patience,
@@ -127,6 +147,7 @@ impl Phone {
             clock,
             cable: Arc::new(Cable(Mutex::new(false))),
             around: Arc::default(),
+            alarm: Arc::new(Alarm(Mutex::new(Wakes::Off))),
             server: Server::new(files.map(|name| (name, fs::read(videos.join(name)).unwrap()))),
             patience: Patience::default(),
         };
@@ -192,6 +213,7 @@ impl Phone {
             releases: Arc::new(Folder(releases)),
             power: self.cable.clone(),
             desktop: self.around.clone(),
+            nightly: self.alarm.clone(),
             language: "en_US.UTF-8".to_owned(),
             kit: Kit {
                 tools: Tools {

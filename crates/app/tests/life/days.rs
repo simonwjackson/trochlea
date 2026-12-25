@@ -9,7 +9,10 @@ use crate::common::{
     page_of, rows_of, watched_before,
 };
 use jiff::SignedDuration;
-use trochlea_app::night::{Alone, alone};
+use trochlea_app::{
+    night::{Alone, alone},
+    timer::Wakes,
+};
 use trochlea_core::{ChannelId, Reason, Trouble, VideoId};
 use trochlea_screens::messages::{
     Ask, Control, Deed, Import, Listing, Notice, Offer, Offered, Page, Playback, Refusal, Row,
@@ -518,6 +521,116 @@ fn d46_links_lead_to_what_they_name() {
 }
 
 #[test]
+fn d44_from_an_empty_library_to_twelve_with_one_channel_from_search() {
+    let phone = Phone::new(at(23, 19));
+    let window = phone.open();
+    window.wait("the start", Since(0), |tell| {
+        matches!(tell, Tell::Today(Today::NothingToStartFrom)).then_some(())
+    });
+    let search = trochlea_screens::messages::Search {
+        words: "channel 40".to_owned(),
+        ..Default::default()
+    };
+    let found = window.rows("a search", Page::Search(search))[0].clone();
+    assert!(!found.follows);
+    window
+        .app
+        .ask(Ask::Do(Deed::Follow(found.video.channel.clone())));
+    window.settled();
+    phone
+        .clock
+        .set(phone.now().timestamp() + SignedDuration::from_secs(61));
+    window.app.look_at_the_clock();
+    let twelve = window.day(23);
+    assert_eq!(twelve.len(), 12);
+    for offer in &twelve {
+        let because = match &offer.pick.reason {
+            Reason::NewFromFollowed => offer.pick.video.channel == found.video.channel,
+            Reason::BesideFollowed { channels } => *channels == [found.video.channel.name.clone()],
+            Reason::BesideWatched { .. } => false,
+        };
+        assert!(because, "{:?}", offer.pick.reason);
+    }
+    // The limit of one night, with his search in it.
+    let counts = &phone.outside.counts;
+    assert!(counts.others() < 150, "{counts:?}");
+}
+
+#[test]
+fn d11_whom_he_follows_while_the_first_twelve_are_chosen_counts_too() {
+    let phone = Phone::new(at(23, 19));
+    let window = phone.open();
+    window.app.ask(Ask::Do(Deed::Follow(channel(12))));
+    window.settled();
+    phone.outside.at("/watch?v=", Says::Hangs);
+    phone
+        .clock
+        .set(phone.now().timestamp() + SignedDuration::from_secs(61));
+    window.app.look_at_the_clock();
+    let started = std::time::Instant::now();
+    while phone.outside.asked_for("/watch?v=") == 0 {
+        assert!(
+            started.elapsed().as_secs() < 60,
+            "it looks at the first pick"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    window.app.ask(Ask::Do(Deed::Follow(channel(37))));
+    window.settled();
+    phone.outside.is_well();
+    let reasons = reasons(window.day(23));
+    let both = [12, 37].map(|of| channel(of).name);
+    assert!(
+        both.iter().all(|name| reasons.contains(name)),
+        "{reasons:?}"
+    );
+}
+
+#[test]
+fn d48_the_timer_is_switched_on_once_and_then_it_is_his() {
+    let phone = Phone::new(at(23, 19));
+    let wakes = || *phone.alarm.0.lock().unwrap();
+    let window = phone.open();
+    window.settled();
+    assert_eq!(wakes(), Wakes::Off, "there is nothing to do at night yet");
+    window.app.ask(Ask::Do(Deed::Follow(channel(12))));
+    let started = std::time::Instant::now();
+    while wakes() != Wakes::On || !phone.path().join("state/timer.json").is_file() {
+        assert!(started.elapsed().as_secs() < 60, "it is switched on");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    phone.close(window);
+    // He switches it off, without the app. It stays off, whatever he does then.
+    *phone.alarm.0.lock().unwrap() = Wakes::Off;
+    let window = phone.open();
+    window.app.ask(Ask::Do(Deed::Follow(channel(24))));
+    window.settled();
+    phone.close(window);
+    assert_eq!(wakes(), Wakes::Off);
+    // And back, as `trochlea night on` does it.
+    let decide = |on| trochlea_app::timer::decide(&phone.folders(), &*phone.alarm, on);
+    decide(true).unwrap();
+    assert_eq!(wakes(), Wakes::On);
+    decide(false).unwrap();
+    assert_eq!(wakes(), Wakes::Off);
+    *phone.alarm.0.lock().unwrap() = Wakes::Never;
+    assert!(decide(true).is_err(), "a system without a timer says so");
+}
+
+/// The names of the channels that led to a page.
+fn reasons(offers: Vec<Offer>) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for offer in offers {
+        match offer.pick.reason {
+            Reason::BesideFollowed { channels } => names.extend(channels),
+            Reason::NewFromFollowed => drop(names.insert(offer.pick.video.channel.name)),
+            Reason::BesideWatched { .. } => panic!("he watched nothing"),
+        }
+    }
+    names
+}
+
+#[test]
 fn a_new_follow_waits_for_the_next_ones() {
     let phone = Phone::new(at(23, 19));
     let window = phone.open();
@@ -538,14 +651,7 @@ fn a_new_follow_waits_for_the_next_ones() {
         .set(phone.now().timestamp() + SignedDuration::from_secs(61));
     window.app.look_at_the_clock();
     // Both of them are the reason for what stands there.
-    let mut reasons = BTreeSet::new();
-    for offer in window.day(23) {
-        match offer.pick.reason {
-            Reason::BesideFollowed { channels } => reasons.extend(channels),
-            Reason::NewFromFollowed => drop(reasons.insert(offer.pick.video.channel.name)),
-            Reason::BesideWatched { .. } => panic!("he watched nothing"),
-        }
-    }
+    let reasons = reasons(window.day(23));
     let both = [12, 24].map(|of| channel(of).name);
     assert!(
         both.iter().all(|name| reasons.contains(name)),

@@ -8,6 +8,7 @@
 //! `docs/app.md` says which files there are and what happens when the app is killed.
 
 mod album;
+pub mod bus;
 pub mod desktop;
 mod disk;
 pub mod door;
@@ -19,9 +20,10 @@ mod power;
 mod rows;
 mod shelf;
 mod streams;
+pub mod timer;
 mod world;
 
 pub use folders::Folders;
 pub use middle::{App, Outer};
 pub use power::{InFiles, Power};
-pub use world::{Desktop, Kit, NoDesktop, Patience, World};
+pub use world::{Desktop, Kit, Patience, World};

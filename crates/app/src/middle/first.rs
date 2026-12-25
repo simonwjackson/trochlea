@@ -21,6 +21,7 @@ use super::{Due as Timer, Middle, Word};
 use crate::{
     night::{self, Due, News, Night, has_a_start, pause},
     rows::{Dresser, waiting},
+    timer,
     world::World,
 };
 
@@ -28,6 +29,7 @@ use crate::{
 const UNTIL_HE_PAUSES: Duration = Duration::from_secs(60);
 /// A night with 300 channels takes about 20 minutes. One that takes longer than this hangs.
 const NIGHT_AT_MOST: Duration = Duration::from_secs(60 * 60);
+const TIMER_AT_MOST: Duration = Duration::from_secs(60);
 const TEND_AGAIN: Duration = Duration::from_secs(60 * 60);
 /// How often the app looks whether the device charges now.
 const LOOK_AT_THE_CHARGER: Duration = Duration::from_secs(5 * 60);
@@ -46,6 +48,8 @@ pub(crate) struct First {
     here: Option<Day>,
     /// Whether there is anything to start from. Missing until the library said it.
     has_a_start: Option<bool>,
+    /// The timer was looked after in this run.
+    is_woken: bool,
     /// A night of this run looked for new videos.
     looked: bool,
     /// He is still choosing whom to follow.
@@ -122,9 +126,30 @@ impl Middle {
                 // A disk that does not read has its own trouble. The page of yesterday is still there.
                 if let Ok(has) = has {
                     middle.first.has_a_start = Some(has);
+                    if has {
+                        middle.let_it_be_woken();
+                    }
                 }
                 middle.think();
                 middle.tell_today();
+            },
+        );
+    }
+
+    /// From now on there is something to do at night (D48). This decides only once, and then the timer is his.
+    fn let_it_be_woken(&mut self) {
+        if std::mem::replace(&mut self.first.is_woken, true) {
+            return;
+        }
+        let (folders, nightly) = (self.world.folders.clone(), self.world.nightly.clone());
+        self.beside(
+            self.asks_library("the timer").at_most(TIMER_AT_MOST),
+            move || timer::begin(&folders, &*nightly),
+            |_, begun| {
+                if let Err(why) = begun {
+                    // The night's work waits until he opens the app then. The next start tries again.
+                    tracing::warn!(%why, "nothing wakes the app at night");
+                }
             },
         );
     }

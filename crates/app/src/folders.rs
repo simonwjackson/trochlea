@@ -7,6 +7,7 @@
 //!         new.json                     the New page of the last night
 //!         night/                       a night that is not done yet
 //!         tended.json                  the day on which yt-dlp was looked after
+//!         timer.json                   whether the app is woken at night, once somebody decided it
 //!         restored.json                the night found the library damaged, and he does not know it yet
 //!         visitor.json                 the visitor id, and the pauses after a refusal
 //! cache   pictures/ID/                 the four copies of a picture, and what was found in it
@@ -101,6 +102,10 @@ impl Folders {
 
     pub(crate) fn tended(&self) -> PathBuf {
         self.state.join("tended.json")
+    }
+
+    pub(crate) fn timer(&self) -> PathBuf {
+        self.state.join("timer.json")
     }
 
     pub(crate) fn restored(&self) -> PathBuf {

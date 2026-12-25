@@ -16,6 +16,8 @@ use zbus::{
     zvariant::{ObjectPath, OwnedFd, Value},
 };
 
+use crate::bus::Bus;
+
 const NAME: &str = "org.mpris.MediaPlayer2.trochlea";
 const PLACE: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -256,26 +258,6 @@ impl fmt::Debug for Media {
     }
 }
 
-/// Where the bus is, for a test that has its own.
-#[derive(Clone, Debug, Default)]
-pub enum Bus {
-    /// That of his session, and that of the system.
-    #[default]
-    His,
-    At(String),
-}
-
-impl Bus {
-    fn session(&self) -> zbus::Result<Connection> {
-        match self {
-            Self::His => Connection::session(),
-            Self::At(address) => {
-                zbus::blocking::connection::Builder::address(address.as_str())?.build()
-            }
-        }
-    }
-}
-
 impl Media {
     #[must_use]
     pub fn new(bus: Bus, press: impl Fn(Press) + Send + Sync + 'static) -> Self {
@@ -347,7 +329,7 @@ struct Stage {
 
 impl Stage {
     fn set(bus: &Bus, press: &Pressed) -> zbus::Result<Self> {
-        let (bus, now) = (bus.session()?, Shared::default());
+        let (bus, now) = (bus.connect()?, Shared::default());
         let controls = Controls {
             now: now.clone(),
             press: press.clone(),

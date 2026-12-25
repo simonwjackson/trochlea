@@ -152,13 +152,17 @@ impl Night {
             reads: Reads::of_language(&self.world.language),
             before: self.shelf.begin_night()?,
         };
-        let (past, folder) = (WholeDay(&self.library), self.shelf.night_folder());
-        let tonight = picks::look_for_new(&night, &past, &self.youtube, &folder)?;
-        self.shelf.found_tonight(tonight);
-        news(News::New);
-        // Already there when the app was killed right after it was placed.
-        if self.shelf.day() != Some(day) {
-            let set = picks::choose(&night, &past, &self.youtube, &folder)?;
+        let is_first = self.shelf.day().is_none();
+        let set = loop {
+            let followed = self.library.followed()?;
+            let set = self.choose(&night, news)?;
+            // Somebody new goes on following while his first twelve are chosen, and they stay all day. So the later ones
+            // count too. What was asked before is known, and all rounds together keep the limit of one night.
+            if !is_first || self.ends.load(SeqCst) || self.library.followed()? == followed {
+                break set;
+            }
+        };
+        if let Some(set) = set {
             self.pictures(set.twelve.iter().map(|pick| &pick.video.id));
             // A page without its pictures would be the page of the whole day. The next start makes them first.
             if self.ends.load(SeqCst) {
@@ -169,6 +173,22 @@ impl Night {
         self.shelf.end_night(&self.library, self.world.moment())?;
         news(News::Placed);
         Ok(())
+    }
+
+    /// The set of the day. `None` when it is there: the app was killed right after it was placed.
+    fn choose(
+        &self,
+        night: &picks::Night,
+        news: &dyn Fn(News),
+    ) -> Result<Option<DailySet>, Trouble> {
+        let (past, folder) = (WholeDay(&self.library), self.shelf.night_folder());
+        let tonight = picks::look_for_new(night, &past, &self.youtube, &folder)?;
+        self.shelf.found_tonight(tonight);
+        news(News::New);
+        if self.shelf.day() == Some(night.day) {
+            return Ok(None);
+        }
+        picks::choose(night, &past, &self.youtube, &folder).map(Some)
     }
 
     /// A video without a picture is still a video. The window asks for it again.

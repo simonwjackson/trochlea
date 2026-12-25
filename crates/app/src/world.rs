@@ -8,7 +8,7 @@ use trochlea_core::Trouble;
 use trochlea_stream::{Releases, Shipped, Tools, Version};
 use trochlea_youtube::{Clock, Net, YouTube};
 
-use crate::{disk::refused, folders::Folders, power::Power};
+use crate::{disk::refused, folders::Folders, power::Power, timer::Nightly};
 
 /// What the app asks of the desktop around it.
 pub trait Desktop: Send + Sync {
@@ -59,7 +59,10 @@ impl Kit {
             tools: Tools {
                 python: path("TROCHLEA_PYTHON")?,
                 quickjs: path("TROCHLEA_QUICKJS")?,
-                certificates: env::var_os("SSL_CERT_FILE").map(PathBuf::from),
+                // Those of the package have a name of their own, or a browser that this app starts would get them too.
+                certificates: env::var_os("SSL_CERT_FILE")
+                    .or_else(|| env::var_os("TROCHLEA_CERTIFICATES"))
+                    .map(PathBuf::from),
             },
             shipped: Shipped {
                 file: path("TROCHLEA_YT_DLP")?,
@@ -98,6 +101,7 @@ pub struct World {
     pub releases: Arc<dyn Releases>,
     pub power: Arc<dyn Power>,
     pub desktop: Arc<dyn Desktop>,
+    pub nightly: Arc<dyn Nightly>,
     /// As the system names it, such as `de_DE.UTF-8`.
     pub language: String,
     pub kit: Kit,
@@ -131,19 +135,5 @@ impl World {
             self.clock.clone(),
             &self.folders.visitor(),
         )
-    }
-}
-
-/// Without a desktop nobody opens anything. The night's work needs none.
-#[derive(Clone, Copy, Debug)]
-pub struct NoDesktop;
-
-impl Desktop for NoDesktop {
-    fn open(&self, _: &str) -> Result<(), Trouble> {
-        Err(refused(&"there is no desktop"))
-    }
-
-    fn choose_file(&self) -> Result<Option<PathBuf>, Trouble> {
-        Err(refused(&"there is no desktop"))
     }
 }

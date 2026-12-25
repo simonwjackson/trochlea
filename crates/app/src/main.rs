@@ -1,4 +1,8 @@
-//! `trochlea [LINK]` opens the window. `trochlea night` does the night's work without one (D48).
+//! ```text
+//! trochlea [LINK]          opens the window
+//! trochlea night           does the night's work without one, when it is due (D48)
+//! trochlea night on|off    lets the timer of the package do that every night, or not any more
+//! ```
 
 use std::{
     env,
@@ -11,10 +15,12 @@ use std::{
 use jiff::{ZonedDateTime, tz::TimeZone};
 use trochlea_app::{
     App, Folders, InFiles, Kit, Outer, Patience, World,
+    bus::Bus,
     desktop::{Portals, listen_around},
     door::{self, Knock, Who},
-    media::{Bus, Media, Press},
+    media::{Media, Press},
     night,
+    timer::{self, Systemd},
 };
 use trochlea_frame::Frames;
 use trochlea_screens::{
@@ -35,9 +41,15 @@ fn main() -> ExitCode {
         let place = broken.location().map(ToString::to_string);
         tracing::error!(place, "a part of the app broke off");
     }));
-    let word = env::args().nth(1);
+    let mut words = env::args().skip(1);
+    let (word, more) = (words.next(), words.next());
     let done = match word.as_deref() {
-        Some("night") => at_night(),
+        Some("night") => match more.as_deref() {
+            None => at_night(),
+            Some("on") => wake_at_night(true),
+            Some("off") => wake_at_night(false),
+            Some(_) => Err("trochlea night [on|off]".into()),
+        },
         Some("--version") => {
             println!("Trochlea {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -65,12 +77,18 @@ fn world() -> Result<World, Box<dyn Error>> {
         net: Arc::new(Http::new()),
         releases: Arc::new(GitHub::new()),
         power: Arc::new(InFiles::default()),
-        desktop: Arc::new(Portals),
+        desktop: Arc::new(Portals::default()),
+        nightly: Arc::new(Systemd::default()),
         language: language.unwrap_or_default(),
         kit: Kit::from_environment()?,
         player: trochlea_player::Setup::default(),
         patience: Patience::default(),
     })
+}
+
+fn wake_at_night(on: bool) -> Result<(), Box<dyn Error>> {
+    timer::decide(&Folders::of_this_user()?, &Systemd::default(), on)?;
+    Ok(())
 }
 
 fn at_night() -> Result<(), Box<dyn Error>> {
