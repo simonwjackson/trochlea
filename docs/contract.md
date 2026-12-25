@@ -214,7 +214,7 @@ painter.follow(&Frames)                           // takes the newest frame
 painter.draw(window, Area, Turn)                  // under the items of the screen
 ```
 
-- The app makes one `Frames` and gives it to both. Neither knows the other. The example `show` of `player` is the pattern.
+- `screens` makes the one `Frames`, because only it can wake its window, and the app gives it to the player. Neither knows the other. The example `show` of `player` is the pattern.
 - `follow` and `draw` belong into Slint's `BeforeRendering`, and `close` into `RenderingTeardown`. `screens` needs no `unsafe` for them.
 - While a video plays, the window has to keep the screen on. That is the work of `screens`: the events say when.
 
@@ -223,9 +223,11 @@ painter.draw(window, Area, Turn)                  // under the items of the scre
 ```rust
 Screens::new(Setup { now, ask }) -> Result<Screens, slint::PlatformError>
 screens.teller() -> Teller                        // Clone and Send. teller.tell(Tell), from any thread
+screens.frames() -> Frames                        // give it to the player: a new frame wakes this window
+teller.to_the_front(token)                        // the window comes to the front, with the token of the desktop when there is one
 screens.run()                                     // until he closes the window
 
-enum Ask {                                        // what he asks for: one press gives at most one
+enum Ask {                                        // what he asks for: one press gives one, or two when he leaves a video
     Show(Page), More(Page),                       // New, History, Search(Search), Channel(id), MoreLikeThis(id), Playlist,
                                                   // Settings, Followed, Refused
     Picture(VideoId),                             // the light is on a video whose picture is not there yet
@@ -238,7 +240,7 @@ enum Ask {                                        // what he asks for: one press
 enum Tell {                                       // what a screen is told
     Around(Around), Today(Today),
     New(Listing), History(Listing), Found(Search, Listing), Channel { channel, follows, videos: Listing },
-    MoreLikeThis { video, offers }, Link(Link),
+    MoreLikeThis { video, offers }, Link(Link), Playlist(Listing),
     Settings(SettingsNow), Followed(Result<Vec<FollowedChannel>, Trouble>), Refused { things, more },
     Import(Import), Library(Trouble), BeganAgain { folder },
     Follows(ChannelId, bool), Picture(VideoId, Picture),
@@ -255,6 +257,11 @@ The types stand in [`crates/screens/src/messages`](../crates/screens/src/message
 - An answer to an older search is dropped. `Found` names the search it belongs to.
 - **No sentence is in a message.** The screens turn times, lengths, reasons and troubles into words. Times are moments, and `now` comes from outside.
 - After a deed the app tells the page again as it is then. The screen keeps what he removed in its place, with "Undo", until he goes on (R2), and `Ask::Undo` names the same deed. The app keeps the `Undo` of the library for it.
+- When he goes from a video to another page, `Control(Pause)` comes before the `Show` of that page, and the video waits at its place. When he comes back to a video that is no longer the open one, `Watch` comes again, and it goes on where he stopped (D47).
+- `Link(Playlist)` opens the page of a playlist. More of it, and the same again after a deed, come with `Playlist`, which never moves him.
+- A pick is `Waiting`, `Watched`, `Refused`, or `PutAway` when he swiped it off the New page. Such a pick stays dark on the first page and still plays, because he put away the news and not the video.
+- A video from an export may have no channel. Then its channel has an empty name, and the screens show none and offer nothing that needs one.
+- `Import::NoChooser` is for a desktop that opens no window to choose a file. It is no trouble with the disk.
 - `Forget` cannot be undone (D31). The screen asks twice before it sends it.
 - `NotDone` is for something that he pressed and that could not be saved. It becomes one small line.
 - A `Picture` is a folder as `pictures` writes it, with what it found. A row or a pick without one is shown without a picture, and the light asks for it with `Ask::Picture`.

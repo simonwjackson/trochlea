@@ -1,4 +1,4 @@
-//! What he asks for. One press gives at most one.
+//! What he asks for. One press gives one, or two when he leaves a video for another page.
 
 use trochlea_core::{Channel, ChannelId, Video, VideoId};
 

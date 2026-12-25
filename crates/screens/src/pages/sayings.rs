@@ -260,6 +260,13 @@ pub(super) fn import(import: &Import, now: &ZonedDateTime) -> Saying<Act> {
             watched,
             left_out,
         } => done(*channels, *watched, left_out),
+        Import::NoChooser => vec![Pair {
+            act: Some(way("Try again", Act::ChooseExport)),
+            ..pair(
+                "This desktop opens no window to choose a file",
+                "Trochlea asks the desktop for it, and nothing answers. The part that does this is called xdg-desktop-portal. Install the one for your desktop, and try again.",
+            )
+        }],
         Import::Trouble(trouble) => {
             let Sentence { what, next } = of_a_page(trouble, now);
             vec![Pair {

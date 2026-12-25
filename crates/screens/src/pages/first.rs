@@ -4,7 +4,7 @@
 use jiff::ZonedDateTime;
 use trochlea_core::{Playable, Reason, Video};
 
-use super::{Notice, act::Act, sentences};
+use super::{Notice, act::Act, lists::named, sentences};
 use crate::{
     layout::{self, shorten},
     messages::{self, Deed, Offer, Offered, Picture, Refusal},
@@ -55,7 +55,7 @@ impl Choices {
 /// Why he sees it. It names what led to the video.
 fn why(reason: &Reason) -> String {
     match reason {
-        Reason::NewFromFollowed => "Because you follow it".to_owned(),
+        Reason::NewFromFollowed => "New from this channel".to_owned(),
         Reason::BesideFollowed { channels } => channels.first().map_or_else(
             || "Because of a channel you follow".to_owned(),
             |name| format!("Because you follow {name}"),
@@ -114,12 +114,16 @@ fn choice(offer: &Offer, done: &[Deed]) -> Choice {
     let common = Choice {
         shape: shape(
             channel.name.clone(),
-            why(&pick.reason),
+            if *state == Offered::PutAway {
+                "You put this away".to_owned()
+            } else {
+                why(&pick.reason)
+            },
             video.seconds.map_or_else(|| "Play".to_owned(), clock),
             layout::State::Plain,
         ),
         picture: picture.clone(),
-        watched: *state == Offered::Watched,
+        watched: matches!(state, Offered::Watched | Offered::PutAway),
         mark: Some(Mark::Play),
         label: video.seconds.map_or_else(
             || format!("Play: {title}"),
@@ -133,7 +137,11 @@ fn choice(offer: &Offer, done: &[Deed]) -> Choice {
     if refused {
         return Choice {
             shape: shape(
-                format!("Nothing more from {}", channel.name),
+                if named(channel) {
+                    format!("Nothing more from {}", channel.name)
+                } else {
+                    "Not for you".to_owned()
+                },
                 String::new(),
                 "Undo".to_owned(),
                 layout::State::Refused,
@@ -143,7 +151,7 @@ fn choice(offer: &Offer, done: &[Deed]) -> Choice {
             label: format!("Undo: not for me, {title}"),
             act: undo(video, done, whole_channel.then_some(of_channel.clone())),
             // One step further than this video.
-            refuse: (!whole_channel).then_some(Act::Do(of_channel)),
+            refuse: (!whole_channel && named(channel)).then_some(Act::Do(of_channel)),
             whole_channel,
             spoken: format!("{title}, {}, not for you", channel.name),
             ..common
@@ -296,6 +304,14 @@ mod tests {
         let video = told.pick.video.clone();
         let deed = Deed::TakeBack(Refusal::Video(video));
         assert_eq!(choice(&told, &[]).act, Act::Do(deed));
+    }
+
+    #[test]
+    fn d43_a_video_that_he_put_away_stays_dark_and_still_plays() {
+        let choice = choice(&offer(Offered::PutAway, Playable::Yes), &[]);
+        assert!(choice.watched && choice.shape.why == "You put this away");
+        assert!(matches!(choice.act, Act::Watch(_)));
+        assert_eq!(choice.shape.refuse.as_deref(), Some("Not for me"));
     }
 
     #[test]

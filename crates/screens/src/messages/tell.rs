@@ -31,6 +31,8 @@ pub enum Tell {
     },
     /// He opened a link of YouTube, and the app came to the front with it (D46).
     Link(Link),
+    /// More of the playlist that he opened, or the same again. It never leads him there: only a [`Tell::Link`] does.
+    Playlist(Listing),
     /// Also at the start, because a setting changes how pages look.
     Settings(SettingsNow),
     Followed(Result<Vec<FollowedChannel>, Trouble>),
@@ -115,6 +117,8 @@ pub enum Offered {
     Watched,
     /// It, or its channel, is not for him.
     Refused,
+    /// He swiped it off the New page (D43). It stays here, dark, and still plays.
+    PutAway,
 }
 
 /// One line above the first page.
@@ -236,6 +240,8 @@ pub enum Import {
     },
     /// `NoExport` when it is another file.
     Trouble(Trouble),
+    /// The desktop opens no window to choose a file.
+    NoChooser,
 }
 
 /// What the export held and the library did not take.

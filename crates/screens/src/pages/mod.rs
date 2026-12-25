@@ -319,6 +319,7 @@ impl Pages {
                 self.aside = folder;
             }
             Tell::Link(link) => return self.follow_link(link),
+            Tell::Playlist(videos) => self.playlist.1.tell(videos, &done),
             Tell::Follows(channel, follows) => self.follows(&channel, follows),
             Tell::Picture(video, picture) => self.picture(&video, &picture),
             Tell::NotDone(trouble) => {

@@ -35,6 +35,11 @@ pub(super) enum Kind {
     Playlist,
 }
 
+/// A video from an export may have no channel. Then nothing leads there, and nobody can be followed.
+pub(super) fn named(channel: &Channel) -> bool {
+    !channel.name.trim().is_empty()
+}
+
 pub(super) fn follow(channel: &Channel, follows: bool) -> Follow<Act> {
     let name = &channel.name;
     let (text, label, deed) = if follows {
@@ -119,8 +124,8 @@ fn item(row: &Row, kind: Kind, showing: &Showing) -> Item<Act> {
         } else {
             play(row, &title)
         },
-        channel: Some(Act::Go(Place::Channel(video.channel.id.clone()))),
-        follow: matches!(kind, Kind::New | Kind::Search)
+        channel: named(&video.channel).then(|| Act::Go(Place::Channel(video.channel.id.clone()))),
+        follow: (named(&video.channel) && matches!(kind, Kind::New | Kind::Search))
             .then(|| follow(&video.channel, row.follows)),
         away,
         state,
