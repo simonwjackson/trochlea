@@ -4,7 +4,7 @@
 //! only move up and down when the light comes to them, and slide past the cut as they do.
 
 use crate::{
-    crop::{Care, Sides},
+    crop::{Care, Leans},
     rows::{MOST_ROWS, MOST_WALLS, Row},
     scale::{CUT, Scale, room, slot},
     video::{MOST, Video},
@@ -39,7 +39,7 @@ pub(crate) struct Panel {
     pub width: f64,
     pub height: f64,
     /// Which of its sides is the cut.
-    pub sides: Sides,
+    pub sides: Leans,
 }
 
 impl Panel {
@@ -50,7 +50,7 @@ impl Panel {
         y: 0.0,
         width: 0.0,
         height: 0.0,
-        sides: Sides::NONE,
+        sides: Leans::NONE,
     };
 
     pub fn area(&self) -> f64 {
@@ -218,7 +218,7 @@ impl Draft<'_> {
             y,
             width: self.scale.width,
             height,
-            sides: Sides::NONE,
+            sides: Leans::NONE,
         };
         if self.alone && r == 0 {
             put(whole);
@@ -248,7 +248,7 @@ impl Draft<'_> {
                 video: from + j,
                 x,
                 width: end - x,
-                sides: Sides {
+                sides: Leans {
                     left: right && at == 0,
                     right: !right && at + 1 == k,
                 },

@@ -68,7 +68,7 @@ pub fn shapes(day: &Value, pictures: &Value) -> Vec<Shape> {
     list(day).iter().map(shape).collect()
 }
 
-fn picture(known: &Value) -> Picture {
+pub fn picture(known: &Value) -> Picture {
     let area = |edges: &Value| Area {
         left: number(&edges[0]),
         top: number(&edges[1]),

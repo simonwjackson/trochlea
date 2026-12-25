@@ -45,14 +45,16 @@ use crate::{
     video::{Known, Video},
 };
 pub use crate::{
+    crop::Leans,
     draft::Half,
+    hold::crop_of as crop,
     letters::{Font, PAGE, PAGE_STRONG, PAGE_TIGHT, measure},
     light::Side,
     look::{Area, Face, Picture},
-    scale::{CUT, Scale, Text, Window},
+    scale::{CAP, CUT, DOWN, SLOPE, Scale, Text, Window, room},
     shelf::{List, Lit, Sheet, Shelf},
     stand::{Asleep, Caption, Cut, Opening, Pictured, Shown, Stand},
-    titles::Title,
+    titles::{Lines, Title, lines, shorten},
     under::{Says, Under},
     video::{Listed, Shape, State},
     words::{Focus, Plate, Quiet},

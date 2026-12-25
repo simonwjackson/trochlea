@@ -8,7 +8,7 @@ mod guide;
 
 use guide::{Difference, differences, shapes, window};
 use serde_json::Value;
-use trochlea_layout::{Day, List, Opening, Shown, Side, Stand, Window};
+use trochlea_layout::{Day, Leans, List, Opening, Shown, Side, Stand, Window, crop};
 
 fn known() -> Value {
     serde_json::from_str(include_str!("guide/day.json")).unwrap()
@@ -269,4 +269,69 @@ fn a_tap_rolls_the_page_as_the_guide_does() {
         wrong.len(),
         wrong[0]
     );
+}
+
+/// `guide/shots.json`: the one picture beside a list of words, as the guide crops it.
+#[test]
+fn one_lit_panel_is_cropped_as_the_guide_does() {
+    let known = known();
+    let shots: Value = serde_json::from_str(include_str!("guide/shots.json")).unwrap();
+    let shots = shots.as_array().unwrap();
+    assert_eq!(shots.len(), 60);
+    for shot in shots {
+        let number = |key: &str| shot[key].as_f64().unwrap();
+        let picture = guide::picture(&known["pictures"][shot["id"].as_str().unwrap()]);
+        let leans = Leans {
+            left: shot["sl"] == 1,
+            right: shot["sr"] == 1,
+        };
+        let crop = crop(&picture, (number("w"), number("h")), leans, true);
+        let away = [
+            crop.width - number("W"),
+            crop.left - number("left"),
+            crop.top - number("top"),
+        ];
+        assert!(away.iter().all(|by| by.abs() < 0.02), "{crop:?} for {shot}");
+    }
+}
+
+#[test]
+fn one_panel_gets_the_crop_that_it_has_on_a_page() {
+    let known = known();
+    let (day, videos) = (day(&known), shapes(&known["day"], &known["pictures"]));
+    let same = |i: usize, panel: &Shown, lit: bool| {
+        let crop = crop(
+            &videos[i].picture,
+            (panel.width, panel.height),
+            Leans::default(),
+            lit,
+        );
+        let on_page = panel.picture;
+        let away = [
+            crop.width - on_page.width,
+            crop.left - on_page.left,
+            crop.top - on_page.top,
+        ];
+        assert!(
+            away.iter().all(|by| by.abs() < 1e-6),
+            "video {i}: {crop:?} for {on_page:?}"
+        );
+    };
+    // Lit, over the full width of a phone.
+    let phone = day.page(&Window::new(450.0, 995.0)).unwrap();
+    for i in 1..12 {
+        same(i, &phone.lit(i, Side::Below).unwrap().panels[i], true);
+    }
+    // Waiting, where the cut does not touch it and no lit picture is beside it.
+    let desktop = day.page(&Window::new(1280.0, 800.0)).unwrap();
+    let mut waiting = 0;
+    for panels in [&phone.asleep().panels, &desktop.rest().panels] {
+        for (i, panel) in panels.iter().enumerate() {
+            if panel.row > 0 && !panel.cut_left && !panel.cut_right {
+                same(i, panel, false);
+                waiting += 1;
+            }
+        }
+    }
+    assert!(waiting > 2, "{waiting}");
 }

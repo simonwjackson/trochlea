@@ -11,15 +11,15 @@ use crate::{
 /// How many px words keep from any edge (D67).
 const NEED: f64 = 10.5;
 
-/// Whether the left or the right side of a panel is the cut.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Sides {
+/// Which sides of a panel lean with the cut.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Leans {
     pub left: bool,
     pub right: bool,
 }
 
-impl Sides {
-    pub const NONE: Self = Self {
+impl Leans {
+    pub(crate) const NONE: Self = Self {
         left: false,
         right: false,
     };
@@ -28,7 +28,7 @@ impl Sides {
         usize::from(self.left) + 2 * usize::from(self.right)
     }
 
-    pub fn count(self) -> f64 {
+    pub(crate) fn count(self) -> f64 {
         f64::from(u8::from(self.left) + u8::from(self.right))
     }
 
@@ -86,7 +86,7 @@ fn find(look: &Look, panel: &Panel, needs: &[f64], grid: Grid, start: Start, bes
 
 impl Prices {
     /// What this shape costs at this height.
-    fn of(&self, look: &Look, sides: Sides, height: usize, shape: usize) -> f64 {
+    fn of(&self, look: &Look, sides: Leans, height: usize, shape: usize) -> f64 {
         let mut tables = self.0.borrow_mut();
         let table =
             tables[sides.key()].get_or_insert_with(|| Box::new([[None; HEIGHTS.len()]; SHAPES]));
@@ -134,7 +134,7 @@ impl Prices {
     }
 
     /// What a panel costs.
-    pub fn price(&self, look: &Look, width: f64, height: f64, sides: Sides) -> f64 {
+    pub fn price(&self, look: &Look, width: f64, height: f64, sides: Leans) -> f64 {
         between(width, height, |level, shape| {
             Some(self.of(look, sides, level, shape))
         })
@@ -142,7 +142,7 @@ impl Prices {
     }
 
     /// The same when it can be said at once.
-    pub fn known(&self, width: f64, height: f64, sides: Sides) -> Option<f64> {
+    pub fn known(&self, width: f64, height: f64, sides: Leans) -> Option<f64> {
         let tables = self.0.borrow();
         let table = tables[sides.key()].as_ref()?;
         between(width, height, |level, shape| {
@@ -223,7 +223,7 @@ pub(crate) struct Wish<'a> {
 pub(crate) fn crop(
     look: &Look,
     (width, height): (f64, f64),
-    sides: Sides,
+    sides: Leans,
     wish: Wish,
     care: Care,
 ) -> Crop {
@@ -316,7 +316,7 @@ pub(crate) struct Was {
 /// The law of the light: a lit picture cuts no face and none of its own words. `slots` are those that it may take, the best
 /// first. The first one that keeps the law and shows everybody and every word is taken; else the one that leaves out the
 /// least.
-pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Sides, was: Was, care: Care) -> Lit {
+pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Leans, was: Was, care: Care) -> Lit {
     let people = u32::try_from(look.faces.len()).unwrap_or(0).max(was.people);
     let missing = |Faults {
                        faces,
@@ -409,7 +409,7 @@ pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Sides, was: Was, 
 }
 
 /// As much of the picture as the slot can hold: it touches the slot on two sides, and lies in the middle, left or right in it.
-fn full(look: &Look, width: f64, height: f64, sides: Sides) -> impl Iterator<Item = Crop> {
+fn full(look: &Look, width: f64, height: f64, sides: Leans) -> impl Iterator<Item = Crop> {
     let lean = SLOPE * height / 2.0;
     let start = if sides.left { -lean } else { 0.0 };
     let wide = width + sides.count() * lean;
@@ -430,15 +430,15 @@ fn full(look: &Look, width: f64, height: f64, sides: Sides) -> impl Iterator<Ite
 
 /// The last way: the whole picture, made so small that the leaning side only touches its corner. It starts level with its
 /// row. Beside it stands the dark of the cut.
-fn inside(look: &Look, width: f64, height: f64, sides: Sides) -> Crop {
+fn inside(look: &Look, width: f64, height: f64, sides: Leans) -> Crop {
     let lean = SLOPE * height / 2.0;
     let whole = (width - sides.count() * lean).min(height * look.ratio);
     let left = match sides {
-        Sides {
+        Leans {
             left: true,
             right: true,
         } => lean,
-        Sides {
+        Leans {
             left: true,
             right: false,
         } => lean + (width - lean - whole),
@@ -455,7 +455,7 @@ fn inside(look: &Look, width: f64, height: f64, sides: Sides) -> Crop {
     }
 }
 
-pub(crate) fn faults(look: &Look, width: f64, height: f64, sides: Sides, place: Place) -> Faults {
+pub(crate) fn faults(look: &Look, width: f64, height: f64, sides: Leans, place: Place) -> Faults {
     let high = place.width / look.ratio;
     let left = |y: f64| {
         if sides.left {

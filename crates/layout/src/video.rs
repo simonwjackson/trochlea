@@ -5,7 +5,7 @@ use std::cell::Cell;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    crop::{Prices, Sides},
+    crop::{Leans, Prices},
     draft::Panel,
     look::{Look, Picture},
     scale::Scale,
@@ -143,4 +143,4 @@ impl<'a> Video<'a> {
 }
 
 /// The widths, the height and the sides of a panel, and what it costs.
-type Asked = Option<((f64, f64, f64, Sides), f64)>;
+type Asked = Option<((f64, f64, f64, Leans), f64)>;

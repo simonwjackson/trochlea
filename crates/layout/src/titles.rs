@@ -7,8 +7,9 @@ const MARKS: [&str; 5] = [" | ", " - ", " – ", " — ", " ("];
 /// A part with fewer words is mostly the name of a guest, and then the next part stays with it.
 const SAYS: usize = 3;
 
-/// The first part of a title, unless it says too little.
-pub(crate) fn shorten(title: &str) -> &str {
+/// The first part of a title, without the name of the show behind it, unless that says too little (D64).
+#[must_use]
+pub fn shorten(title: &str) -> &str {
     let mut from = 0;
     while let Some((at, mark)) = MARKS
         .iter()
@@ -26,14 +27,15 @@ pub(crate) fn shorten(title: &str) -> &str {
 
 /// The lines of a text, and the width of the widest.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Lines {
+pub struct Lines {
     pub lines: Vec<String>,
     pub width: f64,
 }
 
 /// The balanced break into `n` lines: the widest line is as narrow as it can be. Among equals the lines are most alike, so
-/// that no word stands alone. Nothing when there are fewer words than lines.
-pub(crate) fn lines(text: &str, n: usize, wide: impl Fn(&str) -> f64) -> Option<Lines> {
+/// that no word stands alone. Nothing when there are fewer words than lines. `wide` says how wide a text is, mostly
+/// `measure`.
+pub fn lines(text: &str, n: usize, wide: impl Fn(&str) -> f64) -> Option<Lines> {
     let words: Vec<&str> = text.split(' ').collect();
     let breaks = Breaks::of(&words, wide(" "), &wide);
     let (ends, width) = breaks.best(n)?;

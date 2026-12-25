@@ -1,10 +1,10 @@
 //! What a waiting picture keeps while the light goes from video to video: its crop, and how its title breaks.
 
 use crate::{
-    crop::{Care, Sides, Wish, crop},
+    crop::{Care, Leans, Wish, crop},
     draft::{Draft, Panel},
     light::Aim,
-    look::Look,
+    look::{Look, Picture},
     scale::SLOPE,
     search::{Place, Shift},
     slide::slid,
@@ -52,7 +52,7 @@ pub(crate) fn published(look: &Look, width: f64, height: f64, care: Care) -> (Pl
         reach: None,
         moves: None,
     };
-    let crop = crop(look, (width, height), Sides::NONE, wish, care);
+    let crop = crop(look, (width, height), Leans::NONE, wish, care);
     (crop.place, crop.faults.people)
 }
 
@@ -99,12 +99,7 @@ impl Draft<'_> {
     }
 
     fn waits(&self, panel: &Panel, (low, high): (f64, f64)) -> Held {
-        let (scale, sides) = (self.scale, panel.sides);
-        let still = |weight: f64| Shift {
-            left: 0.0,
-            right: 0.0,
-            weight,
-        };
+        let scale = self.scale;
         let mut moves = Vec::with_capacity(4);
         // Beside the first video of a wide page, which is in the light when he comes.
         let beside_first = !self.tall && panel.row == 0 && panel.video > 0;
@@ -130,42 +125,106 @@ impl Draft<'_> {
         } else {
             moves.push(still(1.0));
         }
-        if panel.is_cut() {
-            moves.extend([low, high].map(|by| Shift {
-                left: if sides.left { by } else { 0.0 },
-                right: if sides.right { by } else { 0.0 },
-                weight: 0.3,
-            }));
-        }
-        let lean = SLOPE * panel.height / 2.0;
-        // The cut is half its width away from a panel, so the panel's own side moves as far as the cut does.
-        let reach = (
-            if sides.left { low - lean } else { 0.0 },
-            if sides.right {
-                panel.width + high + lean
-            } else {
-                panel.width
-            },
-        );
-        let wish = Wish {
-            near: None,
-            light: false,
-            reach: Some(reach),
-            moves: Some(&moves),
-        };
         let look = self.videos[panel.video].look;
-        let crop = crop(look, (panel.width, panel.height), sides, wish, self.care);
-        let place = if self.tall {
-            slid(look, panel, crop.place, Some(reach))
-        } else {
-            crop.place
-        };
+        let (place, people) = waiting(look, panel, moves, (low, high), self.tall, self.care);
         Held {
             place,
-            people: crop.faults.people,
+            people,
             x: panel.x + place.left,
         }
     }
+}
+
+/// The crop of a waiting picture. `moves`: where its sides stand without the cut, and `way`: how far the cut goes left and
+/// right. `slides`: at the end it looks for its face.
+fn waiting(
+    look: &Look,
+    panel: &Panel,
+    mut moves: Vec<Shift>,
+    (low, high): (f64, f64),
+    slides: bool,
+    care: Care,
+) -> (Place, u32) {
+    let sides = panel.sides;
+    if panel.is_cut() {
+        moves.extend([low, high].map(|by| Shift {
+            left: if sides.left { by } else { 0.0 },
+            right: if sides.right { by } else { 0.0 },
+            weight: 0.3,
+        }));
+    }
+    let lean = SLOPE * panel.height / 2.0;
+    // The cut is half its width away from a panel, so the panel's own side moves as far as the cut does.
+    let reach = (
+        if sides.left { low - lean } else { 0.0 },
+        if sides.right {
+            panel.width + high + lean
+        } else {
+            panel.width
+        },
+    );
+    let wish = Wish {
+        near: None,
+        light: false,
+        reach: Some(reach),
+        moves: Some(&moves),
+    };
+    let crop = crop(look, (panel.width, panel.height), sides, wish, care);
+    let place = if slides {
+        slid(look, panel, crop.place, Some(reach))
+    } else {
+        crop.place
+    };
+    (place, crop.faults.people)
+}
+
+const fn still(weight: f64) -> Shift {
+    Shift {
+        left: 0.0,
+        right: 0.0,
+        weight,
+    }
+}
+
+/// The crop of one panel that has nothing around it, such as the picture beside a list of words. `size` is its width at half
+/// its height, and its height.
+///
+/// It is the search of the page. A lit panel over the full width and a waiting one that does not touch the cut get exactly
+/// what they would get there. A waiting panel at the cut gets what it would get if the cut never moved: on a page the cut
+/// goes over it, and then its picture may lie a little differently.
+///
+/// It takes about half a millisecond.
+#[must_use]
+pub fn crop_of(picture: &Picture, size: (f64, f64), leans: Leans, lit: bool) -> Pictured {
+    let (look, (width, height)) = (Look::of(picture), size);
+    let place = if !lit {
+        let panel = Panel {
+            width,
+            height,
+            sides: leans,
+            ..Panel::NONE
+        };
+        waiting(
+            &look,
+            &panel,
+            vec![still(1.0)],
+            (0.0, 0.0),
+            true,
+            Care::Full,
+        )
+        .0
+    } else if leans == Leans::NONE {
+        published(&look, width, height, Care::Full).0
+    } else {
+        let wish = Wish {
+            near: None,
+            light: true,
+            reach: None,
+            moves: None,
+        };
+        crop(&look, size, leans, wish, Care::Full).place
+    };
+    Pictured::of(place, false)
 }
 
 /// What every state of a page shares.

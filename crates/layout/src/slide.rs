@@ -82,7 +82,7 @@ fn people(look: &Look, panel: &Panel, place: Place) -> f64 {
 mod tests {
     use super::*;
     use crate::{
-        crop::Sides,
+        crop::Leans,
         look::{Area, Face, Picture},
     };
 
@@ -114,7 +114,7 @@ mod tests {
         let panel = Panel {
             width: 100.0,
             height: 112.5,
-            sides: Sides::NONE,
+            sides: Leans::NONE,
             ..Panel::NONE
         };
         let place = Place {

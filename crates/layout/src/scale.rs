@@ -10,12 +10,12 @@
 /// all take it from here.
 pub const CUT: f64 = 0.140_540_834_702_391_45;
 /// How far the cut leans, without the direction.
-pub(crate) const SLOPE: f64 = CUT.abs();
+pub const SLOPE: f64 = CUT.abs();
 
 /// Asap: capitals, the tallest letters and the tails, as parts of the type size.
-pub(crate) const CAP: f64 = 0.70;
+pub const CAP: f64 = 0.70;
 pub(crate) const UP: f64 = 0.785;
-pub(crate) const DOWN: f64 = 0.212;
+pub const DOWN: f64 = 0.212;
 
 /// What the page is made for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,11 +95,18 @@ pub struct Scale {
 }
 
 /// The room around letters: the height of the capitals, never under 10 px. Every distance to text starts here (D67).
-pub(crate) const fn room(size: f64) -> f64 {
+#[must_use]
+pub const fn room(size: f64) -> f64 {
     (CAP * size).max(10.0)
 }
 
 impl Scale {
+    /// How high Play is.
+    #[must_use]
+    pub const fn plate(&self) -> f64 {
+        self.words.plate
+    }
+
     #[must_use]
     pub fn of(window: &Window) -> Self {
         let Window {
