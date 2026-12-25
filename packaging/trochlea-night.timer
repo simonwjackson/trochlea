@@ -1,0 +1,13 @@
+[Unit]
+Description=Looks every half hour whether the twelve videos of the day are chosen
+
+[Timer]
+# From four in the morning on. The app itself knows whether the day is done and whether the device is charging, so a phone
+# that gets its cable at six is ready soon after.
+OnCalendar=*-*-* 04..23:00/30
+# Not everybody asks YouTube at the same second.
+RandomizedDelaySec=10min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

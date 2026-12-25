@@ -51,7 +51,9 @@
                 (lib.fileset.maybeMissing ./tests/material)
                 (lib.fileset.maybeMissing ./material)
                 # pictures: its two models. layout: its fonts. Both: what their tests compare with.
-                (lib.fileset.fileFilter (file: file.hasExt "onnx" || file.hasExt "ttf" || file.hasExt "json") ./crates)
+                (lib.fileset.fileFilter (
+                  file: file.hasExt "onnx" || file.hasExt "ttf" || file.hasExt "json"
+                ) ./crates)
                 # screens: what is drawn.
                 (lib.fileset.fileFilter (file: file.hasExt "slint") ./crates)
                 # library: files that earlier versions wrote.
@@ -122,8 +124,23 @@
           };
           # The dependencies are built once, apart from our own code.
           cargoArtifacts = craneLib.buildDepsOnly common;
+          program = craneLib.buildPackage (
+            common
+            // {
+              inherit cargoArtifacts;
+              cargoExtraArgs = "--locked --package trochlea-app";
+              doCheck = false; # The checks below have the tests of every crate.
+            }
+          );
+          media = pkgs.callPackage ./packaging/media.nix { };
         in
         {
+          package = pkgs.callPackage ./packaging/package.nix {
+            inherit media program window;
+            environment = {
+              inherit (runtime) TROCHLEA_PYTHON TROCHLEA_QUICKJS TROCHLEA_YT_DLP;
+            };
+          };
           shell = craneLib.devShell (
             runtime
             // material
@@ -132,7 +149,9 @@
               # The shell of crane drops nativeBuildInputs, and without pkg-config nothing links.
               packages = common.nativeBuildInputs ++ [
                 pkgs.rust-analyzer
-                pkgs.strace # for the tests of library, see below
+                # For the tests, see below.
+                pkgs.strace
+                pkgs.dbus
               ];
             }
           );
@@ -152,7 +171,9 @@
                   wrapProgram $out/bin/$program \
                     --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath window} \
                     --set-default SSL_CERT_FILE ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt \
-                    ${lib.concatStringsSep " " (lib.mapAttrsToList (name: value: "--set-default ${name} ${value}") runtime)}
+                    ${lib.concatStringsSep " " (
+                      lib.mapAttrsToList (name: value: "--set-default ${name} ${value}") runtime
+                    )}
                 done
               '';
               doInstallCargoArtifacts = false;
@@ -167,8 +188,11 @@
                 inherit cargoArtifacts;
                 # One run shows every failure, also those of the crates behind the first one.
                 cargoTestExtraArgs = "--no-fail-fast";
-                # library: its tests kill the program at every write, and fill the disk.
-                nativeBuildInputs = common.nativeBuildInputs ++ [ pkgs.strace ];
+                # library: its tests kill the program at every write, and fill the disk. app: a bus for its media keys.
+                nativeBuildInputs = common.nativeBuildInputs ++ [
+                  pkgs.strace
+                  pkgs.dbus
+                ];
               }
             );
             clippy = craneLib.cargoClippy (
@@ -184,7 +208,10 @@
     in
     {
       checks = each (pkgs: (build pkgs).checks);
-      packages = each (pkgs: { inherit (build pkgs) tools; });
+      packages = each (pkgs: {
+        inherit (build pkgs) tools;
+        default = (build pkgs).package;
+      });
       devShells = each (pkgs: {
         default = (build pkgs).shell;
       });

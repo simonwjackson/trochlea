@@ -1,0 +1,11 @@
+[Unit]
+Description=Chooses the twelve videos of the day
+Documentation=https://github.com/simonwjackson/trochlea
+
+[Service]
+# It ends by itself: at once when nothing is due, and when the app opens. It starts yt-dlp, and nothing of it stays behind.
+Type=exec
+ExecStart=@out@/bin/trochlea night
+Nice=15
+# A night with 300 channels takes about 20 minutes.
+RuntimeMaxSec=2h

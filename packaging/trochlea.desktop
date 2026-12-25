@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Trochlea
+Comment=Twelve videos a day, and then it ends
+Exec=trochlea %u
+Icon=trochlea
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=x-scheme-handler/youtube;x-scheme-handler/vnd.youtube;
+StartupNotify=true
+SingleMainWindow=true
+X-Purism-FormFactor=Workstation;Mobile;
