@@ -14,7 +14,7 @@ The pictures show the invented day from [/material](../../material/README.md), w
 | [layout.md](layout.md) | The port of the layout rule, and how to make the crop search fast |
 | `layout/` | The rule itself, as pure functions with their reasons. Where a text and the code differ, the code is right |
 | `draw/` | How the drawings use it. `base.css` holds every colour and time |
-| `golden.json` | The invented day at three sizes, and at 486 x 1075 with text at 1.5: what goes in, and what the port must give back |
+| `golden.json` | The invented day at five sizes, with a tablet upright and across, and at 486 x 1075 with text at 1.5: what goes in, and what the port must give back |
 
 ## Five rules
 
@@ -152,7 +152,7 @@ The four tools stand at the bottom right of every page, in this order. The one w
 
 | Screen | Form |
 |---|---|
-| First page, "More like this" | The layout rule. "More like this" has a line above it and a way back |
+| First page, "More like this" | The layout rule. A large upright window, such as a tablet, is always full, and a lit video opens over three quarters of the width. "More like this" has a line above it and a way back |
 | A day with fewer than twelve | The same rule. The page ends where its videos end. One video alone has no cut |
 | Endless mode | After the twelve the next page follows, without light (`layout/asleep.mjs`), 34 px lower. At the end one line |
 | New, Search, a channel | `layout/shelf.mjs`: every video with its picture, all of one size. Twenty, then "More" |
@@ -236,6 +236,7 @@ node tools/build.mjs /tmp/day/material /tmp/day
 
 - At 360 x 780 empty places are up to 45 px higher than the picture beside them, and a page with a lit video is 1.8 windows long.
 - At 640 x 800 it is 2.2 windows long.
+- In a large upright window a place stays dark beside a lit picture, and under the words of number 2 and 3.
 - On a waiting picture a face may still be cut where the page rests, and a word while another video is lit. Of 66 pictures with a face, 14 cut one at 486 x 1075 and 13 at 1280 x 800.
 - The rule knows faces and words, but no arrows or other marks in a picture. Handwriting is not always found as words, so it may be cut.
 - The movements were judged in still frames, not on a phone.

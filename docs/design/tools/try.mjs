@@ -7,7 +7,7 @@ import { faults } from '../layout/crop.mjs'
 import { CUT } from '../layout/type.mjs'
 import { SIZES } from '../layout/sizes.mjs'
 const root = process.argv[2], read = f => JSON.parse(readFileSync(`${root}/${f}`)), P = read('pictures.json'), DAYS = read('days.json').map(d => d.map(v => video(v, P[v.id])))
-const days = process.argv[3] ? process.argv[3].split(',').map(Number) : DAYS.map((_, i) => i), sizes = process.argv[4] ? process.argv[4].split(',') : ['995x450', '1280x400', '1280x800', '1920x1080', '1280x800@1.5'], broken = [], rows = process.argv[5]
+const days = process.argv[3] ? process.argv[3].split(',').map(Number) : DAYS.map((_, i) => i), sizes = process.argv[4] ? process.argv[4].split(',') : ['995x450', '1280x400', '1280x800', '1920x1080', '1973x1232', '1280x800@1.5'], broken = [], rows = process.argv[5]
 for (const s of sizes) { const all = { titles: [0, 0, 0, 0, 0], short: 0, one: 0, lit: 0, face: 0, word: 0, across: 0, states: 0, rank: 0, wait: 0, waitFace: 0, taps: 0, lost: 0, moved: 0, ms: 0, length: [], small: 1e9, spill: 0 }
   for (const d of days) { const t = performance.now(), [size, large] = s.split('@'), D = page(DAYS[d], { ...SIZES[size], ...(large && { large: +large }) }, { rows }), ms = performance.now() - t; if (!D) { console.log(s, d, 'no page'); continue } if (D.alone) { console.log(s, 'has the tall form: node try-tall.mjs'); break } all.ms += ms
     const stands = DAYS[d].map((_, i) => ({ below: stand(D, i, 'below'), above: stand(D, i, 'above') })), rest = stands[0].below, notes = []; all.length.push(rest.length / D.window)
