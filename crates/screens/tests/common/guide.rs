@@ -142,7 +142,7 @@ pub fn page(shown: &Shown) -> Option<(&'static str, Value)> {
         View::Saying(words) => ("words", saying(words, shown)),
         View::List { content, lit } => ("lists", list(content, *lit, shown)),
         View::Videos(choices) => ("first", first(choices, shown)),
-        View::Nothing => return None,
+        View::Watching(_) | View::Nothing => return None,
     };
     Some((part, without_nothing(value)))
 }

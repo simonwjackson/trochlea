@@ -2,7 +2,7 @@
 
 use trochlea_core::{ChannelId, Video, VideoId};
 
-use crate::messages::{Deed, Length, Outside, Setting, When};
+use crate::messages::{Control, Deed, Length, Outside, Setting, When};
 
 /// Where he can be.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +14,7 @@ pub enum Place {
     Channel(ChannelId),
     /// Twelve videos that belong to this one (D54).
     MoreLikeThis(Box<Video>),
+    Watching(Box<Video>),
     /// The playlist that a link opened (D46).
     Playlist,
     Settings,
@@ -47,6 +48,19 @@ pub enum Act {
     ChooseExport,
     BeginAgain,
     Outside(Outside),
+    /// While a video is open.
+    PlayOrPause,
+    /// Ten seconds on, or back.
+    TenSeconds(bool),
+    GoBack,
+    TryOnce,
+    TryAgain,
+    /// Opens and shuts the words for speed, sharpness and captions.
+    Menu,
+    /// One of those words.
+    Control(Control),
+    /// The picture gets the whole screen, and gives it back.
+    Full,
 }
 
 /// What a search can be narrowed by.

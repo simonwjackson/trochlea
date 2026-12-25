@@ -4,6 +4,7 @@
 //! every word, and the files in `ui` draw that. Only the last way knows Slint.
 
 mod apart;
+mod compositor;
 mod day;
 mod door;
 mod ground;
@@ -16,6 +17,8 @@ pub mod say;
 mod screens;
 mod show;
 mod stage;
+pub mod watch;
+mod watching;
 // What Slint generates unwraps in a thousand places, and its types have no `Debug`.
 #[allow(clippy::unwrap_used, missing_debug_implementations)]
 mod ui {

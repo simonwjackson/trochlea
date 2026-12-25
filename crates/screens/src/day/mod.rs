@@ -78,6 +78,10 @@ fn panes(choices: &Choices) -> Vec<Pane> {
         } else {
             Look::Plain
         },
+        high: {
+            let (width, height) = choice.shape.picture.size;
+            f64::from(height) / f64::from(width.max(1))
+        },
     };
     choices.all().map(pane).collect()
 }
@@ -201,7 +205,7 @@ impl FirstPage {
             // sends it, and waits for its page.
             if !is_there {
                 self.now = None;
-                room.stage.scene = Scene::Bare;
+                room.stage.show(Scene::Bare);
                 room.app.set_showing(ui::Showing::Nothing);
                 return true;
             }
@@ -343,13 +347,13 @@ impl FirstPage {
                 );
             }
         }
-        stage.scene = Scene::Page(Box::new(Ground {
+        stage.show(Scene::Page(Box::new(Ground {
             widths: widths(&laid),
             panes: panes.clone(),
             movement,
             from: scale.top,
             to: scale.top + height,
-        }));
+        })));
         app.set_showing(ui::Showing::Day);
         if (to - rolled.by).abs() > 0.01 {
             app.invoke_roll_day_to(px(to));
@@ -566,7 +570,11 @@ mod tests {
 
     /// Where a waiting picture is seen at each moment of a movement: its top, in the window.
     fn seen(ground: &Ground, file: &str, past: f64, rolled: f64) -> Option<f64> {
-        let drawing = ground.at(Moment { past, rolled });
+        let drawing = ground.at(Moment {
+            past,
+            rolled,
+            controls: 0.0,
+        });
         let named = |paint: &Paint| match paint {
             Paint::Picture { file: of, .. } => of.ends_with(file),
             _ => false,
@@ -588,6 +596,7 @@ mod tests {
                 .map(|i| Pane {
                     files: Some(Files::of(std::path::Path::new(&format!("/pictures/{i}")))),
                     look: Look::Plain,
+                    high: 9.0 / 16.0,
                 })
                 .collect();
             let mut looked = 0;
@@ -649,6 +658,7 @@ mod tests {
         let pane = Pane {
             files: Some(Files::of(std::path::Path::new("/pictures/x"))),
             look: Look::Plain,
+            high: 9.0 / 16.0,
         };
         let panes = vec![pane; 12];
         let still = |lit| Sight::of(&pages, lit, Side::Below, false).unwrap().still;

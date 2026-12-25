@@ -124,4 +124,6 @@ pub(crate) struct Drawing {
     /// It is only seen between these two heights of the window.
     pub from: f64,
     pub to: f64,
+    /// It lies across an upright window, a quarter turned clockwise.
+    pub turned: bool,
 }

@@ -239,6 +239,10 @@ pub(crate) fn ground<Act>(
         panel: shot.panel,
         leans: (shot.cut_left, shot.cut_right),
         crop,
+        high: {
+            let (width, height) = picture.known.size;
+            f64::from(height) / f64::from(width.max(1))
+        },
         dark: shot.dark,
         part: shot.part,
         reach: 0.7 * reach(&listed.scale),

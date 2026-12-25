@@ -1,0 +1,429 @@
+// While a video is open. Its frames, the strip of moments, the handle and all dark behind words lie on the ground. No item
+// here may cover the picture.
+import { Face, Hand, Keys, Layer, Letters, Line, Lines, Look, Tone } from "tokens.slint";
+import { Icon, Mark } from "icons.slint";
+import { Bone, IconKey, Plate, PlateView, Press, PressView, Pressable } from "parts.slint";
+
+export struct KeyView {
+    id: int,
+    mark: Mark,
+    // Its middle.
+    x: length,
+    y: length,
+    hit: length,
+    size: length,
+    line: length,
+    label: string,
+    // The arrow goes around a ten.
+    ten: bool,
+}
+
+// The time on its piece of bone. now: where that is on the strip.
+export struct TabView {
+    there: bool,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    text: string,
+    now: length,
+}
+
+// What was skipped, and the way back.
+export struct SkippedView {
+    there: bool,
+    lines: [Line],
+    back: PlateView,
+}
+
+// The video does not play.
+export struct StuckView {
+    there: bool,
+    band: length,
+    lines: [Line],
+    plates: [PlateView],
+    presses: [PressView],
+    back-x: length,
+    back-y: length,
+    back: int,
+}
+
+export struct ChoiceView {
+    id: int,
+    text: string,
+    on: bool,
+    x: length,
+    middle: length,
+    width: length,
+    hit-x: length,
+    hit-width: length,
+}
+
+export struct MenuView {
+    there: bool,
+    // It stands on the picture, and its dark leans on the left.
+    over: bool,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    // The bone around a chosen word.
+    side: length,
+    high: length,
+    rolls: length,
+    shut-x: length,
+    shut-y: length,
+    choices: [ChoiceView],
+}
+
+export struct FilmView {
+    // It lies across an upright window. width and height are those that he sees when he turns the phone.
+    turned: bool,
+    width: length,
+    height: length,
+    size: length,
+    controls: bool,
+    // His hand is on the strip.
+    held: bool,
+    plays: bool,
+    lines: [Line],
+    presses: [PressView],
+    keys: [KeyView],
+    shut: int,
+    tab: TabView,
+    strip-y: length,
+    strip-height: length,
+    note: SkippedView,
+    stuck: StuckView,
+    menu: MenuView,
+    caption: string,
+    picture-x: length,
+    picture-width: length,
+    picture-end: length,
+}
+
+// Pause is two pieces of the strip, side by side.
+component Pause inherits Path {
+    property <float> foot: Look.lean * 50;
+    width: 44px;
+    height: 50px;
+    viewbox-width: 44;
+    viewbox-height: 50;
+    fill: Look.bone;
+    MoveTo { x: 0; y: 0; }
+    LineTo { x: 14; y: 0; }
+    LineTo { x: 14 + root.foot; y: 50; }
+    LineTo { x: root.foot; y: 50; }
+    Close { }
+    MoveTo { x: 30 - root.foot; y: 0; }
+    LineTo { x: 44 - root.foot; y: 0; }
+    LineTo { x: 44; y: 50; }
+    LineTo { x: 30; y: 50; }
+    Close { }
+}
+
+component RoundKey inherits Pressable {
+    in property <KeyView> view;
+    x: view.x - view.hit / 2;
+    y: view.y - view.hit / 2;
+    width: view.hit;
+    height: view.hit;
+    label: view.label;
+    frame-side: max(2px, (view.hit - 64px) / 2);
+    frame-trim: max(2px, (view.hit - 64px) / 2);
+    Rectangle {
+        opacity: root.held ? 0.6 : 1;
+        if view.mark == Mark.pause: Pause {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if view.mark != Mark.pause: Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: view.size;
+            mark: view.mark;
+            line: view.line;
+        }
+        if view.ten: Letters {
+            x: (parent.width - self.preferred-width) / 2;
+            capitals: parent.height / 2 - Look.half-capitals * 14px;
+            size: 14px;
+            face: Face.strong;
+            text: "10";
+        }
+    }
+}
+
+component Word inherits Pressable {
+    in property <ChoiceView> choice;
+    in property <length> size;
+    in property <length> side;
+    in property <length> high;
+    x: choice.hit-x;
+    y: choice.middle - 23px;
+    width: choice.hit-width;
+    height: 46px;
+    label: choice.text;
+    is-choice: true;
+    checked: choice.on;
+    if choice.on: Bone {
+        x: choice.x - choice.hit-x - root.side;
+        y: (parent.height - self.height) / 2;
+        width: choice.width + 2 * root.side;
+        height: root.high;
+        left: true;
+        right: true;
+    }
+    Letters {
+        x: choice.x - choice.hit-x;
+        capitals: parent.height / 2 - Look.half-capitals * root.size;
+        size: root.size;
+        face: choice.on ? Face.strong : Face.text;
+        tone: choice.on ? Tone.night : Tone.second;
+        text: choice.text;
+    }
+}
+
+component Menu inherits Layer {
+    in property <MenuView> menu;
+    in property <length> size;
+    in property <length> right;
+    callback press(id: int);
+    callback shut();
+    // A press beside the words is one on the picture, and that shuts the menu.
+    if menu.over: Bone {
+        x: menu.x;
+        y: menu.y;
+        width: menu.width;
+        height: menu.height;
+        left: true;
+        fill: Look.night;
+    }
+    if menu.over: Rectangle {
+        for choice in menu.choices: Word {
+            choice: choice;
+            size: root.size;
+            side: menu.side;
+            high: menu.high;
+            act => { root.press(choice.id); }
+        }
+    }
+    // On a small phone the words reach up over the strip.
+    if !menu.over: Rectangle {
+        x: 0px;
+        y: menu.y;
+        width: 100%;
+        height: menu.height;
+        background: Look.night;
+    }
+    if !menu.over: Flickable {
+        x: 0px;
+        y: menu.y;
+        width: 100%;
+        height: menu.height;
+        content-width: root.width + menu.rolls;
+        content-height: self.height;
+        interactive: menu.rolls > 0px;
+        Rectangle {
+            x: 0px;
+            y: -menu.y;
+            width: root.width + menu.rolls;
+            height: root.height;
+            for choice in menu.choices: Word {
+                choice: choice;
+                size: root.size;
+                side: menu.side;
+                high: menu.high;
+                act => { root.press(choice.id); }
+            }
+        }
+    }
+    // Words that go on to the right sink into the dark before the key that shuts the menu.
+    if !menu.over: Rectangle {
+        x: root.width - 92px;
+        y: menu.y;
+        width: 92px;
+        height: menu.height;
+        background: @linear-gradient(90deg, Look.night.transparentize(1) 0%, Look.night 50%);
+    }
+    if !menu.over: IconKey {
+        x: menu.shut-x - 24px;
+        y: menu.shut-y - 24px;
+        mark: Mark.close;
+        size: 24px;
+        line: 1.8px;
+        label: "Close";
+        act => { root.shut(); }
+    }
+}
+
+export component FilmPage inherits Layer {
+    in property <FilmView> film;
+    // How much of the controls is there. The ground takes it from here.
+    out property <float> controls: film.controls ? 1 : 0;
+    animate controls { duration: Look.fade; easing: linear; }
+    callback press(id: int);
+    callback tapped();
+    callback pointed();
+    // His hand is on the strip, so far from its left end.
+    callback held(x: length);
+    callback let-go();
+    callback dropped();
+    // While his hand is on the strip, everything else steps back.
+    property <float> rest: root.controls * (film.held ? 0.26 : 1);
+    property <bool> there: root.controls > 0;
+
+    accessible-role: main;
+
+    // In the middle, so that it can turn there.
+    across := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: film.width;
+        height: film.height;
+        transform-rotation: film.turned ? 90deg : 0deg;
+
+        TouchArea {
+            mouse-cursor: film.plays && !film.controls ? MouseCursor.none : MouseCursor.default;
+            clicked => { root.tapped(); }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) { Keys.used = false; }
+                if (event.kind == PointerEventKind.move && event.touch-finger-id == 0 && !self.pressed) {
+                    Hand.mouse = true;
+                    root.pointed();
+                }
+            }
+        }
+        if film.caption != "" && !film.stuck.there: caption := Rectangle {
+            // On the picture, and over the strip when that stands there too.
+            property <length> foot: film.controls ? min(film.picture-end, film.strip-y - 60px) : film.picture-end;
+            x: film.picture-x + (film.picture-width - self.width) / 2;
+            y: self.foot - self.height - 20px;
+            width: min(words.preferred-width + 24px, film.picture-width - 24px);
+            height: words.preferred-height + 12px;
+            background: Look.night.transparentize(0.25);
+            words := Text {
+                x: 12px;
+                y: 6px;
+                width: parent.width - 24px;
+                text: film.caption;
+                color: Look.bone;
+                font-family: "Asap Page";
+                font-weight: 500;
+                font-size: film.size * 1.1;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                accessible-role: text;
+                accessible-label: self.text;
+            }
+        }
+        if root.there: Rectangle {
+            // Without an area of its own, so that a tap beside the words is still a tap on the picture.
+            opacity: root.rest;
+            Lines { lines: film.lines; }
+            for one in film.presses: Press {
+                press: one;
+                enabled: film.controls && !film.held;
+                act => { root.press(one.id); }
+            }
+            for key in film.keys: RoundKey {
+                view: key;
+                enabled: film.controls && !film.held;
+                act => { root.press(key.id); }
+            }
+        }
+        if root.there && film.tab.there: Rectangle {
+            opacity: root.controls;
+            // The hand may take the time anywhere from its piece of bone down to the strip, and a tap goes there at once.
+            strip := TouchArea {
+                x: 0px;
+                y: film.strip-y - 4px;
+                width: 100%;
+                height: film.strip-height + 8px;
+                enabled: film.controls && !film.menu.there;
+                mouse-cursor: pointer;
+                moved => { root.held(self.mouse-x); }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) { root.held(self.mouse-x); }
+                    if (event.kind == PointerEventKind.up) { root.let-go(); }
+                    if (event.kind == PointerEventKind.cancel) { root.dropped(); }
+                }
+            }
+            tab := Rectangle {
+                x: film.tab.x;
+                y: film.tab.y;
+                width: film.tab.width;
+                height: film.tab.height;
+                accessible-role: slider;
+                accessible-label: "Time";
+                accessible-value: film.tab.text;
+                Bone { left: true; right: true; }
+                Letters {
+                    x: (parent.width - self.preferred-width) / 2;
+                    capitals: parent.height / 2 - (Look.half-capitals - 0.011) * film.size;
+                    size: film.size;
+                    face: Face.strong;
+                    tone: Tone.night;
+                    text: film.tab.text;
+                }
+                TouchArea {
+                    // Where the finger is from the time, when it takes it. The time does not jump under it.
+                    property <length> beside;
+                    y: -4px;
+                    height: parent.height + 18px;
+                    enabled: film.controls && !film.menu.there;
+                    mouse-cursor: grab;
+                    moved => { root.held(tab.x + self.mouse-x - self.beside); }
+                    pointer-event(event) => {
+                        if (event.kind == PointerEventKind.down) {
+                            self.beside = tab.x + self.mouse-x - film.tab.now;
+                            root.held(film.tab.now);
+                        }
+                        if (event.kind == PointerEventKind.up) { root.let-go(); }
+                        if (event.kind == PointerEventKind.cancel) { root.dropped(); }
+                    }
+                }
+            }
+        }
+        if film.note.there && !film.stuck.there: Rectangle {
+            Lines { lines: film.note.lines; }
+            if film.note.back.there: Plate {
+                plate: film.note.back;
+                act => { root.press(film.note.back.id); }
+            }
+        }
+        if film.menu.there: Menu {
+            menu: film.menu;
+            size: film.size;
+            press(id) => { root.press(id); }
+            shut => { root.press(film.shut); }
+        }
+        if film.stuck.there: Rectangle {
+            if film.stuck.band >= 0px: Rectangle {
+                x: 0px;
+                y: film.stuck.band;
+                width: 100%;
+                height: across.height - film.stuck.band;
+                background: Look.night;
+            }
+            Lines { lines: film.stuck.lines; }
+            for one in film.stuck.plates: Plate {
+                plate: one;
+                act => { root.press(one.id); }
+            }
+            for one in film.stuck.presses: Press {
+                press: one;
+                act => { root.press(one.id); }
+            }
+            IconKey {
+                x: film.stuck.back-x - 24px;
+                y: film.stuck.back-y - 24px;
+                mark: Mark.back;
+                size: 26px;
+                line: 1.8px;
+                label: "Back";
+                act => { root.press(film.stuck.back); }
+            }
+        }
+    }
+}

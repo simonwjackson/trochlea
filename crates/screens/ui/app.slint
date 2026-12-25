@@ -2,11 +2,12 @@ import { Keys, Look, Moving } from "tokens.slint";
 import { FrameView, Here, NoticeLine, NoticeView, Tools } from "frame.slint";
 import { SayPage, SayView } from "say.slint";
 import { DayPage, DayView, EyeView, NameView, WordsView } from "day.slint";
+import { FilmPage, FilmView } from "film.slint";
 import { ListPage, ListView, RowView, ShotView } from "list.slint";
 
 export { Look, Keys, Moving }
 
-export enum Showing { nothing, words, list, day }
+export enum Showing { nothing, words, list, day, film }
 
 export component App inherits Window {
     in property <Showing> showing;
@@ -23,6 +24,9 @@ export component App inherits Window {
     in property <[EyeView]> eyes;
     in-out property <WordsView> words-a;
     in-out property <WordsView> words-b;
+    in property <FilmView> film;
+    // How much of the controls over a video is there.
+    out property <float> controls: film-page.controls;
     in-out property <string> typed <=> list-page.typed;
     out property <length> day-rolled: day-page.rolled;
     out property <length> rolled: root.showing == Showing.words ? root.words-rolled : root.showing == Showing.day ? root.day-rolled : list-page.rolled;
@@ -44,6 +48,18 @@ export component App inherits Window {
     // The first page: a place on it, and for the mouse its height in the window too.
     callback tapped(x: length, y: length);
     callback pointed(x: length, y: length, in-window: length);
+    // Over a video: a tap on the picture, a mouse that moves, and a hand on the strip.
+    callback film-tapped();
+    callback film-pointed();
+    callback held(x: length);
+    callback let-go();
+    callback dropped();
+    // Space plays and pauses, the arrows jump, and F gives the picture the whole screen.
+    callback film-key(play: bool, tens: int, full: bool);
+    // The window was drawn again, after a time when nobody saw it.
+    callback seen();
+    // He started the app again.
+    callback to-the-front(token: string);
     // Something that was done apart from this thread is there.
     callback worked();
     callback play();
@@ -87,6 +103,12 @@ export component App inherits Window {
             if (root.showing == Showing.list && event.text == Key.UpArrow) {
                 root.step(-1);
                 return accept;
+            }
+            if (root.showing == Showing.film) {
+                if (event.text == " ") { root.film-key(true, 0, false); return accept; }
+                if (event.text == Key.LeftArrow) { root.film-key(false, -1, false); return accept; }
+                if (event.text == Key.RightArrow) { root.film-key(false, 1, false); return accept; }
+                if (event.text == "f" || event.text == "F") { root.film-key(false, 0, true); return accept; }
             }
             if (root.showing == Showing.day) {
                 if (event.text == Key.LeftArrow) { root.arrow(-1, 0); return accept; }
@@ -134,6 +156,16 @@ export component App inherits Window {
             light(video) => { root.light(video); }
             tapped(x, y) => { root.tapped(x, y); }
             pointed(x, y, in-window) => { root.pointed(x, y, in-window); }
+        }
+        film-page := FilmPage {
+            visible: root.showing == Showing.film;
+            film: root.film;
+            press(id) => { root.pressed(id); }
+            tapped => { root.film-tapped(); }
+            pointed => { root.film-pointed(); }
+            held(x) => { root.held(x); }
+            let-go => { root.let-go(); }
+            dropped => { root.dropped(); }
         }
         if root.notice.there: NoticeLine {
             notice: root.notice;

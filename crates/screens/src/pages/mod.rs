@@ -7,6 +7,7 @@ mod kept;
 mod lists;
 mod sayings;
 mod sentences;
+mod watching;
 
 use std::path::PathBuf;
 
@@ -17,12 +18,15 @@ pub use act::{Act, Filter, Place};
 pub use first::{Choice, Choices, TWELVE};
 use kept::{Kept, Same};
 use lists::{Kind, Showing};
+pub use sentences::Stuck;
+use watching::{Habits, Watching};
+pub use watching::{Note as Said, Phase, Watched};
 
 use crate::{
     list::{Content, Name},
     messages::{
-        self, Around, Ask, Deed, FollowedChannel, Import, Link, Listing, More, Offer, Page,
-        Picture, Refusal, RefusedThing, Row, Search, SettingsNow, Tell, Today,
+        self, Around, Ask, Control, Deed, FollowedChannel, Import, Link, Listing, More, Offer,
+        Page, Picture, Refusal, RefusedThing, Row, Search, SettingsNow, Tell, Today,
     },
     say::Saying,
 };
@@ -43,6 +47,8 @@ pub enum View {
     },
     /// The first page, or "More like this". It has a layout of its own.
     Videos(Box<Choices>),
+    /// A video is open.
+    Watching(Box<Watched>),
     /// The app has not said anything yet. That takes a moment at the start.
     Nothing,
 }
@@ -166,6 +172,13 @@ pub struct Pages {
     /// The video in the light there, counted through all pages of endless mode.
     today_lit: usize,
     like: Like,
+    watching: Option<Watching>,
+    /// How many videos were opened.
+    films: u32,
+    /// How he watches, from one video to the next.
+    habits: Habits,
+    /// What the app has to hear before the answer to the last press.
+    before: Option<Ask>,
     new: Videos,
     history: Videos,
     found: Videos,
@@ -194,6 +207,7 @@ pub struct Pages {
 /// "More like this".
 #[derive(Clone, Debug, Default)]
 struct Like {
+    of: Option<VideoId>,
     told: Told,
     offers: Vec<Offer>,
     lit: usize,
@@ -216,6 +230,10 @@ impl Default for Pages {
             today: None,
             today_lit: 0,
             like: Like::default(),
+            watching: None,
+            films: 0,
+            habits: Habits::default(),
+            before: None,
             new: Videos::default(),
             history: Videos::default(),
             found: Videos {
@@ -326,15 +344,24 @@ impl Pages {
                 self.not_done = Some((trouble, now.timestamp() + TIME_TO_READ));
                 self.done.pop();
             }
-            // Watching takes these.
-            Tell::Found(..) | Tell::About(_) | Tell::Playback(_) => {}
+            Tell::About(about) => {
+                if let Some(watching) = &mut self.watching {
+                    watching.about(about);
+                }
+            }
+            Tell::Playback(playback) => {
+                if let Some(watching) = &mut self.watching {
+                    watching.told(playback, now.timestamp());
+                }
+            }
+            Tell::Found(..) => {}
         }
         self.wants_picture()
     }
 
     fn follow_link(&mut self, link: Link) -> Option<Ask> {
         match link {
-            Link::Video(video) => Some(Ask::Watch(video)),
+            Link::Video(video) => self.go(Place::Watching(Box::new(video))),
             Link::Channel(id) => self.go(Place::Channel(id)),
             Link::Playlist { title, videos } => {
                 let done = self.done.clone();
@@ -355,6 +382,9 @@ impl Pages {
         }
         if let Some(opened) = self.channel.as_mut().filter(|opened| opened.id == *id) {
             opened.follows = follows;
+        }
+        if let Some(watching) = self.watching.as_mut().filter(|open| open.is_from(id)) {
+            watching.follows(follows);
         }
     }
 
@@ -411,7 +441,27 @@ impl Pages {
         }
     }
 
+    /// The picture of a video, when some page showed it.
+    fn known_picture(&mut self, id: &VideoId) -> Option<Picture> {
+        let first = match &self.today {
+            Some(Today::Page { twelve, more, .. }) => Some(twelve.iter().chain(more)),
+            _ => None,
+        };
+        let mut offers = first.into_iter().flatten().chain(&self.like.offers);
+        let offer = offers.find(|offer| offer.pick.video.id == *id);
+        if let Some(picture) = offer.and_then(|offer| offer.picture.clone()) {
+            return Some(picture);
+        }
+        self.all_videos()
+            .flat_map(|videos| videos.rows.shown())
+            .find(|row| row.video.id == *id)?
+            .picture
+    }
+
     fn picture(&mut self, id: &VideoId, picture: &Picture) {
+        if let Some(watching) = self.watching.as_mut().filter(|open| open.has(id)) {
+            watching.picture(picture);
+        }
         let first = match &mut self.today {
             Some(Today::Page { twelve, more, .. }) => Some(twelve.iter_mut().chain(more)),
             _ => None,
@@ -516,36 +566,37 @@ impl Pages {
     pub fn tick(&mut self, now: Timestamp) -> bool {
         let sure = self.sure.take_if(|(_, until)| *until <= now);
         let read = self.not_done.take_if(|(_, until)| *until <= now);
-        sure.is_some() || read.is_some()
+        let watching = self.open_here().is_some_and(|watching| watching.tick(now));
+        sure.is_some() || read.is_some() || watching
     }
 
     /// When [`Pages::tick`] has something to do.
     #[must_use]
     pub fn next_tick(&self) -> Option<Timestamp> {
         let sure = self.sure.iter().map(|(_, until)| *until);
+        let here = matches!(self.place(), Place::Watching(_));
+        let watching = self.watching.as_ref().filter(|_| here);
         sure.chain(self.not_done.iter().map(|(_, until)| *until))
+            .chain(watching.and_then(Watching::next_tick))
             .min()
+    }
+
+    /// What the app hears before the answer to the last press: a video that waits, or ends.
+    pub fn before(&mut self) -> Option<Ask> {
+        self.before.take()
     }
 
     fn go(&mut self, place: Place) -> Option<Ask> {
         self.settle();
+        self.leave_video();
         self.aside = None;
         self.open = None;
-        // The videos of a playlist come with their link.
-        let asks = page_of(&place, &self.search).filter(|page| *page != Page::Playlist);
-        if let Place::Channel(id) = &place
-            && self.channel.as_ref().is_none_or(|opened| opened.id != *id)
-        {
-            self.channel = Some(Opened {
-                channel: self.known_channel(id),
-                id: id.clone(),
-                follows: false,
-                videos: Videos::default(),
-            });
+        if matches!(place, Place::Watching(_)) {
+            // The next video takes the place of the one before it, and begins anew.
+            self.watching = None;
+            self.before = None;
         }
-        if matches!(place, Place::MoreLikeThis(_)) && *self.place() != place {
-            self.like = Like::default();
-        }
+        self.make(&place);
         match place {
             Place::Today => self.way.truncate(1),
             // The tools are always there, so they lead to a place and not deeper.
@@ -556,7 +607,95 @@ impl Pages {
             deeper if *self.place() == deeper => {}
             deeper => self.way.push(deeper),
         }
-        asks.map(Ask::Show)
+        self.end_video();
+        // The videos of a playlist come with their link.
+        match self.place() {
+            Place::Watching(video) => Some(Ask::Watch((**video).clone())),
+            place => page_of(place, &self.search)
+                .filter(|page| *page != Page::Playlist)
+                .map(Ask::Show),
+        }
+    }
+
+    /// Makes a page empty that shows something else until now. True when it did.
+    fn make(&mut self, place: &Place) -> bool {
+        match place {
+            Place::Channel(id) if self.channel.as_ref().is_none_or(|opened| opened.id != *id) => {
+                self.channel = Some(Opened {
+                    channel: self.known_channel(id),
+                    id: id.clone(),
+                    follows: false,
+                    videos: Videos::default(),
+                });
+                true
+            }
+            Place::MoreLikeThis(video) if self.like.of.as_ref() != Some(&video.id) => {
+                self.like = Like {
+                    of: Some(video.id.clone()),
+                    ..Like::default()
+                };
+                true
+            }
+            Place::Watching(video) if self.watching.as_ref().is_none_or(|open| !open.is(video)) => {
+                let picture = self.known_picture(&video.id);
+                self.films += 1;
+                self.watching = Some(Watching::open((**video).clone(), picture, self.films));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The video that is open, when he looks at it.
+    fn open_here(&mut self) -> Option<&mut Watching> {
+        let here = matches!(self.place(), Place::Watching(_));
+        self.watching.as_mut().filter(|_| here)
+    }
+
+    /// He goes from a video to another page: it waits at its place.
+    fn leave_video(&mut self) {
+        self.habits.full = false;
+        if let Some(watching) = self.open_here()
+            && watching.runs()
+        {
+            watching.wait();
+            self.before = Some(Ask::Control(Control::Pause));
+        }
+    }
+
+    /// No way leads back to the video, so it ends.
+    fn end_video(&mut self) {
+        let Some(watching) = &self.watching else {
+            return;
+        };
+        let mut way = self.way.iter();
+        if !way.any(|place| matches!(place, Place::Watching(video) if watching.is(video))) {
+            self.watching = None;
+            self.before = Some(Ask::Control(Control::Stop));
+        }
+    }
+
+    fn back(&mut self) -> Option<Ask> {
+        self.settle();
+        self.open = None;
+        // The whole screen first, and then the video.
+        if std::mem::take(&mut self.habits.full) || self.way.len() < 2 {
+            return None;
+        }
+        self.way.pop();
+        self.end_video();
+        // A page deeper in was the same kind of page about something else.
+        let place = self.place().clone();
+        if !self.make(&place) {
+            return None;
+        }
+        match place {
+            Place::Watching(video) => {
+                self.before = None;
+                Some(Ask::Watch(*video))
+            }
+            place => page_of(&place, &self.search).map(Ask::Show),
+        }
     }
 
     /// A channel that some list already named, so that its page has a name at once.
@@ -571,14 +710,8 @@ impl Pages {
     pub fn press(&mut self, act: Act, now: &ZonedDateTime) -> Option<Ask> {
         match act {
             Act::Go(place) => return self.go(place),
-            Act::Back => {
-                self.settle();
-                self.open = None;
-                if self.way.len() > 1 {
-                    self.way.pop();
-                }
-            }
-            Act::Watch(video) => return Some(Ask::Watch(video)),
+            Act::Back => return self.back(),
+            Act::Watch(video) => return self.go(Place::Watching(Box::new(video))),
             Act::Browser(video) => return Some(Ask::Open(crate::messages::Outside::Video(video))),
             Act::Do(deed) => {
                 // In a list of names he may do the same to several, one after the other.
@@ -615,8 +748,78 @@ impl Pages {
             Act::ChooseExport => return Some(Ask::ChooseExport),
             Act::BeginAgain => return Some(Ask::BeginAgain),
             Act::Outside(outside) => return Some(Ask::Open(outside)),
+            Act::PlayOrPause
+            | Act::TenSeconds(_)
+            | Act::GoBack
+            | Act::TryOnce
+            | Act::TryAgain
+            | Act::Menu
+            | Act::Full
+            | Act::Control(_) => return self.press_while_watching(act, now.timestamp()),
         }
         None
+    }
+
+    fn press_while_watching(&mut self, act: Act, now: Timestamp) -> Option<Ask> {
+        if act == Act::Full {
+            self.habits.full = !self.habits.full;
+        }
+        if let Act::Control(control) = &act {
+            match control {
+                Control::Speed(speed) => self.habits.speed = *speed,
+                Control::Quality(lines) => self.habits.lines = *lines,
+                _ => {}
+            }
+        }
+        let watching = self.open_here()?;
+        watching.touched(now);
+        match act {
+            Act::PlayOrPause => Some(watching.play_or_pause(now)),
+            Act::TenSeconds(on) => Some(watching.ten_seconds(on, now)),
+            Act::GoBack => Some(watching.go_back()),
+            Act::TryOnce => Some(watching.try_once()),
+            Act::TryAgain => Some(watching.try_again()),
+            Act::Menu => {
+                watching.menu(now);
+                None
+            }
+            Act::Control(control) => {
+                if let Control::Captions(track) = control {
+                    watching.chose_captions(track);
+                }
+                Some(Ask::Control(control))
+            }
+            _ => None,
+        }
+    }
+
+    /// A tap on the picture of the video.
+    pub fn tap_video(&mut self, now: Timestamp) {
+        if let Some(watching) = self.open_here() {
+            watching.tap(now);
+        }
+    }
+
+    /// The mouse moved over the video.
+    pub fn point_at_video(&mut self, now: Timestamp) {
+        if let Some(watching) = self.open_here() {
+            watching.show(now);
+        }
+    }
+
+    /// His hand is on the strip, at this moment of the video. `None`: he took it away without a wish.
+    pub fn hold(&mut self, at_ms: Option<u32>) {
+        if let Some(watching) = self.open_here() {
+            match at_ms {
+                Some(at_ms) => watching.holds(at_ms),
+                None => watching.drops(),
+            }
+        }
+    }
+
+    /// His hand leaves the strip. `px`: how many ms of the video one px of the strip has.
+    pub fn let_go(&mut self, px: f64, now: Timestamp) -> Option<Ask> {
+        self.open_here()?.lets_go(px, now)
     }
 
     /// He changed the line that he types in.
@@ -671,12 +874,14 @@ impl Pages {
                 notice: None,
             };
         }
+        // A video has the window for itself, with keys of its own.
+        let watching = matches!(self.place(), Place::Watching(_));
         Shown {
             place: self.place().clone(),
             view: self.view(now),
-            back: self.way.len() > 1,
-            bare: false,
-            notice: self.notice(now),
+            back: self.way.len() > 1 && !watching,
+            bare: watching,
+            notice: self.notice(now).filter(|_| !watching),
         }
     }
 
@@ -751,6 +956,11 @@ impl Pages {
                 Told::There | Told::Looking => return self.choices(false),
                 Told::Trouble(trouble) => sayings::trouble("More like this", trouble, now),
             },
+            Place::Watching(_) => {
+                return self.watching.as_ref().map_or(View::Nothing, |watching| {
+                    View::Watching(Box::new(watching.shown(&self.habits, now)))
+                });
+            }
             Place::Playlist => {
                 let head = lists::head(Name::Page(self.playlist.0.clone()));
                 return self.list(Kind::Playlist, head, now);
@@ -845,6 +1055,6 @@ fn page_of(place: &Place, search: &Search) -> Option<Page> {
         Place::Followed => Some(Page::Followed),
         Place::Refused => Some(Page::Refused),
         Place::Playlist => Some(Page::Playlist),
-        Place::Today | Place::Import => None,
+        Place::Today | Place::Import | Place::Watching(_) => None,
     }
 }

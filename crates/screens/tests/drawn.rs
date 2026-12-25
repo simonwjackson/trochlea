@@ -91,6 +91,10 @@ const SCENES: &[(&str, Scene)] = &[
         go(evening, Act::Go(Place::Import));
         evening.tell(Tell::Import(Import::Trouble(Trouble::NoExport)));
     }),
+    ("import-no-chooser", |evening| {
+        go(evening, Act::Go(Place::Import));
+        evening.tell(Tell::Import(Import::NoChooser));
+    }),
     ("settings", |evening| {
         go(evening, Act::Go(Place::Settings));
         evening.tell(Tell::Settings(invented::settings()));

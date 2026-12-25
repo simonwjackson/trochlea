@@ -77,6 +77,10 @@ const SCENES: &[Scene] = &[
     ("refused-later", |evening| {
         morning(evening, Morning::usual().is(4, Offered::Refused));
     }),
+    ("put-away", |evening| {
+        morning(evening, Morning::usual().is(4, Offered::PutAway));
+        tap(evening, 4);
+    }),
     ("browser", |evening| {
         morning(evening, Morning::usual().only_in_the_browser(6));
         tap(evening, 6);
@@ -220,15 +224,25 @@ fn can_be_pressed(evening: &Evening, when: &str) {
 #[test]
 fn a_low_window_begins_with_play_in_sight() {
     let mut evening = Evening::new();
+    // The layout decides from which height on picture and words do not fit together.
+    let mut size = SIZES[3];
+    let rolled = loop {
+        evening.begin();
+        evening.size(size);
+        evening.large(1.5);
+        morning(&mut evening, Morning::new(12));
+        can_be_pressed(&evening, "at the start");
+        let rolled = evening.screens.rolled();
+        if rolled > 0.0 {
+            break rolled;
+        }
+        size.2 -= 20.0;
+        assert!(size.2 > 300.0, "no window is too low for the page");
+    };
     let low = |evening: &mut Evening| {
-        evening.size(SIZES[3]);
+        evening.size(size);
         evening.large(1.5);
     };
-    low(&mut evening);
-    morning(&mut evening, Morning::new(12));
-    can_be_pressed(&evening, "at the start");
-    let rolled = evening.screens.rolled();
-    assert!(rolled > 0.0, "this window is too high for the test");
     // He pulls the window to this size while the page is there.
     evening.size(DESKTOP);
     low(&mut evening);
@@ -307,6 +321,7 @@ fn a_tap_moves_the_light_and_only_play_plays() {
         evening.hands.tap(x, y);
         let video = invented::video(number - 1);
         assert_eq!(evening.asks(), [Ask::Watch(video)]);
+        evening.leaves_the_video();
         evening.hands.wait(Duration::from_millis(800));
     }
 }
@@ -384,8 +399,8 @@ fn arrows_move_the_light_and_enter_plays() {
         evening.hands.key(Key::UpArrow);
         assert!(evening.screens.lit().unwrap() < below);
         evening.asks();
-        evening.hands.key(Key::Return);
         let lit = evening.screens.lit().unwrap();
+        evening.hands.key(Key::Return);
         assert_eq!(evening.asks(), [Ask::Watch(invented::video(lit))]);
     }
 }

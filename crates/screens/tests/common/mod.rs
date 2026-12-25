@@ -1,6 +1,7 @@
 //! What the tests of the screens share.
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
 
+pub mod film;
 pub mod guide;
 pub mod ink;
 pub mod invented;
@@ -14,7 +15,7 @@ use trochlea_screens::{
     Screens, Setup,
     layout::Window,
     list::list,
-    messages::{Around, Ask, Tell},
+    messages::{Around, Ask, Control, Tell},
     pages::{Act, Pages, View},
 };
 
@@ -105,6 +106,13 @@ impl Evening {
         self.pages.light(row);
         self.screens.light(row);
         self.settled();
+    }
+
+    /// He leaves the video that he just opened.
+    pub fn leaves_the_video(&self) {
+        self.hands.key(slint::platform::Key::Escape);
+        self.settled();
+        assert_eq!(self.asks(), [Ask::Control(Control::Stop)]);
     }
 
     /// The system asks for larger text.

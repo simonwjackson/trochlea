@@ -1,9 +1,14 @@
 //! What a trouble says to him: what is wrong, and what happens next (D25, R4). No blame, and no words of the program.
 
 use jiff::ZonedDateTime;
-use trochlea_core::{Helper, Trouble};
+use trochlea_core::{Helper, Trouble, Video};
 
-use crate::words::{day_in_a_sentence, time};
+use super::act::Act;
+use crate::{
+    pieces::Mark,
+    watch::Way,
+    words::{day_in_a_sentence, time},
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Sentence {
@@ -89,5 +94,86 @@ pub(crate) fn not_done(trouble: &Trouble, now: &ZonedDateTime) -> Sentence {
     match trouble {
         Trouble::Disk { .. } => sentence("The disk refuses", "What you do now is not kept"),
         other => sentence("That was not saved", of_a_page(other, now).what),
+    }
+}
+
+/// A video that does not play: what is wrong, what happens next, and what he can do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stuck {
+    pub what: String,
+    pub next: String,
+    pub ways: Vec<Way<Act>>,
+}
+
+/// `tried`: he tried once although YouTube refused, and it refused again.
+pub(crate) fn of_a_video(
+    trouble: &Trouble,
+    video: &Video,
+    tried: bool,
+    now: &ZonedDateTime,
+) -> Stuck {
+    let browser = Way {
+        text: "Open in the browser".to_owned(),
+        mark: Some(Mark::Away),
+        act: Act::Browser(video.id.clone()),
+    };
+    let way = |text: &str, act| Way {
+        text: text.to_owned(),
+        mark: None,
+        act,
+    };
+    let stuck = |what: &str, next: String, ways| Stuck {
+        what: what.to_owned(),
+        next,
+        ways,
+    };
+    match trouble {
+        Trouble::Offline => stuck(
+            "No network",
+            "The video goes on when it is back.".to_owned(),
+            vec![way("Try again", Act::TryAgain)],
+        ),
+        Trouble::NotAnswering => stuck(
+            "YouTube does not answer",
+            "It is down or very slow. The app tries again by itself.".to_owned(),
+            vec![browser, way("Try again", Act::TryAgain)],
+        ),
+        Trouble::Refused { until } => {
+            let again = if tried { "It refused again. " } else { "" };
+            let at = time(*until, now);
+            let mut ways = vec![browser];
+            if !tried {
+                ways.push(way("Try once", Act::TryOnce));
+            }
+            stuck(
+                "YouTube refuses at the moment",
+                format!("{again}It is not about this video, and nothing is broken. The app tries again by itself at {at}."),
+                ways,
+            )
+        }
+        Trouble::Changed { .. } => stuck(
+            "YouTube changed something, and videos do not play",
+            "There is no repair yet. The app looks for one by itself, and videos play again as soon as it is there.".to_owned(),
+            vec![browser],
+        ),
+        Trouble::NotFound => stuck(
+            "This video is gone",
+            "It was deleted, or made private.".to_owned(),
+            Vec::new(),
+        ),
+        Trouble::OnlyInBrowser => stuck(
+            "This video only plays in the browser",
+            "YouTube asks for an account here, and this app has none.".to_owned(),
+            vec![browser],
+        ),
+        Trouble::DoesNotPlay { why } => stuck(
+            "This video does not play here",
+            format!("{}.", why.trim_end_matches('.')),
+            vec![browser],
+        ),
+        other => {
+            let Sentence { what, next } = of_a_page(other, now);
+            stuck(&what, next, vec![browser])
+        }
     }
 }

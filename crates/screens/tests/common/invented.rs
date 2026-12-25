@@ -13,7 +13,7 @@ use trochlea_pictures::{Finder, Known};
 use trochlea_screens::{
     layout,
     messages::{
-        FollowedChannel, LeftOut, Listing, More, Notice, Offer, Offered, Picture, Refusal,
+        FollowedChannel, LeftOut, Listing, Moment, More, Notice, Offer, Offered, Picture, Refusal,
         RefusedThing, Row, Seen, SettingsNow, Today,
     },
 };
@@ -180,7 +180,7 @@ fn known(known: &Known) -> layout::Picture {
 pub fn prepared() -> &'static Path {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
     FOLDER.get_or_init(|| {
-        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("invented-day-1");
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("invented-day-2");
         let done = folder.join("done");
         if done.exists() {
             return folder;
@@ -195,6 +195,15 @@ pub fn prepared() -> &'static Path {
                 .prepare(&stills.join(format!("{name}.jpg")), &out)
                 .unwrap();
             fs::write(out.join("known.json"), serde_json::to_vec(&found).unwrap()).unwrap();
+        }
+        // The moments of the film, and their copies for the night.
+        for number in 1..=MOMENTS {
+            let from = stills.join(format!("../moments/s02-{number}.jpg"));
+            let (lit, night) = moment_files(&folder, number);
+            fs::copy(&from, &lit).unwrap();
+            let found = finder.prepare_moment(&lit, &night).unwrap();
+            let known = serde_json::to_vec(&found).unwrap();
+            fs::write(folder.join(format!("moment-{number}.json")), known).unwrap();
         }
         fs::write(done, "").unwrap();
         folder
@@ -467,4 +476,36 @@ impl Morning {
             notice,
         }
     }
+}
+
+/// So many moments are known of the film that plays.
+pub const MOMENTS: u32 = 13;
+
+fn moment_files(folder: &Path, number: u32) -> (PathBuf, PathBuf) {
+    (
+        folder.join(format!("moment-{number}.jpg")),
+        folder.join(format!("moment-{number}-night.jpg")),
+    )
+}
+
+/// The moments of the film, for a video of so many ms. Each stands in the middle of its part.
+pub fn moments(length_ms: u32) -> Vec<Moment> {
+    let folder = prepared();
+    (1..=MOMENTS)
+        .map(|number| {
+            let known = fs::read(folder.join(format!("moment-{number}.json"))).unwrap();
+            let known: trochlea_pictures::MomentKnown = serde_json::from_slice(&known).unwrap();
+            let (picture, night) = moment_files(folder, number);
+            Moment {
+                at_ms: length_ms / MOMENTS * (number - 1) + length_ms / MOMENTS / 2,
+                picture,
+                night,
+                face: known.face.map(|face| {
+                    serde_json::from_value(serde_json::to_value(face).unwrap()).unwrap()
+                }),
+                contrast: known.contrast,
+                look: known.look,
+            }
+        })
+        .collect()
 }

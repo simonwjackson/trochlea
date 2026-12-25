@@ -19,8 +19,12 @@ use super::{Drawing, File, Got, Paint, Piece, Shape, Want};
 const MOST: usize = 128 << 20;
 
 const CORNERS: &str = "#version 300 es
-uniform vec2 window; in vec2 corner; out highp vec2 place;
-void main() { place = corner; gl_Position = vec4(corner.x / window.x * 2.0 - 1.0, 1.0 - corner.y / window.y * 2.0, 0.0, 1.0); }";
+uniform vec2 window; uniform int turned; in vec2 corner; out highp vec2 place;
+void main() {
+  // Turned a quarter clockwise, the top of what is drawn lies along the right side of the window.
+  place = corner; vec2 at = turned == 1 ? vec2(window.x - corner.y, corner.x) : corner;
+  gl_Position = vec4(at.x / window.x * 2.0 - 1.0, 1.0 - at.y / window.y * 2.0, 0.0, 1.0);
+}";
 
 /// Every edge is soft by itself: a pixel gets as much of a piece as lies in it. That needs no help from the window, whose
 /// surface may have no samples to spare.
@@ -74,6 +78,7 @@ impl Texture {
 /// Where the numbers of a piece go.
 struct Places {
     window: Option<glow::UniformLocation>,
+    turned: Option<glow::UniformLocation>,
     edges: Option<glow::UniformLocation>,
     kind: Option<glow::UniformLocation>,
     lies: Option<glow::UniformLocation>,
@@ -124,6 +129,7 @@ impl Painter {
             let place = |name: &str| gl.get_uniform_location(program, name);
             let places = Places {
                 window: place("window"),
+                turned: place("turned"),
                 edges: place("edges[0]"),
                 kind: place("kind"),
                 lies: place("lies"),
@@ -212,7 +218,10 @@ impl Painter {
     pub fn draw(&mut self, drawing: &Drawing, window: (u32, u32), pixels: f64) {
         self.drawings += 1;
         #[allow(clippy::cast_possible_truncation)] // Inside the window.
-        let whole = |v: f64| (v * pixels).round().clamp(0.0, f64::from(window.1)) as i32;
+        let whole = |v: f64| {
+            let high = if drawing.turned { window.0 } else { window.1 };
+            (v * pixels).round().clamp(0.0, f64::from(high)) as i32
+        };
         let (from, to) = (whole(drawing.from), whole(drawing.to));
         if to <= from || drawing.pieces.is_empty() {
             return;
@@ -227,7 +236,11 @@ impl Painter {
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.enable(glow::SCISSOR_TEST);
-            gl.scissor(0, height - to, width, to - from);
+            if drawing.turned {
+                gl.scissor(width - to, 0, to - from, height);
+            } else {
+                gl.scissor(0, height - to, width, to - from);
+            }
             gl.viewport(0, 0, width, height);
             gl.use_program(Some(self.program));
             gl.active_texture(glow::TEXTURE0);
@@ -237,6 +250,7 @@ impl Painter {
                 window.0 as f32,
                 window.1 as f32,
             );
+            gl.uniform_1_i32(self.places.turned.as_ref(), i32::from(drawing.turned));
             gl.bind_vertex_array(Some(self.corners));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
             gl.enable_vertex_attrib_array(self.corner);

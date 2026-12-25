@@ -11,7 +11,9 @@ use trochlea_core::Trouble;
 use trochlea_screens::{
     layout::Window,
     list::{Listed, list},
-    messages::{Ask, Deed, Length, Listing, More, Outside, Page, Search, Setting, Tell, Today},
+    messages::{
+        Ask, Deed, Length, Link, Listing, More, Outside, Page, Search, Setting, Tell, Today,
+    },
     pages::{Act, Place, View},
     pieces::{Press, Rect},
     say::{Said, say},
@@ -173,6 +175,7 @@ fn play_and_the_words_beside_it_can_be_pressed() {
             "{}",
             size.0
         );
+        evening.leaves_the_video();
         let (x, y) = middle(named(&shot.presses, "Following").hit());
         evening.hands.click(x, y);
         let channel = invented::video(0).channel;
@@ -347,6 +350,7 @@ fn the_keys_move_the_light_and_enter_plays() {
     }
     evening.hands.key(Key::Return);
     assert_eq!(evening.asks(), [Ask::Watch(invented::video(2))]);
+    evening.leaves_the_video();
     // Tab goes to Play, to the channel, and to the word beside it.
     for _ in 0..3 {
         evening.hands.key(Key::Tab);
@@ -566,7 +570,7 @@ fn hits(view: &View, window: &Window) -> Vec<(String, Rect)> {
             let end = listed.more.iter().chain(&listed.nothing_act);
             head.chain(shot).chain(end).map(of).collect()
         }
-        View::Videos(_) | View::Nothing => Vec::new(),
+        View::Videos(_) | View::Watching(_) | View::Nothing => Vec::new(),
     }
 }
 
@@ -623,4 +627,56 @@ fn a_finger_finds_everything_and_never_two_things_at_once() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn d46_more_of_a_playlist_never_leads_him_there() {
+    let mut evening = Evening::new();
+    evening.size(DESKTOP);
+    let place = |evening: &Evening| evening.pages.shown(&common::now()).place;
+    evening.tell(Tell::Link(Link::Playlist {
+        title: "Maps and How They Lie".to_owned(),
+        videos: invented::found(),
+    }));
+    assert_eq!(place(&evening), Place::Playlist);
+    let before = listed(&evening).rows.len();
+    // More of it stays on its page, and the same news later leaves him where he is.
+    let Listing::Rows { mut rows, more } = invented::found() else {
+        panic!("rows")
+    };
+    rows.push(invented::row(1, invented::ago(3, 0)));
+    evening.tell(Tell::Playlist(Listing::Rows { rows, more }));
+    assert_eq!(listed(&evening).rows.len(), before + 1);
+    evening.act(Act::Back);
+    evening.tell(Tell::Playlist(invented::found()));
+    assert_eq!(place(&evening), Place::Today);
+}
+
+#[test]
+fn a_video_without_a_channel_offers_nothing_that_needs_one() {
+    let mut evening = Evening::new();
+    evening.size(DESKTOP);
+    let mut row = invented::row(4, invented::ago(1, 0));
+    row.video.channel.name = String::new();
+    let video = row.video.clone();
+    evening.act(Act::Go(Place::History));
+    evening.tell(Tell::History(Listing::Rows {
+        rows: vec![row],
+        more: More::End,
+    }));
+    let shot = listed(&evening).shot.unwrap();
+    let words: Vec<_> = shot
+        .presses
+        .iter()
+        .map(|press| press.text.as_str())
+        .collect();
+    assert_eq!(words, ["Remove"]);
+    // Over the video it is the same: nobody can be followed, and no page of a channel can be opened.
+    evening.act(Act::Watch(video));
+    let over = evening.screens.over_the_video();
+    let named = |text: &str| over.iter().any(|(word, _)| word == text);
+    assert!(
+        named("More like this") && !named("Follow") && !named(""),
+        "{over:?}"
+    );
 }

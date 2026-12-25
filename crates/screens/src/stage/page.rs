@@ -4,7 +4,7 @@
 //! [`Movement`] leads from the pose that he sees now to the next still, wherever he is at that time. Slint takes the
 //! places of the titles from the same two poses.
 
-use super::{Files, Moment};
+use super::{Files, Moment, seen_of};
 use crate::{
     ground::{
         Drawing, FADE, File, GLOW_GOES_TALL, GLOW_TALL, LIGHT, LONGEST, Lies, Paint, Piece, ROW,
@@ -35,10 +35,12 @@ pub(crate) enum Look {
 }
 
 /// A video on the page. Without files its place stays dark.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Pane {
     pub files: Option<Files>,
     pub look: Look,
+    /// The height of the whole picture, as a part of its width.
+    pub high: f64,
 }
 
 /// Where a picture is.
@@ -68,9 +70,14 @@ impl At {
         )
     }
 
-    /// How far another picture is from this one.
-    fn far(&self, other: &Self) -> f64 {
-        let (a, b) = (self.rect, other.rect);
+    /// What is seen of the picture. Its light starts there.
+    fn shines(&self, high: f64) -> Rect {
+        seen_of(self.rect, self.lies, high)
+    }
+
+    /// How far a light is from this picture.
+    fn far(&self, light: Rect) -> f64 {
+        let (a, b) = (self.rect, light);
         let across = (a.x - b.x - b.width).max(b.x - a.x - a.width).max(0.0);
         let down = (a.y - b.y - b.height).max(b.y - a.y - a.height).max(0.0);
         across.hypot(down)
@@ -243,9 +250,10 @@ impl Pose {
     pub fn of(still: &Still, panes: &[Pane]) -> Self {
         let lit = &still.panels[still.lit];
         let look = panes[still.lit].look;
+        let light = lit.shines(panes[still.lit].high);
         let panel = |(i, (at, pane)): (usize, (&At, &Pane))| {
             let on = i == still.lit;
-            let near = lit.far(at) < 0.5 * still.reach;
+            let near = at.far(light) < 0.5 * still.reach;
             let watched = pane.look == Look::Watched;
             let sink = if near { 1.0 } else { 1.0 - SINK };
             Panel {
@@ -279,7 +287,7 @@ impl Pose {
             .unwrap_or((lit.rect.y, lit.rect.y + lit.rect.height));
         Self {
             lit: still.lit,
-            lit_rect: lit.rect,
+            lit_rect: light,
             reach: still.reach,
             panels: still
                 .panels
@@ -291,7 +299,7 @@ impl Pose {
             ghosts: Vec::new(),
             glow: Glow {
                 video: still.lit,
-                rect: lit.rect,
+                rect: light,
                 strength: match look {
                     Look::Plain => GLOW,
                     Look::Watched => GLOW_GONE,
@@ -388,7 +396,8 @@ impl Movement {
                 Light::All => Light::In(now.shape),
                 other => other,
             };
-            let to = still.panels[new].middle();
+            let light = self.to.glow.rect;
+            let to = (light.x + light.width / 2.0, light.y + light.height / 2.0);
             self.to.panels[old].light = Light::In(wipe(&still.panels[old], to));
         }
         if opens(still, panes, new) {
@@ -726,6 +735,7 @@ impl Ground {
             pieces,
             from: self.from,
             to: self.to,
+            turned: false,
         }
     }
 

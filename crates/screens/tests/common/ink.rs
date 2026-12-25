@@ -78,7 +78,7 @@ fn expected(shown: &Shown, window: &Window, rolled: f64) -> (f64, f64, Vec<Line>
                 rows.chain(other).chain(more).collect(),
             )
         }
-        View::Videos(_) | View::Nothing => (0.0, 0.0, Vec::new()),
+        View::Videos(_) | View::Watching(_) | View::Nothing => (0.0, 0.0, Vec::new()),
     }
 }
 
@@ -185,7 +185,7 @@ pub fn misplaced(
     if looked == 0
         && !matches!(
             shown.view,
-            View::Videos(_) | View::Nothing | View::List { lit: None, .. }
+            View::Videos(_) | View::Watching(_) | View::Nothing | View::List { lit: None, .. }
         )
     {
         wrong.push("there are no words".to_owned());

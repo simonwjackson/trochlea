@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::Moment;
+use super::{Moment, seen_of};
 use crate::{
     ground::{Drawing, FADE, File, Lies, Paint, Piece, Shape, Want},
     layout::{CUT, Pictured},
@@ -48,6 +48,8 @@ pub(crate) struct Shot {
     pub panel: Rect,
     pub leans: (bool, bool),
     pub crop: Pictured,
+    /// The height of the whole picture, as a part of its width.
+    pub high: f64,
     /// He watched it, or put it away.
     pub dark: bool,
     /// The light reaches only so far, from 0 to 1.
@@ -93,24 +95,25 @@ impl Shot {
         } = self.panel;
         let y = y - up;
         let shape = Shape::panel(x, y, width, height, self.leans);
+        let lies = Lies {
+            left: x + self.crop.left,
+            top: y + self.crop.top,
+            width: self.crop.width,
+        };
         let picture = |file: &File| {
             Piece::new(
                 shape,
                 Paint::Picture {
                     file: file.clone(),
                     until: Some(self.files.glow.clone()),
-                    lies: Lies {
-                        left: x + self.crop.left,
-                        top: y + self.crop.top,
-                        width: self.crop.width,
-                    },
+                    lies,
                     bright: 1.0,
                 },
             )
             .strength(strength)
         };
         let glow = if self.dark { NO_LIGHT } else { LIGHT };
-        let around = Rect { y, ..self.panel };
+        let around = seen_of(Rect { y, ..self.panel }, lies, self.high);
         pieces.push(
             Piece::glow(self.files.glow.clone(), around, self.reach).strength(glow * strength),
         );
@@ -164,7 +167,12 @@ impl Shots {
         let (from, to) = shot
             .and_then(|shot| shot.rolls)
             .unwrap_or((0.0, f64::INFINITY));
-        Drawing { pieces, from, to }
+        Drawing {
+            pieces,
+            from,
+            to,
+            turned: false,
+        }
     }
 }
 
@@ -189,6 +197,7 @@ mod tests {
                 top: 0.0,
                 inside: false,
             },
+            high: 9.0 / 16.0,
             dark: false,
             part: None,
             reach: 60.0,
@@ -199,6 +208,7 @@ mod tests {
     const OVER: Moment = Moment {
         past: 1000.0,
         rolled: 30.0,
+        controls: 0.0,
     };
 
     #[test]
@@ -235,13 +245,35 @@ mod tests {
     }
 
     #[test]
+    fn the_light_starts_at_the_picture_and_not_at_its_panel() {
+        // The picture is whole, with 20 px of dark on each side.
+        let crop = Pictured {
+            width: 120.0,
+            left: 20.0,
+            top: 11.25,
+            inside: true,
+        };
+        let on = Some(Shot {
+            crop,
+            rolls: None,
+            ..shot()
+        });
+        let drawing = Shots { on, was: None }.at(OVER);
+        let Paint::Glow { around, .. } = &drawing.pieces[0].paint else {
+            panic!("the light lies under everything")
+        };
+        assert_eq!((around.x, around.width), (120.0, 120.0));
+        assert_eq!((around.y, around.height), (61.25, 67.5));
+    }
+
+    #[test]
     fn while_one_picture_goes_the_next_one_comes() {
         let shots = Shots {
             on: Some(shot()),
             was: Some(shot()),
         };
         let strengths = |past| -> Vec<f64> {
-            let drawing = shots.at(Moment { past, rolled: 0.0 });
+            let drawing = shots.at(Moment { past, ..OVER });
             drawing.pieces.iter().map(|piece| piece.strength).collect()
         };
         assert_eq!(strengths(80.0), [LIGHT / 2.0, 0.5, LIGHT / 2.0, 0.5]);
