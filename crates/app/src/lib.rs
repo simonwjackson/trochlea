@@ -6,10 +6,14 @@
 //!
 //! `docs/app.md` says which files there are and what happens when the app is killed.
 
+mod album;
 mod disk;
 pub mod door;
 mod folders;
+pub mod night;
 mod power;
+mod shelf;
+mod streams;
 mod world;
 
 pub use folders::Folders;
