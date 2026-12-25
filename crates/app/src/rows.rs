@@ -94,13 +94,13 @@ impl<'a> Dresser<'a> {
 
     fn offer(&self, pick: Pick) -> Result<Offer, Trouble> {
         let video = &pick.video;
-        let state = if self.library.is_refused(&video.id, &video.channel.id)?
-            // On the first page a swipe puts a video away too, and there is no other word for that.
-            || self.library.is_swiped(&video.id)?
-        {
+        let state = if self.library.is_refused(&video.id, &video.channel.id)? {
             Offered::Refused
         } else if self.library.is_watched(&video.id)? {
+            // Also one that he put away, and played all the same.
             Offered::Watched
+        } else if self.library.is_swiped(&video.id)? {
+            Offered::PutAway
         } else {
             Offered::Waiting
         };

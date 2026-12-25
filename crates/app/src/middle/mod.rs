@@ -28,7 +28,7 @@ use trochlea_core::Trouble;
 use trochlea_frame::Frames;
 use trochlea_library::Library;
 use trochlea_player::Event;
-use trochlea_screens::messages::{Ask, Tell};
+use trochlea_screens::messages::{Ask, Page, Tell};
 use trochlea_youtube::YouTube;
 
 use self::{
@@ -423,7 +423,13 @@ impl Middle {
 
     fn answer(&mut self, ask: Ask) {
         match ask {
-            Ask::Show(page) => self.show(page),
+            Ask::Show(page) => {
+                self.goes_to_a_page();
+                if page != Page::Playlist {
+                    self.goes_on_from_the_link();
+                }
+                self.show(page);
+            }
             Ask::More(page) => self.more(page),
             Ask::Picture(video) => self.painters.now(video),
             Ask::ShowToday => {
@@ -431,7 +437,10 @@ impl Middle {
                 self.tell_today();
                 self.sweep();
             }
-            Ask::Watch(video) => self.watch(video),
+            Ask::Watch(video) => {
+                self.goes_on_from_the_link();
+                self.watch(video);
+            }
             Ask::Control(control) => self.control(control),
             Ask::Do(deed) => self.deed(deed),
             Ask::Undo(deed) => self.undo(deed),

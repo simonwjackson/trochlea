@@ -72,6 +72,11 @@ struct Showing {
     cuts: Vec<Cut>,
     /// It does not go on, so many tries ago.
     failed: Option<u32>,
+    /// It stands still until he presses Play: he paused it, looks at another page, or watches it in the browser. The app
+    /// may get it ready meanwhile, and never lets it play.
+    waits: bool,
+    /// He went to another page since it played.
+    away: bool,
 }
 
 impl Watching {
@@ -287,6 +292,8 @@ impl Middle {
             moments: Vec::new(),
             cuts: Vec::new(),
             failed: None,
+            waits: false,
+            away: false,
         };
         self.tell(Tell::About(showing.about()));
         self.watching.open = Some(showing);
@@ -345,9 +352,38 @@ impl Middle {
             skip,
             once_more,
         });
+        if open.waits {
+            // He was faster than the player.
+            player.send(Command::Pause);
+        }
+    }
+
+    /// He goes from a video to another page. The window has paused it already, when it played.
+    pub(crate) fn goes_to_a_page(&mut self) {
+        let Some(open) = self.watching.open.as_mut().filter(|open| !open.away) else {
+            return;
+        };
+        (open.waits, open.away) = (true, true);
+        // That page may name the video, so the player saves the place first.
+        self.what_he_watched(None);
+    }
+
+    /// He opens this video in the browser, because it does not play here.
+    pub(crate) fn watches_it_elsewhere(&mut self, video: &VideoId) {
+        let open = self.watching.open.as_mut();
+        if let Some(open) = open.filter(|open| open.video.id == *video) {
+            open.waits = true;
+        }
     }
 
     pub(crate) fn control(&mut self, control: Control) {
+        if let Some(open) = &mut self.watching.open {
+            match control {
+                Control::Play | Control::TryOnce => (open.waits, open.away) = (false, false),
+                Control::Pause => open.waits = true,
+                _ => {}
+            }
+        }
         let send = match control {
             Control::Stop => return self.leave(),
             Control::TryOnce => {
@@ -462,15 +498,17 @@ impl Middle {
         }
     }
 
-    /// The video that did not go on. He still looks at its page, so he still wants it.
+    /// The video that did not go on. When he does something else meanwhile, it gets ready and waits for him.
     pub(crate) fn try_again(&mut self) {
-        let failed = self
-            .watching
-            .open
-            .as_ref()
-            .is_some_and(|open| open.failed.is_some());
-        if let Some(player) = self.watching.player.as_ref().filter(|_| failed) {
+        let Watching { player, open, .. } = &self.watching;
+        let (Some(player), Some(open)) = (player, open) else {
+            return;
+        };
+        if open.failed.is_some() {
             player.send(Command::Play);
+            if open.waits {
+                player.send(Command::Pause);
+            }
         }
     }
 

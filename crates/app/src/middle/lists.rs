@@ -38,6 +38,8 @@ pub(crate) struct Lists {
     found: Option<FromYouTube>,
     channel: Option<FromYouTube>,
     playlist: Option<FromYouTube>,
+    /// He opened a link to the playlist, and waits for it.
+    leads: bool,
 }
 
 /// A page from the disk.
@@ -124,7 +126,8 @@ impl About {
         }
     }
 
-    fn tell(self, listing: Listing, follows: bool) -> Tell {
+    /// `leads`: a playlist opens its page with this. Later it only says what stands there.
+    fn tell(self, listing: Listing, follows: bool, leads: bool) -> Tell {
         match self {
             Self::Search(search) => Tell::Found(search, listing),
             Self::Channel(channel) => Tell::Channel {
@@ -132,10 +135,11 @@ impl About {
                 follows,
                 videos: listing,
             },
-            Self::Playlist { name, .. } => Tell::Link(Link::Playlist {
+            Self::Playlist { name, .. } if leads => Tell::Link(Link::Playlist {
                 title: name,
                 videos: listing,
             }),
+            Self::Playlist { .. } => Tell::Playlist(listing),
         }
     }
 }
@@ -320,17 +324,33 @@ impl Middle {
             self.tell_followed();
         }
         for slot in Slot::ALL {
-            // A playlist opens its page whenever it is told, so it only comes when he asks for it.
-            if slot != Slot::Playlist {
-                self.renew_list(slot);
-            }
+            self.renew_list(slot);
         }
     }
 
     // From YouTube.
 
+    /// What stands in a list now. The page of a playlist opens with its name, and only a link has one. So he is led there
+    /// until its videos came, or did not.
+    fn tell_list(&mut self, about: About, listing: Listing, follows: bool) {
+        let mut leads = false;
+        if matches!(about, About::Playlist { .. }) {
+            leads = self.lists.leads;
+            self.lists.leads &= listing == Listing::Looking;
+        }
+        self.tell(about.tell(listing, follows, leads));
+    }
+
+    /// He went somewhere else. A playlist that is still on its way does not take him back.
+    pub(crate) const fn goes_on_from_the_link(&mut self) {
+        self.lists.leads = false;
+    }
+
     pub(crate) fn show_list(&mut self, about: About) {
         let (slot, now) = (Slot::of(&about), self.world.moment());
+        if slot == Slot::Playlist {
+            self.lists.leads = true;
+        }
         let fresh = self.lists.at(slot).as_ref().is_some_and(|list| {
             list.about.is_same(&about)
                 && !list.cards.is_empty()
@@ -350,7 +370,7 @@ impl Middle {
             showing: TWENTY,
             end: End::Quiet,
         });
-        self.tell(about.clone().tell(Listing::Looking, false));
+        self.tell_list(about.clone(), Listing::Looking, false);
         let youtube = self.youtube.clone();
         self.beside(
             self.asks_youtube("a list"),
@@ -371,7 +391,7 @@ impl Middle {
                     }
                     Err(why) => {
                         let about = list.about.clone();
-                        middle.tell(about.tell(Listing::Trouble(why), false));
+                        middle.tell_list(about, Listing::Trouble(why), false);
                     }
                 }
             },
@@ -449,9 +469,9 @@ impl Middle {
                 match rows {
                     Ok((follows, quiet, rows)) => {
                         middle.want_pictures(&rows, quiet);
-                        middle.tell(about.tell(Listing::Rows { rows, more }, follows));
+                        middle.tell_list(about, Listing::Rows { rows, more }, follows);
                     }
-                    Err(why) => middle.tell(about.tell(Listing::Trouble(why), false)),
+                    Err(why) => middle.tell_list(about, Listing::Trouble(why), false),
                 }
             },
         );
@@ -474,8 +494,11 @@ impl Middle {
         };
         if is_nobody {
             // From an export that does not name the channel. YouTube does not know it either.
-            return self
-                .tell(About::Channel(channel).tell(Listing::Trouble(Trouble::NotFound), false));
+            return self.tell_list(
+                About::Channel(channel),
+                Listing::Trouble(Trouble::NotFound),
+                false,
+            );
         }
         self.show_list(About::Channel(channel));
     }

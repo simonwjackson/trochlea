@@ -73,7 +73,7 @@ Only one program can have the library. Whoever has it listens at a socket, and e
 
 | Who knocks | At a window | At the night's work |
 |---|---|---|
-| A window | It hands over its link, and ends. The first window comes to the front | The night ends at once. The window takes the library and goes on with the work |
+| A window | It hands over its link and the token of the desktop, and ends. The first window comes to the front | The night ends at once. The window takes the library and goes on with the work |
 | The night's work | It says that it is time, and ends | It ends |
 
 The page of the day is shown before the library is open, so the app opens at once in any case. `LibraryInUse` is only told when somebody has the library for ten seconds and does not answer.
@@ -85,6 +85,9 @@ The page of the day is shown before the library is open, so the app opens at onc
 3. When it does not play, the app tries again by itself: at the end of the pause after `Refused`, after 5 s to a minute without a network, after half a minute to five when the server is down. "Try once" works once for each pause.
 4. `Changed` looks for a new yt-dlp, at most every 30 minutes, and tries again when there is one.
 5. While it plays, the app has a name on the session bus for media keys (MPRIS), and holds off sleep, so that the sound goes on with a dark screen.
+6. When he goes to another page, the window pauses the video first. The app waits until the player has saved the place, and then answers with that page, so it knows the place already.
+7. A video that he paused, left for a page, or opened in the browser never begins to play by itself. When the app tries it again, it gets ready and stands still until he presses Play.
+8. "Open in the browser" is there for a video that only plays there, and for one that YouTube refuses or that does not play here. Everything else plays in the app.
 
 ## The desktop
 
@@ -92,7 +95,7 @@ The page of the day is shown before the library is open, so the app opens at onc
 |---|---|---|
 | An address in the browser | the portal `OpenURI` | `xdg-open` |
 | The folder of a file | `org.freedesktop.FileManager1` | `xdg-open` |
-| To choose a file | the portal `FileChooser` | it says that this desktop has no way to choose one |
+| To choose a file | the portal `FileChooser` | the page of the import says that this desktop has none |
 
 The app first asks whether the portal is awake, for 3 s at most. Only then it hands over the address, so that no video opens twice. A program that it starts goes on without the app, and does not get the plugins of the package.
 

@@ -13,7 +13,7 @@ use serde_json::json;
 use trochlea_core::{Helper, Trouble, VideoId};
 use trochlea_library::Library;
 use trochlea_screens::messages::{
-    Ask, Control, Deed, Import, Link, Listing, Notice, Page, Playback, Search, Tell, Today,
+    Ask, Control, Deed, Import, Link, Listing, Notice, Outside, Page, Playback, Search, Tell, Today,
 };
 use trochlea_youtube::NetTrouble;
 
@@ -222,6 +222,50 @@ fn d25_a_refused_stream_waits_and_he_may_try_once() {
         matches!(tell, Tell::Playback(Playback::Playing { .. })).then_some(())
     });
     assert_eq!(phone.lookups(), before + 3);
+}
+
+#[test]
+fn d25_a_refused_video_never_begins_to_play_behind_another_page() {
+    for in_the_browser in [false, true] {
+        let phone = Phone::new(at(23, 19));
+        let window = phone.with_a_first_day();
+        phone.yt_dlp_says(&json!({ "reason": "Sign in to confirm you’re not a bot" }));
+        let video = a_minute(&window.day(23)[0].pick.video);
+        let why = window.ask("refused", Ask::Watch(video.clone()), of_the_player);
+        let Trouble::Refused { until } = why else {
+            panic!("{why:?}")
+        };
+        if in_the_browser {
+            window.app.ask(Ask::Open(Outside::Video(video.id.clone())));
+            window.settled();
+            let address = format!("https://www.youtube.com/watch?v={}", video.id.as_str());
+            assert_eq!(*phone.around.opened.lock().unwrap(), [address]);
+        } else {
+            window.rows("he goes on", Page::New);
+        }
+        // The time is over, and the app gets the video ready by itself.
+        phone.yt_dlp_says(&json!({}));
+        let since = window.now();
+        phone.clock.set(until + SignedDuration::from_secs(5));
+        window.app.look_at_the_clock();
+        window.wait("it waits for him", since, |tell| {
+            matches!(tell, Tell::Playback(Playback::Paused { .. })).then_some(())
+        });
+        let plays =
+            |tell: &Tell| matches!(tell, Tell::Playback(Playback::Playing { .. })).then_some(());
+        assert!(window.ever(since, plays).is_none());
+        window.ask("he comes back", Ask::Control(Control::Play), plays);
+    }
+}
+
+#[test]
+fn a_desktop_without_a_file_chooser_is_no_trouble_with_the_disk() {
+    let phone = Phone::new(at(23, 19));
+    *phone.around.has_no_chooser.lock().unwrap() = true;
+    let window = phone.open();
+    window.ask("he reads it", Ask::ChooseExport, |tell| {
+        matches!(tell, Tell::Import(Import::NoChooser)).then_some(())
+    });
 }
 
 #[test]

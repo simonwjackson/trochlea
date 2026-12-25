@@ -84,6 +84,8 @@ impl Nightly for Alarm {
 pub struct Around {
     pub opened: Mutex<Vec<String>>,
     pub file: Mutex<Option<PathBuf>>,
+    /// This desktop opens no window to choose a file.
+    pub has_no_chooser: Mutex<bool>,
 }
 
 impl Desktop for Around {
@@ -93,6 +95,10 @@ impl Desktop for Around {
     }
 
     fn choose_file(&self) -> Result<Option<PathBuf>, Trouble> {
+        if *self.has_no_chooser.lock().unwrap() {
+            let why = "nobody has the name".to_owned();
+            return Err(Trouble::Disk { why });
+        }
         Ok(self.file.lock().unwrap().clone())
     }
 }

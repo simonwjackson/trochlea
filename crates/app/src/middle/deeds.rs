@@ -233,7 +233,7 @@ impl Middle {
             |middle, file| match file {
                 Ok(Some(file)) => middle.import(file),
                 Ok(None) => {}
-                Err(why) => middle.tell(Tell::Import(Import::Trouble(why))),
+                Err(_) => middle.tell(Tell::Import(Import::NoChooser)),
             },
         );
     }
@@ -281,6 +281,9 @@ impl Middle {
 
     /// Something that another program shows.
     pub(crate) fn open_outside(&mut self, what: &Outside) {
+        if let Outside::Video(video) = what {
+            self.watches_it_elsewhere(video);
+        }
         let what = match what {
             Outside::Video(video) => {
                 format!("https://www.youtube.com/watch?v={}", video.as_str())

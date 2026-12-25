@@ -149,9 +149,10 @@ fn he_uses_the_page(window: &Window, first: &[Offer]) -> Evening {
     };
     assert_eq!(state(a), Offered::Watched);
     assert_eq!(state(b), Offered::Waiting);
-    for refused in [c, d, e] {
+    for refused in [c, d] {
         assert_eq!(state(refused), Offered::Refused);
     }
+    assert_eq!(state(e), Offered::PutAway, "he put away the news (D43)");
     let history = window.rows("the history", Page::History);
     let half = &history[0];
     assert_eq!(half.video.id, b.pick.video.id, "half-watched on top (D56)");
@@ -336,6 +337,83 @@ fn d47_a_video_goes_on_where_he_stopped_and_the_app_ends_within_a_second() {
 }
 
 #[test]
+fn d46_a_playlist_that_comes_late_does_not_take_him_back() {
+    use trochlea_screens::messages::Link;
+    let phone = Phone::new(at(23, 19));
+    let window = phone.with_a_first_day();
+    phone.outside.at("VLPLinvented34", Says::Hangs);
+    let since = window.now();
+    window
+        .app
+        .open_link("https://www.youtube.com/playlist?list=PLinvented34".to_owned());
+    window.wait("its page", since, |tell| {
+        matches!(tell, Tell::Link(Link::Playlist { .. })).then_some(())
+    });
+    window.rows("he goes on", Page::New);
+    let since = window.now();
+    phone.outside.is_well();
+    window.wait("the playlist", since, |tell| {
+        matches!(tell, Tell::Playlist(Listing::Rows { .. })).then_some(())
+    });
+    let leads = |tell: &Tell| matches!(tell, Tell::Link(_)).then_some(());
+    assert!(window.ever(since, leads).is_none());
+}
+
+fn plays(tell: &Tell) -> Option<u32> {
+    match tell {
+        Tell::Playback(Playback::Playing { at_ms }) => Some(*at_ms),
+        _ => None,
+    }
+}
+
+#[test]
+fn d47_a_video_that_he_leaves_for_a_page_waits_at_its_place() {
+    let phone = Phone::new(at(23, 19));
+    let window = phone.with_a_first_day();
+    let video = a_minute(&window.day(23)[0].pick.video);
+    let since = window.now();
+    window.app.ask(Ask::Watch(video.clone()));
+    window.wait("it plays", since, plays);
+    let to_ms = 31_000;
+    window.app.ask(Ask::Control(Control::Jump { to_ms }));
+    window.wait("the place", since, |tell| {
+        plays(tell).filter(|at| *at >= to_ms)
+    });
+    // The window says both, one after the other.
+    let left = window.now();
+    window.app.ask(Ask::Control(Control::Pause));
+    let page = window.rows("the page knows the place", Page::History);
+    assert_eq!(page[0].video.id, video.id);
+    assert!(
+        matches!(page[0].seen, Seen::Halfway { place: 31..=40 }),
+        "{:?}",
+        page[0].seen
+    );
+    let paused = window.wait("it waits", left, |tell| match tell {
+        Tell::Playback(Playback::Paused { at_ms }) => Some(*at_ms),
+        _ => None,
+    });
+    let back = window.now();
+    window.app.ask(Ask::Control(Control::Play));
+    let first = window.wait("it goes on", back, plays);
+    assert!((paused..paused + 3_000).contains(&first), "{first}");
+}
+
+#[test]
+fn a_pause_that_comes_before_the_player_is_not_lost() {
+    let phone = Phone::new(at(23, 19));
+    let window = phone.with_a_first_day();
+    let video = a_minute(&window.day(23)[0].pick.video);
+    let since = window.now();
+    window.app.ask(Ask::Watch(video));
+    window.app.ask(Ask::Control(Control::Pause));
+    window.wait("it is there, and stands still", since, |tell| {
+        matches!(tell, Tell::Playback(Playback::Paused { .. })).then_some(())
+    });
+    assert_eq!(window.ever(since, plays), None);
+}
+
+#[test]
 fn d43_an_unfollow_can_be_undone_and_new_follows_him() {
     let phone = Phone::new(at(23, 19));
     let window = phone.with_a_first_day();
@@ -493,6 +571,17 @@ fn d46_links_lead_to_what_they_name() {
         _ => None,
     });
     assert_eq!(title, "The best of Channel 35");
+    // What stands there later comes without a link, or it would take him back from wherever he is.
+    let since = window.now();
+    let deed = Deed::Follow(channel(35));
+    let follows = window.ask("the same again", Ask::Do(deed), |tell| match tell {
+        Tell::Playlist(Listing::Rows { rows, .. }) => rows.first().map(|row| row.follows),
+        _ => None,
+    });
+    assert!(follows);
+    window.settled();
+    let leads = |tell: &Tell| matches!(tell, Tell::Link(_)).then_some(());
+    assert!(window.ever(since, leads).is_none());
 
     // What is not from YouTube opens in the browser, and nothing but an address leaves the app.
     window.app.open_link("https://example.org/page".to_owned());

@@ -22,10 +22,9 @@ use trochlea_app::{
     night,
     timer::{self, Systemd},
 };
-use trochlea_frame::Frames;
 use trochlea_screens::{
-    Screens, Setup,
-    messages::{Ask, Control, Outside, Tell},
+    Screens, Setup, Teller,
+    messages::{Ask, Control, Tell},
 };
 use trochlea_stream::GitHub;
 use trochlea_youtube::{Http, SystemClock};
@@ -98,14 +97,6 @@ fn at_night() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// The screen for watching is still being drawn. Until it is there, a video opens in the browser.
-fn until_there_is_a_player(ask: Ask) -> Ask {
-    match ask {
-        Ask::Watch(video) => Ask::Open(Outside::Video(video.id)),
-        other => other,
-    }
-}
-
 fn in_a_window(link: Option<String>, began: Instant) -> Result<(), Box<dyn Error>> {
     let world = world()?;
     let knock = |link: Option<String>| {
@@ -129,13 +120,20 @@ fn in_a_window(link: Option<String>, began: Instant) -> Result<(), Box<dyn Error
         }
     };
     let (outside, inside) = (ask(&app), ask(&app));
+    let window: Arc<OnceLock<Teller>> = Arc::default();
+    let shown = window.clone();
     let media = Arc::new(Media::new(Bus::His, move |press| {
         outside(Ask::Control(match press {
             Press::Play => Control::Play,
             // To leave the video is a matter of its page.
             Press::Pause | Press::Stop => Control::Pause,
             Press::Jump { to_ms } => Control::Jump { to_ms },
-            Press::Front => return,
+            Press::Front => {
+                if let Some(window) = shown.get() {
+                    window.to_the_front(None);
+                }
+                return;
+            }
         }));
     }));
     let leaves = media.clone();
@@ -151,16 +149,17 @@ fn in_a_window(link: Option<String>, began: Instant) -> Result<(), Box<dyn Error
             if ask == Ask::Control(Control::Stop) {
                 leaves.left();
             }
-            inside(until_there_is_a_player(ask));
+            inside(ask);
         }),
     })?;
-    let (teller, others) = (screens.teller(), screens.teller());
+    let (teller, others, front) = (screens.teller(), screens.teller(), screens.teller());
+    let _ = window.set(screens.teller());
     let another = Arc::new(OnceLock::new());
     let found = another.clone();
     let first = Once::new();
     let started = App::start(
         world.clone(),
-        Frames::new(|| {}),
+        screens.frames(),
         move |tell| {
             if matches!(tell, Tell::Today(_)) {
                 first.call_once(|| tracing::info!(after = ?began.elapsed(), "the first page"));
@@ -169,7 +168,7 @@ fn in_a_window(link: Option<String>, began: Instant) -> Result<(), Box<dyn Error
             teller.tell(tell);
         },
         move |what| match what {
-            Outer::Front { .. } => tracing::info!("he started the app again"),
+            Outer::Front { token } => front.to_the_front(token),
             Outer::OtherWindow => {
                 let _ = found.set(());
                 let _ = slint::quit_event_loop();
