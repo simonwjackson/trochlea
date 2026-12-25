@@ -12,11 +12,17 @@ build = "build.rs"
 glow.workspace = true
 image.workspace = true
 jiff.workspace = true
+raw-window-handle.workspace = true
 # raw-window-handle: Slint cannot keep the screen on while a video plays, so the window's own handle is needed.
 slint = { workspace = true, features = ["accessibility", "raw-window-handle-06"] }
 tracing.workspace = true
 trochlea-core.workspace = true
+trochlea-frame.workspace = true
 trochlea-layout.workspace = true
+# What Slint's window already uses, to say that the screen has to stay on.
+wayland-backend.workspace = true
+wayland-client.workspace = true
+wayland-protocols.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true
@@ -29,6 +35,10 @@ khronos-egl.workspace = true
 serde_json.workspace = true
 # Makes the copies of the invented day, as the night does.
 trochlea-pictures.workspace = true
+# A real video plays in a test.
+trochlea-player.workspace = true
+trochlea-stream.workspace = true
+trochlea-youtube.workspace = true
 
 [lints]
 workspace = true

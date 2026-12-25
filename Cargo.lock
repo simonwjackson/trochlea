@@ -6383,13 +6383,21 @@ dependencies = [
  "image",
  "jiff",
  "khronos-egl",
+ "raw-window-handle",
  "serde_json",
  "slint",
  "slint-build",
  "tracing",
  "trochlea-core",
+ "trochlea-frame",
  "trochlea-layout",
  "trochlea-pictures",
+ "trochlea-player",
+ "trochlea-stream",
+ "trochlea-youtube",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]

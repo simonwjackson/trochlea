@@ -146,6 +146,8 @@
             // material
             // {
               inherit (common) buildInputs;
+              # A program that opens a window starts here too, such as the example `watch` of screens.
+              LD_LIBRARY_PATH = lib.makeLibraryPath window;
               # The shell of crane drops nativeBuildInputs, and without pkg-config nothing links.
               packages = common.nativeBuildInputs ++ [
                 pkgs.rust-analyzer
