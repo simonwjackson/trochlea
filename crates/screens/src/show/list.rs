@@ -1,6 +1,6 @@
 //! A list, and the picture of the video in the light.
 
-use slint::{Image, Model, ModelRc, SharedString, VecModel};
+use slint::{Model, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 
 use super::{Acts, cut, plate, press, px, run, words};
@@ -8,9 +8,8 @@ use crate::{
     layout::{CAP, reach},
     list::{Content, HeadAt, Item, Listed, Name, RowAt, Runs, Shot, State},
     messages::Picture,
-    paint::{Copies, Glow, Panel, Shelf, glow, panel},
-    pieces::Tone,
-    ui,
+    pieces::{Rect, Tone},
+    stage, ui,
 };
 
 /// Which of the two pictures is in sight. The other one goes out.
@@ -159,7 +158,8 @@ pub(crate) fn list<Act: Clone>(
             .filter(|_| listed.beside)
             .map_or(width, |cut| cut.at(x))
     };
-    let shorter = |x: f64| if listed.cut.is_some() { x - 14.0 } else { x };
+    // What sinks into the dark ends at the cut, as everything does there. Light may lie on the other side.
+    let veil = listed.head.bottom - listed.top + 8.0;
     let model = |lines: &[crate::pieces::Words]| {
         ModelRc::new(VecModel::from(
             lines.iter().flat_map(words).collect::<Vec<_>>(),
@@ -173,9 +173,9 @@ pub(crate) fn list<Act: Clone>(
         can_go,
         roll_width: px(beside(0.0)),
         reach: px((listed.lead + listed.gap - CAP * listed.size) / 2.0),
-        veil: px(listed.head.bottom - listed.top + 8.0),
-        veil_width: px(shorter(beside(0.0))),
-        sink_width: px(shorter(beside(listed.scale.height))),
+        veil: px(veil),
+        veil_width: px(beside(listed.top + veil)),
+        sink_width: px(beside(listed.bottom)),
         head: head(&listed.head, acts),
         days: model(&listed.days),
         has_more: listed.more.is_some(),
@@ -199,20 +199,20 @@ pub(crate) fn list<Act: Clone>(
     }
 }
 
-/// The light around a picture, and what is left of it around one that has none.
-const LIGHT: f32 = 0.42;
-const NO_LIGHT: f32 = 0.1;
-
-pub(crate) fn shot<Act: Clone>(
-    shot: &Shot<Act>,
-    listed: &Listed<Act>,
-    picture: Option<&Picture>,
-    shelf: &mut Shelf,
-    pixels: f64,
-    acts: &mut Acts<Act>,
-) -> ui::ShotView {
-    let mut view = ui::ShotView {
+/// What Slint draws around a picture. The picture itself lies on the ground: see [`ground`].
+pub(crate) fn shot<Act: Clone>(shot: &Shot<Act>, acts: &mut Acts<Act>) -> ui::ShotView {
+    let Rect {
+        x,
+        y,
+        width,
+        height,
+    } = shot.panel;
+    ui::ShotView {
         there: true,
+        x: px(x),
+        y: px(y),
+        width: px(width),
+        height: px(height),
         blade: shot
             .blade
             .as_ref()
@@ -225,55 +225,23 @@ pub(crate) fn shot<Act: Clone>(
                 .map(|one| press(one, acts))
                 .collect::<Vec<_>>(),
         )),
-        glow_strength: if shot.dark { NO_LIGHT } else { LIGHT },
-        ..ui::ShotView::default()
-    };
-    let Some((picture, crop)) = picture.zip(shot.crop) else {
-        return view;
-    };
-    let mut read = |name: &str| shelf.get(&picture.folder.join(name));
-    if let Some(colours) = read("glow.jpg") {
-        let painted = glow(
-            &colours,
-            Glow {
-                around: shot.panel,
-                reach: 0.7 * reach(&listed.scale),
-            },
-        );
-        view.glow_x = px(painted.rect.x);
-        view.glow_y = px(painted.rect.y);
-        view.glow_width = px(painted.rect.width);
-        view.glow_height = px(painted.rect.height);
-        view.glow = Image::from_rgba8_premultiplied(painted.pixels);
     }
-    let lit = if shot.dark { None } else { read("lit.jpg") };
-    let night = if shot.dark || shot.part.is_some() {
-        read("night.jpg")
-    } else {
-        lit.clone()
-    };
-    if let Some(night) = night {
-        let painted = panel(
-            Copies {
-                night: &night,
-                lit: lit.as_deref(),
-            },
-            &Panel {
-                rect: shot.panel,
-                cut_left: shot.cut_left,
-                cut_right: shot.cut_right,
-                crop,
-                part: shot.part,
-                strength: if shot.dark { 0.8 } else { 1.0 },
-            },
-            pixels,
-        );
-        view.has_picture = true;
-        view.x = px(painted.rect.x);
-        view.y = px(painted.rect.y);
-        view.width = px(painted.rect.width);
-        view.height = px(painted.rect.height);
-        view.picture = Image::from_rgba8(painted.pixels);
-    }
-    view
+}
+
+pub(crate) fn ground<Act>(
+    shot: &Shot<Act>,
+    listed: &Listed<Act>,
+    picture: Option<&Picture>,
+) -> Option<stage::Shot> {
+    let (picture, crop) = picture.zip(shot.crop)?;
+    Some(stage::Shot {
+        files: stage::Files::of(&picture.folder),
+        panel: shot.panel,
+        leans: (shot.cut_left, shot.cut_right),
+        crop,
+        dark: shot.dark,
+        part: shot.part,
+        reach: 0.7 * reach(&listed.scale),
+        rolls: (!listed.beside).then_some((listed.top, listed.bottom)),
+    })
 }

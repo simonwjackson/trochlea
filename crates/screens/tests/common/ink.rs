@@ -39,7 +39,11 @@ fn expected(shown: &Shown, window: &Window, rolled: f64) -> (f64, f64, Vec<Line>
                 ..line
             });
             // Where a page goes on, words sink into the dark at its foot.
-            let sink = if rolled + 1.0 < said.rolls() { 40.0 } else { 0.0 };
+            let sink = if rolled + 1.0 < said.rolls() {
+                40.0
+            } else {
+                0.0
+            };
             (
                 said.scale.top,
                 said.scale.top + said.height - sink,
@@ -74,7 +78,7 @@ fn expected(shown: &Shown, window: &Window, rolled: f64) -> (f64, f64, Vec<Line>
                 rows.chain(other).chain(more).collect(),
             )
         }
-        View::Today => (0.0, 0.0, Vec::new()),
+        View::Videos(_) | View::Nothing => (0.0, 0.0, Vec::new()),
     }
 }
 
@@ -178,7 +182,12 @@ pub fn misplaced(
             wrong.push(format!("“{text}” stands on {low} and not on {foot:.1}"));
         }
     }
-    if looked == 0 && !matches!(shown.view, View::Today | View::List { lit: None, .. }) {
+    if looked == 0
+        && !matches!(
+            shown.view,
+            View::Videos(_) | View::Nothing | View::List { lit: None, .. }
+        )
+    {
         wrong.push("there are no words".to_owned());
     }
     wrong

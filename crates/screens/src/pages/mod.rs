@@ -2,6 +2,7 @@
 //! list, ready to be laid out.
 
 mod act;
+mod first;
 mod kept;
 mod lists;
 mod sayings;
@@ -13,14 +14,15 @@ use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use trochlea_core::{Channel, ChannelId, Trouble, VideoId};
 
 pub use act::{Act, Filter, Place};
+pub use first::{Choice, Choices, TWELVE};
 use kept::{Kept, Same};
 use lists::{Kind, Showing};
 
 use crate::{
     list::{Content, Name},
     messages::{
-        Around, Ask, Deed, FollowedChannel, Import, Link, Listing, More, Page, Picture, Refusal,
-        RefusedThing, Row, Search, SettingsNow, Tell, Today,
+        self, Around, Ask, Deed, FollowedChannel, Import, Link, Listing, More, Offer, Page,
+        Picture, Refusal, RefusedThing, Row, Search, SettingsNow, Tell, Today,
     },
     say::Saying,
 };
@@ -39,8 +41,10 @@ pub enum View {
         /// The row in the light.
         lit: Option<usize>,
     },
-    /// The first page. It has a layout of its own.
-    Today,
+    /// The first page, or "More like this". It has a layout of its own.
+    Videos(Box<Choices>),
+    /// The app has not said anything yet. That takes a moment at the start.
+    Nothing,
 }
 
 /// The page, and what stands around it on every page.
@@ -159,6 +163,9 @@ pub struct Pages {
     /// From the first page to where he is.
     way: Vec<Place>,
     today: Option<Today>,
+    /// The video in the light there, counted through all pages of endless mode.
+    today_lit: usize,
+    like: Like,
     new: Videos,
     history: Videos,
     found: Videos,
@@ -184,6 +191,14 @@ pub struct Pages {
     not_done: Option<(Trouble, Timestamp)>,
 }
 
+/// "More like this".
+#[derive(Clone, Debug, Default)]
+struct Like {
+    told: Told,
+    offers: Vec<Offer>,
+    lit: usize,
+}
+
 /// The page of a channel.
 #[derive(Clone, Debug)]
 struct Opened {
@@ -199,6 +214,8 @@ impl Default for Pages {
             around: Around::default(),
             way: vec![Place::Today],
             today: None,
+            today_lit: 0,
+            like: Like::default(),
             new: Videos::default(),
             history: Videos::default(),
             found: Videos {
@@ -247,7 +264,8 @@ impl Pages {
         let done = self.done.clone();
         match tell {
             Tell::Around(around) => self.around = around,
-            Tell::Today(today) => self.today = Some(today),
+            Tell::Today(today) => self.first_page(today),
+            Tell::MoreLikeThis { video, offers } => self.more_like(&video, offers),
             Tell::New(listing) => self.new.tell(listing, &done),
             Tell::History(listing) => self.history.tell(listing, &done),
             Tell::Found(search, listing) if search == self.search => {
@@ -307,8 +325,8 @@ impl Pages {
                 self.not_done = Some((trouble, now.timestamp() + TIME_TO_READ));
                 self.done.pop();
             }
-            // The first page and watching take these.
-            Tell::Found(..) | Tell::MoreLikeThis { .. } | Tell::About(_) | Tell::Playback(_) => {}
+            // Watching takes these.
+            Tell::Found(..) | Tell::About(_) | Tell::Playback(_) => {}
         }
         self.wants_picture()
     }
@@ -339,7 +357,68 @@ impl Pages {
         }
     }
 
+    /// The light stays on its video as long as the day is the same one.
+    fn first_page(&mut self, today: Today) {
+        let pages = |today: &Today| match today {
+            Today::Page {
+                day, twelve, more, ..
+            } => {
+                let all = twelve.iter().chain(more);
+                let ids: Vec<_> = all.map(|offer| offer.pick.video.id.clone()).collect();
+                Some((*day, ids))
+            }
+            _ => None,
+        };
+        let before = self.today.as_ref().and_then(pages);
+        let lit = before.zip(pages(&today)).and_then(|(before, now)| {
+            let lit = before.1.get(self.today_lit)?;
+            (before.0 == now.0).then(|| now.1.iter().position(|id| id == lit))?
+        });
+        self.today_lit = lit.unwrap_or(0);
+        self.today = Some(today);
+    }
+
+    fn more_like(&mut self, video: &VideoId, offers: Result<Vec<Offer>, Trouble>) {
+        let asked = self
+            .way
+            .iter()
+            .any(|place| matches!(place, Place::MoreLikeThis(of) if of.id == *video));
+        if !asked {
+            return;
+        }
+        match offers {
+            Ok(offers) => {
+                self.like.told = Told::There;
+                self.like.offers = offers;
+            }
+            Err(trouble) => self.like.told = Told::Trouble(trouble),
+        }
+    }
+
+    /// The videos of the page where he is, when that is no list.
+    fn offers(&self) -> Option<(&[Offer], &[Offer], usize)> {
+        match (self.place(), &self.today) {
+            (Place::Today, Some(Today::Page { twelve, more, .. })) => {
+                Some((twelve.as_slice(), more.as_slice(), self.today_lit))
+            }
+            (Place::MoreLikeThis(_), _) => Some((
+                self.like.offers.as_slice(),
+                Default::default(),
+                self.like.lit,
+            )),
+            _ => None,
+        }
+    }
+
     fn picture(&mut self, id: &VideoId, picture: &Picture) {
+        let first = match &mut self.today {
+            Some(Today::Page { twelve, more, .. }) => Some(twelve.iter_mut().chain(more)),
+            _ => None,
+        };
+        let offers = first.into_iter().flatten().chain(&mut self.like.offers);
+        for offer in offers.filter(|offer| offer.pick.video.id == *id) {
+            offer.picture = Some(picture.clone());
+        }
         for videos in self.all_videos() {
             videos.rows.change(|row| {
                 if row.video.id == *id {
@@ -372,11 +451,29 @@ impl Pages {
     }
 
     fn wants_picture(&self) -> Option<Ask> {
+        if let Some((twelve, more, lit)) = self.offers() {
+            let offer = twelve.iter().chain(more).nth(lit)?;
+            let missing = offer.picture.is_none();
+            return missing.then(|| Ask::Picture(offer.pick.video.id.clone()));
+        }
         self.videos().and_then(Videos::wants_picture)
     }
 
-    /// The light goes to a row. It asks for the picture when that is missing.
+    /// The light goes to a row, or to a video of the first page. It asks for the picture when that is missing.
     pub fn light(&mut self, row: usize) -> Option<Ask> {
+        if let Some((twelve, more, lit)) = self.offers() {
+            let row = row.min((twelve.len() + more.len()).saturating_sub(1));
+            if row == lit {
+                return None;
+            }
+            self.settle();
+            if *self.place() == Place::Today {
+                self.today_lit = row;
+            } else {
+                self.like.lit = row;
+            }
+            return self.wants_picture();
+        }
         self.settle();
         let videos = self.videos_mut()?;
         videos.lit = row.min(videos.rows.shown().len().saturating_sub(1));
@@ -445,6 +542,9 @@ impl Pages {
                 videos: Videos::default(),
             });
         }
+        if matches!(place, Place::MoreLikeThis(_)) && *self.place() != place {
+            self.like = Like::default();
+        }
         match place {
             Place::Today => self.way.truncate(1),
             // The tools are always there, so they lead to a place and not deeper.
@@ -499,6 +599,7 @@ impl Pages {
                 return Some(Ask::Forget(video));
             }
             Act::More => return page_of(self.place(), &self.search).map(Ask::More),
+            Act::ShowToday => return Some(Ask::ShowToday),
             Act::Again => return page_of(self.place(), &self.search).map(Ask::Show),
             Act::Open(filter) => self.open = (self.open != Some(filter)).then_some(filter),
             Act::When(when) => {
@@ -574,15 +675,53 @@ impl Pages {
             view: self.view(now),
             back: self.way.len() > 1,
             bare: false,
-            notice: self.not_done.as_ref().map(|(trouble, _)| {
-                let sentences::Sentence { what, next } = sentences::not_done(trouble, now);
-                Notice {
-                    text: what,
-                    more: Some(next),
-                    act: None,
-                }
-            }),
+            notice: self.notice(now),
         }
+    }
+
+    /// One line. What he just did comes before what the day says.
+    fn notice(&self, now: &ZonedDateTime) -> Option<Notice> {
+        if let Some((trouble, _)) = &self.not_done {
+            let sentences::Sentence { what, next } = sentences::not_done(trouble, now);
+            return Some(Notice {
+                text: what,
+                more: Some(next),
+                act: None,
+            });
+        }
+        match (self.place(), &self.today) {
+            (
+                Place::Today,
+                Some(Today::Page {
+                    notice: Some(notice),
+                    ..
+                }),
+            ) => Some(first::notice(notice, now)),
+            (Place::MoreLikeThis(video), _) => Some(Notice {
+                text: format!("More like {}", crate::layout::shorten(&video.title)),
+                more: None,
+                act: None,
+            }),
+            _ => None,
+        }
+    }
+
+    fn choices(&self, endless: bool) -> View {
+        let Some((twelve, more, lit)) = self.offers() else {
+            return View::Nothing;
+        };
+        let offline = matches!(
+            &self.today,
+            Some(Today::Page {
+                notice: Some(messages::Notice::Offline),
+                ..
+            })
+        );
+        let choices = first::choices((twelve, more), lit, &self.done, (endless, offline));
+        if choices.pages.is_empty() {
+            return View::Nothing;
+        }
+        View::Videos(Box::new(choices))
     }
 
     fn view(&self, now: &ZonedDateTime) -> View {
@@ -606,6 +745,11 @@ impl Pages {
                 return self.list(Kind::Search, head, now);
             }
             Place::Channel(_) => return self.list(Kind::Channel, self.channel_head(), now),
+            Place::MoreLikeThis(_) => match &self.like.told {
+                Told::There if self.like.offers.is_empty() => sayings::nothing_like_it(),
+                Told::There | Told::Looking => return self.choices(false),
+                Told::Trouble(trouble) => sayings::trouble("More like this", trouble, now),
+            },
             Place::Playlist => {
                 let head = lists::head(Name::Page(self.playlist.0.clone()));
                 return self.list(Kind::Playlist, head, now);
@@ -638,7 +782,14 @@ impl Pages {
 
     fn first(&self, now: &ZonedDateTime) -> View {
         match &self.today {
-            None | Some(Today::Page { .. }) => View::Today,
+            None => View::Nothing,
+            Some(Today::Page { twelve, more, .. }) if twelve.is_empty() && more.is_empty() => {
+                View::Saying(sayings::nothing_today())
+            }
+            Some(Today::Page { more, .. }) => {
+                let on = self.settings.as_ref().is_some_and(|now| now.endless);
+                self.choices(on || !more.is_empty())
+            }
             Some(Today::NothingToStartFrom) => View::Saying(sayings::start()),
             Some(Today::BeingChosen) => View::Saying(sayings::being_chosen()),
             Some(Today::WaitsForCharger) => View::Saying(sayings::waits_for_the_charger()),
@@ -688,6 +839,7 @@ fn page_of(place: &Place, search: &Search) -> Option<Page> {
         Place::History => Some(Page::History),
         Place::Search => (!search.words.is_empty()).then(|| Page::Search(search.clone())),
         Place::Channel(id) => Some(Page::Channel(id.clone())),
+        Place::MoreLikeThis(video) => Some(Page::MoreLikeThis(video.id.clone())),
         Place::Settings => Some(Page::Settings),
         Place::Followed => Some(Page::Followed),
         Place::Refused => Some(Page::Refused),

@@ -1,11 +1,12 @@
-import { Keys, Look } from "tokens.slint";
+import { Keys, Look, Moving } from "tokens.slint";
 import { FrameView, Here, NoticeLine, NoticeView, Tools } from "frame.slint";
 import { SayPage, SayView } from "say.slint";
+import { DayPage, DayView, EyeView, NameView, WordsView } from "day.slint";
 import { ListPage, ListView, RowView, ShotView } from "list.slint";
 
-export { Look, Keys }
+export { Look, Keys, Moving }
 
-export enum Showing { nothing, words, list }
+export enum Showing { nothing, words, list, day }
 
 export component App inherits Window {
     in property <Showing> showing;
@@ -17,8 +18,14 @@ export component App inherits Window {
     in property <ShotView> shot-a;
     in property <ShotView> shot-b;
     in property <bool> a-on: true;
+    in property <DayView> day;
+    in property <[NameView]> names;
+    in property <[EyeView]> eyes;
+    in-out property <WordsView> words-a;
+    in-out property <WordsView> words-b;
     in-out property <string> typed <=> list-page.typed;
-    out property <length> rolled: root.showing == Showing.words ? root.words-rolled : list-page.rolled;
+    out property <length> day-rolled: day-page.rolled;
+    out property <length> rolled: root.showing == Showing.words ? root.words-rolled : root.showing == Showing.day ? root.day-rolled : list-page.rolled;
     property <length> words-rolled;
 
     // Everything that can be pressed has a number, and only the last drawing knows what it means.
@@ -33,6 +40,12 @@ export component App inherits Window {
     callback entered();
     // The arrow keys move the light, and Enter plays what stands in it.
     callback step(by: int);
+    callback arrow(across: int, down: int);
+    // The first page: a place on it, and for the mouse its height in the window too.
+    callback tapped(x: length, y: length);
+    callback pointed(x: length, y: length, in-window: length);
+    // Something that was done apart from this thread is there.
+    callback worked();
     callback play();
     callback resized();
     // Something waits in the queue of the teller.
@@ -41,6 +54,7 @@ export component App inherits Window {
     public function type() { list-page.type(); }
     public function to-the-end() { list-page.to-the-end(); }
     public function roll-to(y: length, at-once: bool) { list-page.roll-to(y, at-once); }
+    public function roll-day-to(y: length) { day-page.roll-to(y); }
     public function listen() { keys.focus(); }
 
     title: "Trochlea";
@@ -53,6 +67,8 @@ export component App inherits Window {
     forward-focus: keys;
     changed width => { root.resized(); }
     changed height => { root.resized(); }
+    property <bool> over: Moving.over;
+    changed over => { if (root.over) { Moving.stop(); } }
 
     keys := FocusScope {
         capture-key-pressed(event) => {
@@ -72,7 +88,13 @@ export component App inherits Window {
                 root.step(-1);
                 return accept;
             }
-            if (root.showing == Showing.list && event.text == Key.Return) {
+            if (root.showing == Showing.day) {
+                if (event.text == Key.LeftArrow) { root.arrow(-1, 0); return accept; }
+                if (event.text == Key.RightArrow) { root.arrow(1, 0); return accept; }
+                if (event.text == Key.UpArrow) { root.arrow(0, -1); return accept; }
+                if (event.text == Key.DownArrow) { root.arrow(0, 1); return accept; }
+            }
+            if ((root.showing == Showing.list || root.showing == Showing.day) && event.text == Key.Return) {
                 root.play();
                 return accept;
             }
@@ -99,6 +121,19 @@ export component App inherits Window {
             away-at(y) => { root.swiped-at(y); }
             edited(text) => { root.edited(text); }
             entered => { root.entered(); }
+        }
+        day-page := DayPage {
+            visible: root.showing == Showing.day;
+            day: root.day;
+            names: root.names;
+            eyes: root.eyes;
+            words-a: root.words-a;
+            words-b: root.words-b;
+            a-on: root.a-on;
+            press(id) => { root.pressed(id); }
+            light(video) => { root.light(video); }
+            tapped(x, y) => { root.tapped(x, y); }
+            pointed(x, y, in-window) => { root.pointed(x, y, in-window); }
         }
         if root.notice.there: NoticeLine {
             notice: root.notice;

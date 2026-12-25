@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use trochlea_screens::{
     list::{Content, Name, State},
-    pages::{Act, Place, Shown, View},
+    pages::{Act, Choices, Place, Shown, View},
     pieces::Mark,
     say::{Manner, Pair, Saying, Way},
 };
@@ -141,7 +141,53 @@ pub fn page(shown: &Shown) -> Option<(&'static str, Value)> {
     let (part, value) = match &shown.view {
         View::Saying(words) => ("words", saying(words, shown)),
         View::List { content, lit } => ("lists", list(content, *lit, shown)),
-        View::Today => return None,
+        View::Videos(choices) => ("first", first(choices, shown)),
+        View::Nothing => return None,
     };
     Some((part, without_nothing(value)))
+}
+
+/// The first page of endless mode is the only one here: the drawing code knows the others by their day.
+fn first(choices: &Choices, shown: &Shown) -> Value {
+    let page = &choices.pages[0];
+    let video = |choice: &trochlea_screens::pages::Choice| {
+        let refused = choice.shape.refuse.is_none();
+        json!({
+            "id": still_of(&choice.shape.title),
+            "title": choice.shape.title,
+            "channel": choice.shape.who,
+            "out": refused.then_some(&choice.shape.who),
+            "away": choice.whole_channel.then_some(true),
+            "length": choice.shape.act,
+            "why": choice.shape.why,
+        })
+    };
+    let state = |choice: &trochlea_screens::pages::Choice| {
+        if choice.shape.refuse.is_none() {
+            Some("refused")
+        } else if choice.mark == Some(Mark::Away) {
+            Some("browser")
+        } else {
+            choice.watched.then_some("watched")
+        }
+    };
+    let states: serde_json::Map<String, Value> = (page.iter().enumerate())
+        .filter_map(|(i, choice)| Some(((i + 1).to_string(), json!(state(choice)?))))
+        .collect();
+    let notice = shown.notice.as_ref().map(|notice| {
+        json!({
+            "text": notice.text,
+            "more": notice.more,
+            "act": notice.act.as_ref().map(|(text, _)| text),
+        })
+    });
+    json!({
+        "videos": page.iter().map(video).collect::<Vec<_>>(),
+        "count": page.len(),
+        "states": states,
+        "light": (choices.lit > 0).then_some(choices.lit + 1),
+        "notice": notice,
+        "back": shown.back.then_some(true),
+        "offline": choices.offline.then_some(true),
+    })
 }

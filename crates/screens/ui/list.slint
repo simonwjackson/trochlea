@@ -15,18 +15,11 @@ export struct RowView {
 // The video in the light: its picture, Play, and what he can do.
 export struct ShotView {
     there: bool,
-    has-picture: bool,
-    picture: image,
+    // Its picture. It lies on the ground, under everything here.
     x: length,
     y: length,
     width: length,
     height: length,
-    glow: image,
-    glow-x: length,
-    glow-y: length,
-    glow-width: length,
-    glow-height: length,
-    glow-strength: float,
     blade: CutView,
     plate: PlateView,
     presses: [PressView],
@@ -92,28 +85,7 @@ component Shot inherits Layer {
     opacity: root.on ? 1 : 0;
     animate opacity { duration: Look.fade; easing: linear; }
 
-    Image {
-        x: shot.glow-x;
-        y: shot.glow-y;
-        width: shot.glow-width;
-        height: shot.glow-height;
-        source: shot.glow;
-        opacity: shot.glow-strength;
-        image-fit: fill;
-        accessible-role: none;
-    }
     CutLine { cut: shot.blade; }
-    Image {
-        x: shot.x;
-        y: shot.y;
-        width: shot.width;
-        height: shot.height;
-        source: shot.picture;
-        opacity: shot.has-picture ? 1 : 0;
-        animate opacity { duration: Look.fade; easing: linear; }
-        image-fit: fill;
-        accessible-role: none;
-    }
     if root.on && root.can-go && shot.there: Finger {
         x: shot.x;
         y: shot.y;
@@ -384,13 +356,14 @@ export component ListPage inherits Layer {
             }
         }
     }
-    Rectangle {
+    Bone {
         x: 0px;
         y: list.top;
         width: list.veil-width;
         height: list.veil;
+        right: list.beside;
         opacity: clamp(-roll.content-y / 24px, 0, 1);
-        background: @linear-gradient(180deg, Look.night 0%, Look.night 80%, Look.night.transparentize(1) 100%);
+        fill: @linear-gradient(180deg, Look.night 0%, Look.night 80%, Look.night.transparentize(1) 100%);
     }
     head := Head {
         head: list.head;
@@ -398,11 +371,13 @@ export component ListPage inherits Layer {
         edited(text) => { root.edited(text); }
         entered => { root.entered(); }
     }
-    if list.length > list.bottom: Sink {
+    if list.length > list.bottom: Bone {
         x: 0px;
         y: list.bottom - 40px;
         width: list.sink-width;
         height: 40px;
+        right: list.beside;
+        fill: @linear-gradient(180deg, Look.night.transparentize(1) 0%, Look.night 100%);
         // At the end nothing goes on, so nothing sinks.
         opacity: clamp((roll.content-height - roll.height + roll.content-y) / 24px, 0, 1);
     }

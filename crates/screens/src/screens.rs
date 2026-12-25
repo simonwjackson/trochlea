@@ -13,14 +13,15 @@ use jiff::ZonedDateTime;
 use slint::{ComponentHandle, Global, PlatformError, Timer, TimerMode};
 
 use crate::{
+    day::{FirstPage, Pointed, REST, Room},
+    ground::{ROW, ROW_TALL},
     layout::{self, CUT, Scale, Window},
     list::{Content, Listed, Name, list},
     messages::{Around, Ask, Tell},
     pages::{Act, Notice, Pages, Place, Shown, View},
-    paint::Shelf,
-    pieces::Rect,
     say::{Saying, say},
     show::{self, Acts, ListShow, Slot, px},
+    stage::{Scene, Shots, Stage},
     ui,
 };
 
@@ -79,12 +80,11 @@ impl Teller {
     }
 }
 
-/// One of the pictures in the light: whose it is, and where.
+/// Whose picture is in the light.
 #[derive(Clone, Debug, PartialEq)]
 struct Stands {
     place: Place,
     video: usize,
-    panel: Rect,
 }
 
 struct Desk {
@@ -95,7 +95,10 @@ struct Desk {
     list: ListShow,
     slot: Slot,
     stands: Option<Stands>,
-    shelf: Shelf,
+    stage: Rc<RefCell<Stage>>,
+    first: FirstPage,
+    /// A mouse that rests on a picture means it.
+    rests: Timer,
     /// What stood here at the last drawing.
     drawn: Option<Drawn>,
     /// How far he rolled each page.
@@ -132,6 +135,15 @@ impl Screens {
     pub fn new(setup: Setup) -> Result<Self, PlatformError> {
         let app = ui::App::new()?;
         ui::Look::get(&app).set_lean(px(CUT));
+        ui::Moving::get(&app).on_eased(|past, tall| {
+            let way = if tall { ROW_TALL } else { ROW };
+            px(way.at(past as f64))
+        });
+        let weak = app.as_weak();
+        let first = FirstPage::new(move || {
+            // An error means that the window is gone.
+            let _ = weak.upgrade_in_event_loop(|app| app.invoke_worked());
+        });
         let desk = Rc::new(RefCell::new(Desk {
             setup,
             app: app.as_weak(),
@@ -140,7 +152,9 @@ impl Screens {
             list: ListShow::new(),
             slot: Slot::default(),
             stands: None,
-            shelf: Shelf::default(),
+            stage: Stage::under(&app).map_err(|error| error.to_string())?,
+            first,
+            rests: Timer::default(),
             drawn: None,
             rolled: Vec::new(),
             timer: Timer::default(),
@@ -192,6 +206,35 @@ impl Screens {
         self.app.invoke_entered();
     }
 
+    /// Where a video of the first page is in the window now: x, y, width and height of its picture.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn stands(&self, video: usize) -> Option<[f64; 4]> {
+        let up = f64::from(self.app.get_day_rolled());
+        self.desk.borrow().first.stands(video, up)
+    }
+
+    /// The video in the light of the first page.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn lit(&self) -> Option<usize> {
+        self.desk.borrow().first.lit()
+    }
+
+    /// Where Play is in the window, or what else stands there.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn plate(&self) -> Option<[f64; 4]> {
+        self.desk.borrow().first.pressed(&self.app).first().copied()
+    }
+
+    /// Where the other words are that can be pressed.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn presses(&self) -> Vec<[f64; 4]> {
+        self.desk.borrow().first.pressed(&self.app).split_off(1)
+    }
+
     /// How far the list is rolled.
     #[doc(hidden)]
     #[must_use]
@@ -207,9 +250,25 @@ impl Screens {
         desk.drawn = None;
         desk.stands = None;
         desk.rolled.clear();
+        desk.first.begin_again();
         drop(desk);
         self.app.invoke_roll_to(0.0, true);
+        self.app.invoke_roll_day_to(0.0);
         Desk::draw(&self.desk);
+    }
+
+    /// Waits until all that is done apart from this thread is there. True when the next drawing shows more. The window
+    /// itself never waits.
+    #[doc(hidden)]
+    pub fn laid(&self) {
+        self.desk.borrow().first.rest();
+        Desk::worked(&self.desk);
+    }
+
+    #[doc(hidden)]
+    #[must_use]
+    pub fn rest(&self) -> bool {
+        self.desk.borrow().stage.borrow().rest()
     }
 
     #[must_use]
@@ -250,6 +309,8 @@ fn listen(app: &ui::App, desk: &Rc<RefCell<Desk>>, queue: &Queue) {
         }
     }));
     app.on_resized(with(Desk::draw));
+    app.on_worked(with(Desk::worked));
+    first_page(app, desk);
     let weak = Rc::downgrade(desk);
     app.on_swiped_at(move |y| {
         let Some(desk) = weak.upgrade() else { return };
@@ -336,7 +397,66 @@ fn listen(app: &ui::App, desk: &Rc<RefCell<Desk>>, queue: &Queue) {
     });
 }
 
+/// The first page has no rows that hear a finger by themselves: its pictures lean, and lie over each other.
+fn first_page(app: &ui::App, desk: &Rc<RefCell<Desk>>) {
+    let weak = Rc::downgrade(desk);
+    app.on_tapped(move |x, y| {
+        let Some(desk) = weak.upgrade() else { return };
+        let hit = desk.borrow().first.hit(f64::from(x), f64::from(y));
+        if let Some(video) = hit {
+            Desk::light(&desk, video);
+        }
+    });
+    let weak = Rc::downgrade(desk);
+    app.on_arrow(move |across, down| {
+        let Some(desk) = weak.upgrade() else { return };
+        let next = desk.borrow().first.step(across, down);
+        if let Some(video) = next {
+            Desk::light(&desk, video);
+        }
+    });
+    let weak = Rc::downgrade(desk);
+    app.on_pointed(move |x, y, in_window| {
+        let Some(desk) = weak.upgrade() else { return };
+        Desk::pointed(&desk, (f64::from(x), f64::from(y)), f64::from(in_window));
+    });
+}
+
 impl Desk {
+    /// The mouse moved over the first page.
+    fn pointed(desk: &Rc<RefCell<Self>>, (x, y): (f64, f64), in_window: f64) {
+        let pointed = {
+            let mut this = desk.borrow_mut();
+            let now = (this.setup.now)().timestamp().as_millisecond();
+            let at = Duration::from_millis(now.unsigned_abs());
+            this.first.pointed((x, y), (x, in_window), at)
+        };
+        desk.borrow().rests.stop();
+        match pointed {
+            Pointed::Light(video) => Self::light(desk, video),
+            Pointed::Rests(video) => {
+                let weak = Rc::downgrade(desk);
+                let light = move || {
+                    if let Some(desk) = weak.upgrade() {
+                        Self::light(&desk, video);
+                    }
+                };
+                desk.borrow()
+                    .rests
+                    .start(TimerMode::SingleShot, REST, light);
+            }
+            Pointed::Nothing => {}
+        }
+    }
+
+    /// A page is laid out.
+    fn worked(desk: &Rc<RefCell<Self>>) {
+        let new = desk.borrow_mut().first.worked();
+        if new {
+            Self::draw(desk);
+        }
+    }
+
     fn tell(desk: &Rc<RefCell<Self>>, tell: Tell) {
         let ask = {
             let mut desk = desk.borrow_mut();
@@ -407,7 +527,7 @@ impl Desk {
             return None;
         };
         let app = self.app.upgrade()?;
-        let (window, _) = window(&app, &self.pages.around, shown.notice.is_some());
+        let window = window(&app, &self.pages.around, shown.notice.is_some());
         let listed = list(&content, &window, lit);
         let y = y + listed.top;
         // A row begins in the middle between its letters and those before it.
@@ -422,6 +542,7 @@ impl Desk {
             View::List { content, lit } => {
                 content.items.get(lit?).map(|item| item.play.act.clone())
             }
+            View::Videos(_) => self.first.plays(),
             _ => None,
         }
     }
@@ -434,17 +555,44 @@ impl Desk {
         let now = (this.setup.now)();
         let shown = this.pages.shown(&now);
         let around = this.pages.around;
-        let (window, pixels) = window(&app, &around, shown.notice.is_some());
+        let window = window(&app, &around, shown.notice.is_some());
         ui::Look::get(&app).set_still(around.still);
-        this.acts = Acts::new();
+        let before = std::mem::replace(&mut this.acts, Acts::new());
         this.remember(&app, &shown);
         let scale = Scale::of(&window);
         match &shown.view {
-            View::Saying(saying) => this.words(&app, saying, &window),
-            View::List { content, lit } => {
-                this.videos(&app, &shown, content, *lit, &window, pixels)
+            View::Saying(saying) => {
+                this.stage.borrow_mut().scene = Scene::Bare;
+                this.words(&app, saying, &window);
             }
-            View::Today => app.set_showing(ui::Showing::Nothing),
+            View::List { content, lit } => {
+                this.videos(&app, &shown, content, *lit, &window);
+            }
+            View::Videos(choices) => {
+                let Self {
+                    first, stage, acts, ..
+                } = &mut *this;
+                let mut stage = stage.borrow_mut();
+                let room = Room {
+                    app: &app,
+                    stage: &mut stage,
+                    acts: &mut *acts,
+                    place: &shown.place,
+                    window,
+                    still: around.still,
+                };
+                if !first.draw((**choices).clone(), room) {
+                    // He still sees the page that he had, so every press there means what it meant.
+                    *acts = before;
+                }
+            }
+            View::Nothing => {
+                this.stage.borrow_mut().scene = Scene::Bare;
+                app.set_showing(ui::Showing::Nothing);
+            }
+        }
+        if !matches!(shown.view, View::Videos(_)) {
+            this.first.leave();
         }
         this.around(&app, &shown, &scale);
         let place = shown.place;
@@ -496,10 +644,9 @@ impl Desk {
         content: &Content<Act>,
         lit: Option<usize>,
         window: &Window,
-        pixels: f64,
     ) {
         let listed = list(content, window, lit);
-        self.picture(app, shown, &listed, pixels);
+        self.picture(app, shown, &listed);
         app.set_list(show::list(
             &listed,
             shown.place == Place::New,
@@ -571,35 +718,39 @@ impl Desk {
     }
 
     /// The picture of the video in the light comes, and the one before it goes out.
-    fn picture(&mut self, app: &ui::App, shown: &Shown, listed: &Listed<Act>, pixels: f64) {
+    fn picture(&mut self, app: &ui::App, shown: &Shown, listed: &Listed<Act>) {
         let Some((shot, video)) = listed.shot.as_ref().zip(listed.lit) else {
             app.set_shot_a(ui::ShotView::default());
             app.set_shot_b(ui::ShotView::default());
             self.stands = None;
+            self.stage.borrow_mut().scene = Scene::Bare;
             return;
         };
         let stands = Stands {
             place: shown.place.clone(),
             video,
-            panel: shot.panel,
         };
-        let same = self
-            .stands
-            .as_ref()
-            .is_none_or(|before| before.place == stands.place && before.video == stands.video);
-        if !same {
+        let before = self.stands.replace(stands.clone());
+        let another = before.as_ref().is_some_and(|before| *before != stands);
+        if another {
             self.slot = self.slot.other();
         }
-        self.stands = Some(stands);
         let picture = self.pages.lit_picture();
-        let view = show::shot(
-            shot,
-            listed,
-            picture.as_ref(),
-            &mut self.shelf,
-            pixels,
-            &mut self.acts,
-        );
+        let on = show::ground(shot, listed, picture.as_ref());
+        {
+            let mut stage = self.stage.borrow_mut();
+            let shots = match &mut stage.scene {
+                Scene::Shots(shots) => std::mem::take(&mut **shots),
+                _ => Shots::default(),
+            };
+            // A picture that only grows, or that came later than its place, has nothing to go out for.
+            let was = if another { shots.on } else { shots.was };
+            stage.scene = Scene::Shots(Box::new(Shots { on, was }));
+        }
+        if !self.pages.around.still && (another || before.is_none()) {
+            app.global::<ui::Moving>().invoke_go();
+        }
+        let view = show::shot(shot, &mut self.acts);
         match self.slot {
             Slot::A => app.set_shot_a(view),
             Slot::B => app.set_shot_b(view),
@@ -637,17 +788,16 @@ impl Desk {
     }
 }
 
-/// The window in px, and how many pixels of the screen one px has.
-fn window(app: &ui::App, around: &Around, notice: bool) -> (Window, f64) {
+/// The window in px.
+fn window(app: &ui::App, around: &Around, notice: bool) -> Window {
     let pixels = f64::from(app.window().scale_factor());
     let size = app.window().size();
-    let window = Window {
+    Window {
         width: f64::from(size.width) / pixels,
         height: f64::from(size.height) / pixels,
         large: around.large,
         top: around.top,
         bottom: around.bottom,
         notice,
-    };
-    (window, pixels)
+    }
 }

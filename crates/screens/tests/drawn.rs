@@ -326,7 +326,7 @@ fn every_page_can_be_drawn_at_every_size() {
             evening.begin();
             evening.size(size);
             scene(&mut evening);
-            let seen = evening.hands.look();
+            let seen = evening.look();
             let hidden = evening.light_is_hidden().filter(|_| *name != "search-end");
             wrong.extend(hidden.map(|why| format!("{name} at {}: {why}", size.0)));
             wrong.extend(

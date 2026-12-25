@@ -8,13 +8,13 @@ use std::{
 };
 
 use jiff::{SignedDuration, Timestamp};
-use trochlea_core::{Channel, ChannelId, Playable, Video, VideoId};
+use trochlea_core::{Channel, ChannelId, Day, Pick, Playable, Reason, Video, VideoId};
 use trochlea_pictures::{Finder, Known};
 use trochlea_screens::{
     layout,
     messages::{
-        FollowedChannel, LeftOut, Listing, More, Picture, Refusal, RefusedThing, Row, Seen,
-        SettingsNow,
+        FollowedChannel, LeftOut, Listing, More, Notice, Offer, Offered, Picture, Refusal,
+        RefusedThing, Row, Seen, SettingsNow, Today,
     },
 };
 
@@ -373,3 +373,98 @@ pub const LEFT_OUT: LeftOut = LeftOut {
     refused: 1,
     broken_files: 0,
 };
+
+/// Whom each of the first twelve is like, as in `material/day.json`. Two come from channels that he follows.
+const LIKE: [&str; 12] = [
+    "Lopsided Aircraft",
+    "Slow Shutter Club",
+    "Odd Little Buildings",
+    "Lopsided Aircraft",
+    "Small Hairy Things",
+    "",
+    "Egg and Gold Leaf",
+    "Odd Little Buildings",
+    "Far From a Garage",
+    "",
+    "Far From a Garage",
+    "Ask the Signpost",
+];
+
+pub fn offer(number: usize) -> Offer {
+    let video = video(number);
+    let like = LIKE[number % 12];
+    Offer {
+        picture: Some(picture(still_of(&video.title))),
+        pick: Pick {
+            reason: if like.is_empty() {
+                Reason::NewFromFollowed
+            } else {
+                Reason::BesideFollowed {
+                    channels: vec![like.to_owned()],
+                }
+            },
+            playable: Playable::Yes,
+            video,
+        },
+        state: Offered::Waiting,
+    }
+}
+
+/// The invented day. Numbers count from 1, as in the guide.
+#[derive(Clone, Debug)]
+pub struct Morning {
+    pub twelve: Vec<Offer>,
+    pub more: Vec<Offer>,
+    pub notice: Option<Notice>,
+}
+
+impl Morning {
+    pub fn new(count: usize) -> Self {
+        Self {
+            twelve: (0..count).map(offer).collect(),
+            more: Vec::new(),
+            notice: None,
+        }
+    }
+
+    /// He watched the eighth and the eleventh already.
+    pub fn usual() -> Self {
+        Self::new(12)
+            .is(8, Offered::Watched)
+            .is(11, Offered::Watched)
+    }
+
+    pub fn is(mut self, number: usize, state: Offered) -> Self {
+        self.twelve[number - 1].state = state;
+        self
+    }
+
+    pub fn only_in_the_browser(mut self, number: usize) -> Self {
+        self.twelve[number - 1].pick.playable = Playable::OnlyInBrowser;
+        self
+    }
+
+    pub fn endless(mut self, more: usize) -> Self {
+        self.more = (12..12 + more).map(offer).collect();
+        self
+    }
+
+    pub fn says(mut self, notice: Notice) -> Self {
+        self.notice = Some(notice);
+        self
+    }
+
+    pub fn page(self) -> Today {
+        let Self {
+            twelve,
+            more,
+            notice,
+        } = self;
+        Today::Page {
+            day: Day::at(&now()),
+            twelve,
+            more,
+            notice,
+        }
+    }
+}

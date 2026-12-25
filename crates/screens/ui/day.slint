@@ -1,0 +1,241 @@
+// The first page. Its pictures and the cut lie on the ground, under everything here, and take their time from the same clock.
+import { Face, Hand, Keys, Layer, Letters, Line, Lines, Look, Moving, Tone, Way } from "tokens.slint";
+import { Icon, Mark } from "icons.slint";
+import { Plate, PlateView, Press, PressView, Sink } from "parts.slint";
+
+export struct DayView {
+    // He sees it from here, and so much of it.
+    top: length,
+    height: length,
+    length: length,
+    // The lit picture opens above its row.
+    tall: bool,
+    // The page was rolled at once, and still has to slide so far to where it is.
+    slide: length,
+    // What stands under the last page.
+    last: string,
+    last-x: length,
+    last-y: length,
+    last-size: length,
+    // The titles.
+    size: length,
+    lead: length,
+}
+
+// A title under its picture, on its way from one place to another.
+export struct NameView {
+    lines: [string],
+    face: Face,
+    tone: Tone,
+    from-x: length,
+    from-y: length,
+    to-x: length,
+    to-y: length,
+    from-there: float,
+    to-there: float,
+    // It opens in the browser.
+    away: bool,
+    away-x: length,
+    on: bool,
+    spoken: string,
+}
+
+export struct EyeView {
+    x: length,
+    y: length,
+    from: length,
+    there: bool,
+}
+
+// The words of the video in the light. They ride with their row.
+export struct WordsView {
+    there: bool,
+    lines: [Line],
+    presses: [PressView],
+    plate: PlateView,
+    from: length,
+    to: length,
+}
+
+component Words inherits Layer {
+    in property <WordsView> view;
+    in property <bool> on;
+    in property <bool> tall;
+    // How far the rows are on their way, from 0 to 1.
+    in property <float> moved;
+    callback press(id: int, x: length, y: length, width: length, height: length);
+    property <float> comes: clamp((Moving.past - (root.tall ? 120ms : 0ms)) / (root.tall ? 160ms : 120ms), 0, 1);
+    property <float> goes: clamp(Moving.past / 80ms, 0, 1);
+    y: view.from + (view.to - view.from) * root.moved;
+    opacity: root.on ? root.comes : 1 - root.goes;
+    visible: view.there && self.opacity > 0;
+    Lines { lines: view.lines; }
+    if view.there: plate := Plate {
+        plate: view.plate;
+        enabled: root.on;
+        act => { root.press(view.plate.id, plate.x, plate.y + root.y, plate.width, plate.height); }
+    }
+    for one in view.presses: press := Press {
+        press: one;
+        enabled: root.on;
+        act => { root.press(one.id, press.x, press.y + root.y, press.width, press.height); }
+    }
+}
+
+export component DayPage inherits Layer {
+    in property <DayView> day;
+    in property <[NameView]> names;
+    in property <[EyeView]> eyes;
+    in property <WordsView> words-a;
+    in property <WordsView> words-b;
+    in property <bool> a-on;
+    out property <length> rolled: -roll.content-y;
+    callback press(id: int);
+    callback light(video: int);
+    // A finger or the mouse is at this place of the page.
+    callback tapped(x: length, y: length);
+    callback pointed(x: length, y: length, in-window: length);
+    accessible-role: main;
+
+    property <float> moved: Moving.eased(Moving.past, day.tall);
+    property <length> slide: day.slide * (1 - root.moved);
+
+    public function roll-to(y: length) { roll.content-y = -y; }
+
+    // A second tap on the same place belongs to the first one, whatever has come to lie under the finger since. That may be
+    // Play, or "Undo" where "Not for me" was.
+    function guard(x: length, y: length, width: length, height: length) {
+        guard-area.x = x;
+        guard-area.y = y;
+        guard-area.width = width;
+        guard-area.height = height;
+        guards.running = true;
+        guards.restart();
+    }
+    function pressed(id: int, x: length, y: length, width: length, height: length) {
+        root.guard(x, y + root.slide + day.top + roll.content-y, width, height);
+        root.press(id);
+    }
+
+    Rectangle {
+        x: 0px;
+        y: day.top;
+        width: 100%;
+        height: day.height;
+        clip: true;
+        roll := Flickable {
+            // When the page gets shorter than where he is, the dark under its end stays until he rolls back.
+            property <length> all: max(day.length, day.height, day.height - self.content-y);
+            interactive: root.day.length > day.height + 1px || self.content-y < 0px;
+            content-width: self.width;
+            content-height: self.all;
+            hand := TouchArea {
+                x: 0px;
+                y: 0px;
+                width: 100%;
+                height: roll.all;
+                clicked => {
+                    root.tapped(self.mouse-x, self.mouse-y - root.slide);
+                    root.guard(self.mouse-x - 24px, self.mouse-y + day.top + roll.content-y - 24px, 48px, 48px);
+                }
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down) { Keys.used = false; }
+                    if (event.kind == PointerEventKind.move && event.touch-finger-id == 0 && !self.pressed) {
+                        Hand.mouse = true;
+                        root.pointed(self.mouse-x, self.mouse-y - root.slide, self.mouse-y + day.top + roll.content-y);
+                    }
+                }
+            }
+            Rectangle {
+                x: 0px;
+                y: root.slide;
+                width: 100%;
+                height: day.length;
+                accessible-role: list;
+                for name[i] in root.names: Rectangle {
+                    x: name.from-x + (name.to-x - name.from-x) * root.moved;
+                    y: name.from-y + (name.to-y - name.from-y) * root.moved;
+                    width: 1px;
+                    height: 1px;
+                    accessible-role: list-item;
+                    accessible-label: name.spoken;
+                    accessible-item-index: i;
+                    accessible-item-count: root.names.length;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: name.on;
+                    accessible-action-default => { root.light(i); }
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: 100%;
+                        height: 100%;
+                        opacity: name.from-there + (name.to-there - name.from-there) * clamp(Moving.past / 120ms, 0, 1);
+                        visible: self.opacity > 0;
+                        for line[n] in name.lines: Letters {
+                            x: 0px;
+                            capitals: n * day.lead;
+                            size: day.size;
+                            face: name.face;
+                            tone: name.tone;
+                            text: line;
+                        }
+                        if name.away: Icon {
+                            x: name.away-x;
+                            y: (name.lines.length - 1) * day.lead + Look.half-capitals * day.size - self.height / 2;
+                            width: 0.92 * day.size;
+                            mark: Mark.away;
+                            line: 1.5px;
+                            colour: Look.third;
+                        }
+                    }
+                }
+                for eye in root.eyes: Icon {
+                    x: eye.x;
+                    y: eye.y + eye.from * (1 - root.moved);
+                    width: 26px;
+                    mark: Mark.shut;
+                    line: 1.6px;
+                    colour: Look.gone;
+                    visible: eye.there;
+                }
+                Words {
+                    view: root.words-a;
+                    on: root.a-on;
+                    tall: day.tall;
+                    moved: root.moved;
+                    press(id, x, y, width, height) => { root.pressed(id, x, y, width, height); }
+                }
+                Words {
+                    view: root.words-b;
+                    on: !root.a-on;
+                    tall: day.tall;
+                    moved: root.moved;
+                    press(id, x, y, width, height) => { root.pressed(id, x, y, width, height); }
+                }
+                if day.last != "": Letters {
+                    x: day.last-x;
+                    capitals: day.last-y;
+                    size: day.last-size;
+                    tone: Tone.second;
+                    text: day.last;
+                    accessible-role: text;
+                    accessible-label: day.last;
+                }
+            }
+        }
+    }
+    guards := Timer {
+        interval: 700ms;
+        running: false;
+        triggered => { self.running = false; }
+    }
+    guard-area := Rectangle {
+        TouchArea { enabled: guards.running; }
+    }
+    if day.length > day.height + 1px: Sink {
+        x: 0px;
+        y: day.top + day.height - 36px;
+        height: 36px;
+        opacity: clamp((day.length - day.height + roll.content-y) / 24px, 0, 1);
+    }
+}

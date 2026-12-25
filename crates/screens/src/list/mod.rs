@@ -13,6 +13,8 @@ mod head;
 mod place;
 mod row;
 
+pub(crate) use row::shortened;
+
 use crate::{
     layout::{Picture, Pictured, Scale, Window, room},
     pieces::{Line, Mark, Plate, Press, Rect, TOUCH, Words},

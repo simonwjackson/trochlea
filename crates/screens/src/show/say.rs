@@ -4,8 +4,8 @@ use slint::{Image, ModelRc, VecModel};
 
 use super::{Acts, cut, plate, press, px, words};
 use crate::{
+    door::{Door, door},
     layout::reach,
-    paint::{Door, door},
     say::{Pair, Said, Saying},
     ui,
 };
@@ -33,7 +33,7 @@ pub(crate) fn say<Act: Clone>(
         length: px(said.length),
         door: light.is_some(),
         light: light.map_or_else(Image::default, |light| {
-            Image::from_rgba8_premultiplied(light.pixels)
+            Image::from_rgba8_premultiplied(light)
         }),
         cut: cut(&said.cut, false),
         lines: model_of(said.words.iter().flat_map(words).collect()),

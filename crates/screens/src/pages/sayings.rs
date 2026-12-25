@@ -110,6 +110,27 @@ pub(super) fn waits_for_the_charger() -> Saying<Act> {
     })
 }
 
+/// The night ran, and chose nothing.
+pub(super) fn nothing_today() -> Saying<Act> {
+    door(Pair {
+        act: what_is_new(),
+        ..pair(
+            "There is nothing for today",
+            "The next page is chosen in the night. What your channels brought in the last two weeks is under New.",
+        )
+    })
+}
+
+pub(super) fn nothing_like_it() -> Saying<Act> {
+    page(
+        "More like this",
+        vec![pair(
+            "Nothing found",
+            "YouTube has nothing that belongs to this video.",
+        )],
+    )
+}
+
 /// The first night brought nothing.
 pub(super) fn no_first_page(trouble: &Trouble, now: &ZonedDateTime) -> Saying<Act> {
     let Sentence { what, next } = of_a_page(trouble, now);

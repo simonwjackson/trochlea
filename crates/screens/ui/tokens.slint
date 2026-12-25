@@ -3,7 +3,7 @@ import "../../layout/fonts/AsapPage-Text.ttf";
 import "../../layout/fonts/AsapPage-Strong.ttf";
 import "../../layout/fonts/AsapPageTight-Text.ttf";
 
-export enum Tone { bone, second, third, gone, night }
+export enum Tone { bone, second, third, wait, gone, night }
 export enum Face { text, strong, tight }
 
 export global Look {
@@ -16,11 +16,15 @@ export global Look {
     out property <color> bone: #f4f0e7;
     out property <color> second: #c2bcb0;
     out property <color> third: #a09a8e;
+    // Titles that wait.
+    out property <color> wait: #a8a296;
     out property <color> gone: #928c80;
     // The cut, where no light falls on it.
     out property <color> cut: #6b655a;
     // Bone under a finger.
     out property <color> held: #d3cec2;
+    // A plate without light, when nothing plays.
+    out property <color> dim: #2b2824;
 
     // Rows make room, and everything that belongs to them moves with them.
     out property <duration> row: root.still ? 0ms : 320ms;
@@ -35,6 +39,7 @@ export global Look {
         if (tone == Tone.bone) { return root.bone; }
         if (tone == Tone.second) { return root.second; }
         if (tone == Tone.third) { return root.third; }
+        if (tone == Tone.wait) { return root.wait; }
         if (tone == Tone.gone) { return root.gone; }
         return root.night;
     }
@@ -43,6 +48,22 @@ export global Look {
 // How rows move. Slint cannot show an easing outside of its own files, so it is not in Look.
 export global Way {
     out property <easing> row: cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+// The one clock of a movement. The pictures under the page are not drawn by Slint, and take their time from here too.
+export global Moving {
+    property <duration> began;
+    property <bool> on;
+    // How long ago it began. When nothing moves, it is long over.
+    out property <duration> past: root.on ? min(animation-tick() - root.began, 1000ms) : 1000ms;
+    out property <bool> over: root.past >= 420ms;
+    // How far the rows are, from 0 to 1. The same curve moves the pictures.
+    pure callback eased(past: duration, tall: bool) -> float;
+    public function go() {
+        root.began = animation-tick();
+        root.on = true;
+    }
+    public function stop() { root.on = false; }
 }
 
 // Whether he uses the keyboard now. Only then something shows where the focus is.

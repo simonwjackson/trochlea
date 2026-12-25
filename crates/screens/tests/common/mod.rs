@@ -8,6 +8,7 @@ pub mod paper;
 
 use std::{cell::RefCell, rc::Rc};
 
+use image::RgbaImage;
 use jiff::{ZonedDateTime, civil, tz};
 use trochlea_screens::{
     Screens, Setup,
@@ -77,6 +78,12 @@ impl Evening {
             bottom,
             ..Around::default()
         }));
+        self.settled();
+    }
+
+    /// Until the page is laid out, and nothing moves any more.
+    pub fn settled(&self) {
+        self.screens.laid();
         self.hands.settle();
     }
 
@@ -91,13 +98,13 @@ impl Evening {
     pub fn act(&mut self, act: Act) {
         self.pages.press(act.clone(), &now());
         self.screens.act(act);
-        self.hands.settle();
+        self.settled();
     }
 
     pub fn light(&mut self, row: usize) {
         self.pages.light(row);
         self.screens.light(row);
-        self.hands.settle();
+        self.settled();
     }
 
     /// The system asks for larger text.
@@ -111,13 +118,24 @@ impl Evening {
         self.pages.typed(words);
         self.pages.enter();
         self.screens.typed(words);
-        self.hands.settle();
+        self.settled();
     }
 
     pub fn tell(&mut self, tell: Tell) {
         self.pages.tell(tell.clone(), &now());
         self.screens.tell(tell);
-        self.hands.settle();
+        self.settled();
+    }
+
+    /// The finished picture of the window. What is read apart from its thread is there.
+    pub fn look(&self) -> RgbaImage {
+        // A drawing says what is missing, and a few pictures come with each of the next ones.
+        loop {
+            let seen = self.hands.look();
+            if !self.screens.rest() {
+                return seen;
+            }
+        }
     }
 
     /// The window as the layout knows it.
@@ -137,7 +155,7 @@ impl Evening {
         let shown = self.pages.shown(&now());
         let rolled = self.screens.rolled();
         ink::misplaced(
-            &self.hands.look(),
+            &self.look(),
             &shown,
             &self.window(),
             f64::from(PIXELS),

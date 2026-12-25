@@ -5,14 +5,14 @@ mod say;
 
 use crate::{
     layout::{Font, Scale, measure},
-    list::Run,
+    list::{Run, shortened},
     pages::Notice,
     pieces::{Lean, Line as CutLine, Mark, Plate, Press, Tone, Words, after_mark, foot},
     ui,
 };
 use slint::SharedString;
 
-pub(crate) use list::{ListShow, Slot, list, shot};
+pub(crate) use list::{ListShow, Slot, ground, list, shot};
 pub(crate) use say::say;
 
 /// What every press on the page means. The place in it is the number that Slint knows.
@@ -40,7 +40,7 @@ pub(crate) const fn px(value: f64) -> f32 {
     value as f32
 }
 
-const fn face(font: Font) -> ui::Face {
+pub(crate) const fn face(font: Font) -> ui::Face {
     match font {
         Font::Text => ui::Face::Text,
         Font::Strong => ui::Face::Strong,
@@ -73,7 +73,7 @@ const fn mark(mark: Mark) -> ui::Mark {
     }
 }
 
-fn words(words: &Words) -> impl Iterator<Item = ui::Line> + '_ {
+pub(crate) fn words(words: &Words) -> impl Iterator<Item = ui::Line> + '_ {
     words.lines.iter().enumerate().map(|(i, text)| ui::Line {
         text: text.into(),
         x: px(words.x),
@@ -100,7 +100,7 @@ fn label(label: Option<&String>) -> SharedString {
     label.map(Into::into).unwrap_or_default()
 }
 
-fn press<Act: Clone>(press: &Press<Act>, acts: &mut Acts<Act>) -> ui::PressView {
+pub(crate) fn press<Act: Clone>(press: &Press<Act>, acts: &mut Acts<Act>) -> ui::PressView {
     let size = press.mark.map_or(0.0, |(_, size)| size);
     ui::PressView {
         id: acts.number(&press.act),
@@ -121,7 +121,11 @@ fn press<Act: Clone>(press: &Press<Act>, acts: &mut Acts<Act>) -> ui::PressView 
 }
 
 /// `centred`: the words stand in the middle of the whole piece, and not of what the cut leaves.
-fn plate<Act: Clone>(plate: &Plate<Act>, centred: bool, acts: &mut Acts<Act>) -> ui::PlateView {
+pub(crate) fn plate<Act: Clone>(
+    plate: &Plate<Act>,
+    centred: bool,
+    acts: &mut Acts<Act>,
+) -> ui::PlateView {
     let aside = if centred {
         0.0
     } else {
@@ -146,6 +150,7 @@ fn plate<Act: Clone>(plate: &Plate<Act>, centred: bool, acts: &mut Acts<Act>) ->
             Lean::Right => -aside,
             Lean::Both => 0.0,
         }),
+        dim: false,
     }
 }
 
@@ -163,7 +168,8 @@ fn cut(line: &CutLine, bright: bool) -> ui::CutView {
     }
 }
 
-/// One small line above the page. `scale` already has the room for it.
+/// One small line above the page. `scale` already has the room for it. It stays one line: a text that is too long loses its
+/// end, and what follows from it is only there when it fits.
 pub(crate) fn notice<Act: Clone>(
     notice: Option<&Notice>,
     scale: &Scale,
@@ -177,7 +183,21 @@ pub(crate) fn notice<Act: Clone>(
     let alone = notice.more.is_none() && notice.act.is_none();
     let size = scale.fact.size + if alone { 1.0 } else { 0.0 };
     let middle = scale.top - if clock { 17.0 } else { 22.0 };
-    let wide = measure(&notice.text, size, Font::Text);
+    let width = |text: &str| measure(text, size, Font::Text);
+    let room = scale.width - 2.0 * scale.pad;
+    let beside = notice.act.as_ref().map_or(0.0, |(text, _)| {
+        1.4f64.mul_add(size, measure(text, size, Font::Strong))
+    });
+    let text = if width(&notice.text) > room - beside {
+        shortened(&notice.text, room - beside, width)
+    } else {
+        notice.text.clone()
+    };
+    let wide = width(&text);
+    let more = notice
+        .more
+        .as_ref()
+        .filter(|more| 0.8f64.mul_add(size, wide) + width(more) <= room);
     let act = notice.act.as_ref().map(|(text, act)| Press {
         text: text.clone(),
         x: scale.pad + wide + 1.4 * size,
@@ -191,13 +211,74 @@ pub(crate) fn notice<Act: Clone>(
     });
     ui::NoticeView {
         there: true,
-        text: notice.text.as_str().into(),
-        more: label(notice.more.as_ref()),
+        text: text.into(),
+        more: label(more),
         x: px(scale.pad),
         middle: px(middle),
         size: px(size),
         more_x: px(scale.pad + wide + 0.8 * size),
         has_act: act.is_some(),
         act: act.map(|act| press(&act, acts)).unwrap_or_default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{layout::Window, pages::Act};
+
+    #[test]
+    fn the_line_above_the_page_never_leaves_the_window() {
+        let line = |text: &str, more: Option<&str>, act: Option<&str>| Notice {
+            text: text.to_owned(),
+            more: more.map(str::to_owned),
+            act: act.map(|act| (act.to_owned(), Act::ShowToday)),
+        };
+        let lines = [
+            line(
+                "Today’s page waits for the charger",
+                Some("This is yesterday’s"),
+                None,
+            ),
+            line(
+                "YouTube refuses at the moment",
+                Some("Nothing is broken. The app waits until 19:24 before it asks again"),
+                None,
+            ),
+            line("Today’s page is ready", None, Some("Show it")),
+            line(
+                "More like Eleven Ways to Fold a Paper Map, Ranked by a Cartographer Who Has Finally Given Up",
+                None,
+                None,
+            ),
+        ];
+        for (width, large) in [(360.0, 1.0), (486.0, 1.0), (486.0, 1.5), (1280.0, 1.0)] {
+            let window = Window {
+                large,
+                notice: true,
+                ..Window::new(width, 800.0)
+            };
+            let scale = Scale::of(&window);
+            for line in &lines {
+                let view = notice(Some(line), &scale, true, &mut Acts::new(), Clone::clone);
+                let end = |text: &str, x: f32, font| {
+                    f64::from(x) + measure(text, f64::from(view.size), font)
+                };
+                let mut ends = end(&view.text, view.x, Font::Text);
+                if !view.more.is_empty() {
+                    ends = end(&view.more, view.more_x, Font::Text);
+                }
+                if view.has_act {
+                    ends = end(&view.act.text, view.act.x, Font::Strong);
+                }
+                assert!(
+                    ends <= width - scale.pad + 0.5,
+                    "{line:?} ends at {ends} of {width}"
+                );
+                assert!(!view.text.is_empty() && view.has_act == line.act.is_some());
+                // Only what does not fit loses its end.
+                assert_eq!(view.text.ends_with('…'), view.text != line.text.as_str());
+            }
+        }
     }
 }

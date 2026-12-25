@@ -95,6 +95,8 @@ export struct PlateView {
     mark-size: length,
     // The words stand in the middle of what the cut leaves.
     aside: length,
+    // Nothing plays now, so it has no light.
+    dim: bool,
 }
 
 // The one thing to do.
@@ -117,14 +119,14 @@ export component Plate inherits Pressable {
         Bone {
             left: plate.left;
             right: plate.right;
-            fill: root.held ? Look.held : Look.bone;
+            fill: plate.dim ? Look.dim : root.held ? Look.held : Look.bone;
         }
         Icon {
             x: parent.start;
             y: (parent.height - self.height) / 2;
             width: plate.mark-size;
             mark: plate.mark;
-            colour: Look.night;
+            colour: plate.dim ? Look.second : Look.night;
             line: 2px;
         }
         words := Letters {
@@ -132,7 +134,7 @@ export component Plate inherits Pressable {
             capitals: parent.height / 2 - (Look.half-capitals - 0.011) * plate.size;
             size: plate.size;
             face: Face.strong;
-            tone: Tone.night;
+            tone: plate.dim ? Tone.second : Tone.night;
             text: plate.text;
         }
     }

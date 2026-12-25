@@ -166,7 +166,7 @@ fn fit(text: &str, width: f64, size: f64, most: usize, font: Font) -> Fitted {
 }
 
 /// As many letters as fit, and "…".
-pub(super) fn shortened(text: &str, width: f64, wide: impl Fn(&str) -> f64) -> String {
+pub(crate) fn shortened(text: &str, width: f64, wide: impl Fn(&str) -> f64) -> String {
     let mut text = text.trim_end_matches('…').to_owned();
     while !text.is_empty() && wide(&format!("{text}…")) > width {
         text.pop();

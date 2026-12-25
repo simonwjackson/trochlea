@@ -151,13 +151,10 @@ fn the_light_asks_for_a_picture_that_is_missing() {
     tap_row(&mut evening, 1);
     let id = invented::video(2).id;
     assert_eq!(evening.asks(), [Ask::Picture(id.clone())]);
-    let dark = evening.hands.look();
+    let dark = evening.look();
     evening.tell(Tell::Picture(id, invented::picture("s07")));
     assert_eq!(evening.asks(), []);
-    assert!(
-        dark != evening.hands.look(),
-        "nothing changed on the screen"
-    );
+    assert!(dark != evening.look(), "nothing changed on the screen");
 }
 
 #[test]
@@ -409,9 +406,9 @@ fn he_writes_what_he_looks_for_and_only_enter_asks_youtube() {
     evening
         .pages
         .press(Act::Length(Some(Length::Over20Minutes)), &common::now());
-    let empty = evening.hands.look();
+    let empty = evening.look();
     evening.tell(Tell::Found(old, invented::found()));
-    assert!(empty == evening.hands.look(), "the screen looks different");
+    assert!(empty == evening.look(), "the screen looks different");
 }
 
 #[test]
@@ -428,18 +425,15 @@ fn a_switch_asks_and_shows_what_it_is_told() {
         .find(|cell| cell.label == "Quiet mode: On")
         .unwrap();
     let (x, y) = middle(on.hit());
-    let before = evening.hands.look();
+    let before = evening.look();
     evening.hands.click(x, y + said.scale.top as f32);
     assert_eq!(evening.asks(), [Ask::Change(Setting::Quiet(true))]);
     // It does not pretend: only the app knows whether that was saved.
-    assert!(before == evening.hands.look(), "the screen looks different");
+    assert!(before == evening.look(), "the screen looks different");
     let mut now = invented::settings();
     now.quiet = true;
     evening.tell(Tell::Settings(now));
-    assert!(
-        before != evening.hands.look(),
-        "nothing changed on the screen"
-    );
+    assert!(before != evening.look(), "nothing changed on the screen");
 }
 
 #[test]
@@ -450,7 +444,7 @@ fn a_way_back_finds_the_page_as_he_left_it() {
     evening.hands.scroll(120.0, 500.0, 300.0);
     let rolled = evening.screens.rolled();
     assert!(rolled > 100.0);
-    let left = evening.hands.look();
+    let left = evening.look();
     let channel = invented::channel("Egg and Gold Leaf");
     evening.act(Act::Go(Place::Channel(channel.id.clone())));
     evening.tell(Tell::Channel {
@@ -465,11 +459,11 @@ fn a_way_back_finds_the_page_as_he_left_it() {
     // The arrow at the foot.
     evening.hands.click(24.0, 1075.0 - 17.0 - 24.0);
     assert!((evening.screens.rolled() - rolled).abs() < 1.0);
-    assert!(left == evening.hands.look(), "the screen looks different");
+    assert!(left == evening.look(), "the screen looks different");
     // By a tool it is the same, and the light stands where it stood.
     evening.act(Act::Go(Place::Settings));
     evening.act(Act::Go(Place::New));
-    assert!(left == evening.hands.look(), "the screen looks different");
+    assert!(left == evening.look(), "the screen looks different");
 }
 
 #[test]
@@ -530,17 +524,14 @@ fn one_small_line_goes_by_itself() {
     let mut evening = Evening::new();
     evening.size(DESKTOP);
     at_new(&mut evening);
-    let before = evening.hands.look();
+    let before = evening.look();
     evening.screens.tell(Tell::NotDone(Trouble::Disk {
         why: "no space".to_owned(),
     }));
     evening.hands.settle();
-    assert!(
-        before != evening.hands.look(),
-        "nothing changed on the screen"
-    );
+    assert!(before != evening.look(), "nothing changed on the screen");
     evening.hands.wait(Duration::from_secs(9));
-    assert!(before == evening.hands.look(), "the screen looks different");
+    assert!(before == evening.look(), "the screen looks different");
 }
 
 /// Everything that can be pressed on a page, with its word.
@@ -575,7 +566,7 @@ fn hits(view: &View, window: &Window) -> Vec<(String, Rect)> {
             let end = listed.more.iter().chain(&listed.nothing_act);
             head.chain(shot).chain(end).map(of).collect()
         }
-        View::Today => Vec::new(),
+        View::Videos(_) | View::Nothing => Vec::new(),
     }
 }
 

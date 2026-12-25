@@ -12,6 +12,8 @@ pub enum Place {
     History,
     Search,
     Channel(ChannelId),
+    /// Twelve videos that belong to this one (D54).
+    MoreLikeThis(Box<Video>),
     /// The playlist that a link opened (D46).
     Playlist,
     Settings,
@@ -34,6 +36,8 @@ pub enum Act {
     AreYouSure(VideoId),
     Forget(VideoId),
     More,
+    /// The new page is ready, and he wants to see it (D48).
+    ShowToday,
     /// The page did not come, and he tries again.
     Again,
     Open(Filter),
