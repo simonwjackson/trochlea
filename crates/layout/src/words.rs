@@ -239,6 +239,8 @@ pub(crate) struct Acts {
 pub(crate) struct Said {
     title: String,
     pub refused: bool,
+    /// The reason is something to press: an arrow stands before it.
+    presses: bool,
     act: String,
     refuse: Option<String>,
     /// For each of `SIZES` the title in one line, in two, and so on.
@@ -266,6 +268,7 @@ impl Said {
             who: fact(&video.who),
             why: fact(&video.why),
             refused: video.state == State::Refused,
+            presses: video.why.starts_with('↗'),
             act: video.act.clone(),
             refuse: video.refuse.clone(),
             titles,
@@ -353,13 +356,15 @@ impl Said {
             (Way { at: 0, most: None }, 0.0)
         };
         let count = who.at + 1 + if there { why.at + 1 } else { 0 };
+        // "Following" on a line of its own can be pressed, as Play under it. So it keeps a little more room.
+        let apart = if self.presses { 4.0 } else { 0.0 };
         Facts {
             font,
             who,
             why,
             beside: None,
             width: width.min((eye + who_wide).max(why_wide)),
-            height: CAP * size + (count as f64 - 1.0) * scale.fact.lead,
+            height: CAP * size + (count as f64 - 1.0) * scale.fact.lead + apart,
         }
     }
 

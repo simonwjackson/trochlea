@@ -23,10 +23,12 @@ fn every_page_is_the_guides() {
     let known = known();
     let mut wrong = Vec::new();
     let pages = known["pages"].as_array().unwrap();
-    assert_eq!(pages.len(), 37);
+    assert_eq!(pages.len(), 41);
     for guides in pages {
         let mut videos = match guides["marked"].as_u64() {
             Some(n) => shapes(&known["marked"][n as usize], &known["pictures"]),
+            // Pictures full of words: some are shown whole and smaller than their panel.
+            None if guides["crowded"] == true => shapes(&known["day"], &known["crowded"]),
             None => shapes(&known["day"], &known["pictures"]),
         };
         videos.truncate(guides["videos"].as_u64().unwrap_or(12) as usize);
@@ -271,27 +273,35 @@ fn a_tap_rolls_the_page_as_the_guide_does() {
     );
 }
 
-/// `guide/shots.json`: the one picture beside a list of words, as the guide crops it.
+/// `guide/shots.json`: the one picture beside a list of words, and waiting pictures full of words.
 #[test]
-fn one_lit_panel_is_cropped_as_the_guide_does() {
+fn one_panel_is_cropped_as_the_guide_does() {
     let known = known();
     let shots: Value = serde_json::from_str(include_str!("guide/shots.json")).unwrap();
     let shots = shots.as_array().unwrap();
-    assert_eq!(shots.len(), 60);
+    let small = shots.iter().filter(|shot| shot["inside"] == true).count();
+    assert!(
+        shots.len() == 108 && small > 5,
+        "{} and {small}",
+        shots.len()
+    );
     for shot in shots {
         let number = |key: &str| shot[key].as_f64().unwrap();
-        let picture = guide::picture(&known["pictures"][shot["id"].as_str().unwrap()]);
+        let lit = shot["lit"] == true;
+        let pictures = &known[if lit { "pictures" } else { "crowded" }];
+        let picture = guide::picture(&pictures[shot["id"].as_str().unwrap()]);
         let leans = Leans {
             left: shot["sl"] == 1,
             right: shot["sr"] == 1,
         };
-        let crop = crop(&picture, (number("w"), number("h")), leans, true);
+        let crop = crop(&picture, (number("w"), number("h")), leans, lit);
         let away = [
             crop.width - number("W"),
             crop.left - number("left"),
             crop.top - number("top"),
         ];
         assert!(away.iter().all(|by| by.abs() < 0.02), "{crop:?} for {shot}");
+        assert_eq!(shot["inside"], crop.inside, "{shot}");
     }
 }
 

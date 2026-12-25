@@ -116,19 +116,15 @@ pub fn window(view: &Value) -> Window {
 
 /// A picture in the words of the guide.
 fn panel_of_the_guide(panel: &Shown) -> Value {
-    let mut shown = json!({
-        "row": panel.row, "x": panel.x, "y": panel.y, "w": panel.width, "h": panel.height,
+    json!({
+        "inside": panel.picture.inside, "row": panel.row, "x": panel.x, "y": panel.y, "w": panel.width, "h": panel.height,
         "sl": u8::from(panel.cut_left), "sr": u8::from(panel.cut_right), "on": panel.lit,
         "crop": { "W": panel.picture.width, "left": panel.picture.left, "top": panel.picture.top },
         "title": {
             "x": panel.title.x, "y": panel.title.y, "lines": panel.title.title.lines,
             "font": panel.title.title.font, "step": panel.title.title.step,
         },
-    });
-    if panel.picture.inside {
-        shown["inside"] = Value::Bool(true);
-    }
-    shown
+    })
 }
 
 fn piece(cut: &Cut) -> Value {

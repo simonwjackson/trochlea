@@ -7,10 +7,10 @@ use std::collections::HashMap;
 
 use crate::{
     arrange::Block,
-    crop::{Care, Lit, Was, lawful},
+    crop::{Care, Lit, Was, lawful, whole_in_a_slot},
     draft::{Draft, Give, Half, Panel, Panels},
     hold::{Held, WIDE},
-    scale::{SLOPE, room},
+    scale::room,
     search::Place,
     titles::Title,
 };
@@ -306,27 +306,28 @@ impl<'a> Lights<'a> {
     }
 
     /// What the row of a video needs at most, whatever slot the law chooses. That takes no look at the picture.
+    ///
+    /// It is not always the highest slot: beside a lower picture there is more room, and the words may take a larger title
+    /// that needs more than the picture left.
     pub fn need_at_most(&self, i: usize, side: Side, open: f64) -> f64 {
         let give = self.work.give[i].on(side);
         let row = Opened::of(&self.draft, i, side, open, give);
         let slots = row.shapes();
-        // The last way of the law is the whole picture in the first slot, which may need more height than any other.
-        let (width, low) = slots[0];
-        let lean = row.lit(low, width).sides.count() * SLOPE * low / 2.0;
-        let inside = (
-            width,
-            low.max((width - lean) / self.draft.videos[i].look.ratio),
-        );
-        let tallest = slots
-            .into_iter()
-            .chain([inside])
-            .reduce(|a, b| if b.1 > a.1 { b } else { a });
+        let sides = row.lit(slots[0].1, slots[0].0).sides;
+        // How wide a picture is changes nothing for the words, so each height counts once.
+        let mut sizes = vec![whole_in_a_slot(self.draft.videos[i].look, &slots, sides)];
+        for slot in slots {
+            if sizes.iter().all(|size| (size.1 - slot.1).abs() > 1e-9) {
+                sizes.push(slot);
+            }
+        }
         let nowhere = Place {
             width: 0.0,
             left: 0.0,
             top: 0.0,
         };
-        tallest.map_or(0.0, |size| row.words(size, nowhere, false).need)
+        let need = |size: (f64, f64)| row.words(size, nowhere, false).need;
+        sizes.into_iter().map(need).fold(0.0, f64::max)
     }
 }
 

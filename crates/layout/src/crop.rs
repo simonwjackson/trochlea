@@ -5,7 +5,10 @@ use std::{cell::RefCell, sync::LazyLock};
 use crate::{
     look::{Area, Look},
     scale::{CUT, SLOPE},
-    search::{Around, Best, Grid, Near, Panel, Place, STILL, Scratch, Shift, Start, price, search},
+    search::{
+        Around, Best, Grid, Near, Panel, Place, RING_POINTS, STILL, Scratch, Shift, Start, price,
+        ring, search,
+    },
 };
 
 /// How many px words keep from any edge (D67).
@@ -42,6 +45,7 @@ impl Leans {
             near: None,
             cover: None,
             shifts,
+            strict: false,
         }
     }
 }
@@ -186,6 +190,8 @@ fn between(width: f64, height: f64, price: impl Fn(usize, usize) -> Option<f64>)
 pub(crate) struct Crop {
     pub place: Place,
     pub faults: Faults,
+    /// The whole picture, smaller than its panel, with black around it.
+    pub small: bool,
 }
 
 /// An independent look at a finished panel: what is cut, and what stands too near an edge.
@@ -250,6 +256,60 @@ pub(crate) fn crop(
         cover: wish.reach.map(|(from, to)| (from / height, to / height)),
         ..sides.panel(width / height, &shifts)
     };
+    let best = find_crop(look, &panel, height, care);
+    let in_px = |best: Best| {
+        let place = Place {
+            width: best.place.width * height,
+            left: best.place.left * height,
+            top: best.place.top * height,
+        };
+        Crop {
+            place,
+            faults: faults(look, width, height, sides, place),
+            small: false,
+        }
+    };
+    if wish.light || !cuts_a_word(look, &panel, height, best.place) {
+        return in_px(best);
+    }
+    // A word in a waiting picture is whole or gone.
+    let strict = Panel {
+        strict: true,
+        ..panel
+    };
+    let best = find_crop(look, &strict, height, care);
+    if best.cost < price::NO_PERSON {
+        return in_px(best);
+    }
+    let still = [Shift {
+        left: 0.0,
+        right: 0.0,
+        weight: 1.0,
+    }];
+    let moves = wish.moves.unwrap_or(&still);
+    let filled = |place: &Place| place.width * place.width / look.ratio / (width * height);
+    // Clear of the cut in every light, or if that is too small, where it waits first.
+    let clear = whole_in(look, (width, height), sides, moves);
+    let place = if filled(&clear) > 1.0 - SPARE {
+        clear
+    } else {
+        whole_in(look, (width, height), sides, &moves[..1])
+    };
+    if best.cost < price::HALF_WORD && 1.0 - filled(&place) > SPARE {
+        return in_px(best);
+    }
+    Crop {
+        place,
+        faults: faults(look, width, height, sides, place),
+        small: true,
+    }
+}
+
+/// Where a small picture would leave more of its panel empty than this, a crop without the main person is better.
+const SPARE: f64 = 0.45;
+
+/// The best place in a panel, in panel heights: first on a grid, and then with three closer looks around the best one.
+fn find_crop(look: &Look, panel: &Panel, height: f64, care: Care) -> Best {
     let needs = [NEED / height];
     let mut best = [Best::NONE];
     let fines: &[f64] = match care {
@@ -260,7 +320,7 @@ pub(crate) fn crop(
                 down: 14,
             };
             let start = [look.last.get()];
-            find(look, &panel, &needs, steps, Start::At(&start), &mut best);
+            find(look, panel, &needs, steps, Start::At(&start), &mut best);
             look.last.set(best[0].number);
             &[1.0, 0.3, 0.09]
         }
@@ -270,7 +330,7 @@ pub(crate) fn crop(
                 across: 8,
                 down: 4,
             };
-            find(look, &panel, &needs, steps, Start::At(&[]), &mut best);
+            find(look, panel, &needs, steps, Start::At(&[]), &mut best);
             &[1.0]
         }
     };
@@ -282,17 +342,52 @@ pub(crate) fn crop(
             down: 0.08 * fine,
         });
         let start = Start::From(best[0]);
-        find(look, &panel, &needs, around, start, &mut best);
+        find(look, panel, &needs, around, start, &mut best);
     }
     let [best] = best;
-    let place = Place {
-        width: best.place.width * height,
-        left: best.place.left * height,
-        top: best.place.top * height,
+    best
+}
+
+/// Whether a word that can be read is cut in the middle, where the panel waits first. In panel heights.
+fn cuts_a_word(look: &Look, panel: &Panel, height: f64, place: Place) -> bool {
+    let Some(shift) = panel.shifts.first() else {
+        return false;
     };
-    Crop {
-        place,
-        faults: faults(look, width, height, sides, place),
+    let lean = |leans: bool, y: f64| if leans { CUT * (y - 0.5) } else { 0.0 };
+    let left = |y: f64| lean(panel.cut_left, y) + shift.left;
+    let right = |y: f64| panel.aspect + lean(panel.cut_right, y) + shift.right;
+    let high = place.width / look.ratio;
+    look.words.iter().any(|word| {
+        let (start, end) = (
+            place.left + word.left * place.width,
+            place.left + word.right * place.width,
+        );
+        let (top, bottom) = (place.top + word.top * high, place.top + word.bottom * high);
+        let (from, to) = (top.max(0.0), bottom.min(1.0));
+        let (lefts, rights) = ((left(from), left(to)), (right(from), right(to)));
+        let in_sight = bottom > 0.0
+            && top < 1.0
+            && end > lefts.0.min(lefts.1)
+            && start < rights.0.max(rights.1);
+        let inside = top
+            .min(1.0 - bottom)
+            .min(start - lefts.0.max(lefts.1))
+            .min(rights.0.min(rights.1) - end);
+        (bottom - top) * height >= 6.0 && in_sight && inside < -0.004
+    })
+}
+
+/// The whole picture, as large as it can be without coming under a side in any of these places. It stands on its title, away
+/// from the cut.
+fn whole_in(look: &Look, (width, height): (f64, f64), sides: Leans, moves: &[Shift]) -> Place {
+    let lean = |leans: bool| if leans { SLOPE * height / 2.0 } else { 0.0 };
+    let from = moves.iter().map(|by| by.left).fold(0.0, f64::max) + lean(sides.left);
+    let to = width + moves.iter().map(|by| by.right).fold(0.0, f64::min) - lean(sides.right);
+    let whole = (to - from).min(height * look.ratio);
+    Place {
+        width: whole,
+        left: if sides.left { to - whole } else { from },
+        top: height - whole / look.ratio,
     }
 }
 
@@ -312,6 +407,10 @@ pub(crate) struct Was {
     pub place: Place,
     pub people: u32,
 }
+
+/// A lit picture that would lose somebody, or more than a third of its words, is shown whole and a little smaller, as its
+/// maker made it. See `missing`: a third of the words is 8 / 3.
+const LOSS: f64 = 2.7;
 
 /// The law of the light: a lit picture cuts no face and none of its own words. `slots` are those that it may take, the best
 /// first. The first one that keeps the law and shows everybody and every word is taken; else the one that leaves out the
@@ -382,30 +481,27 @@ pub(crate) fn lawful(look: &Look, slots: &[(f64, f64)], sides: Leans, was: Was, 
     if let (true, Some((lit, _))) = (kept, best) {
         return lit;
     }
-    let (width, low) = slots[0];
-    let whole = || {
-        let lean = sides.count() * SLOPE * low / 2.0;
-        let height = low.max((width - lean) / look.ratio);
-        let crop = inside(look, width, height, sides);
-        Lit {
-            width,
-            height,
-            crop,
-            inside: true,
-        }
+    let (width, height) = whole_in_a_slot(look, slots, sides);
+    let crop = inside(look, width, height, sides);
+    let whole = Lit {
+        width,
+        height,
+        crop,
+        inside: true,
     };
-    match best {
-        Some((lit, lost)) if lost < 100.0 => lit,
-        Some((lit, _)) => {
-            let whole = whole();
-            if whole.crop.faults.faces + whole.crop.faults.words == 0 {
-                whole
-            } else {
-                lit
-            }
-        }
-        None => whole(),
-    }
+    let Some((lit, lost)) = best else {
+        return whole;
+    };
+    let keeps = crop.faults.faces + crop.faults.words == 0 && missing(crop.faults) < lost - 0.5;
+    if lost >= LOSS && keeps { whole } else { lit }
+}
+
+/// The slot of a lit picture that is shown whole: as wide as the first one, and never higher than the highest.
+pub(crate) fn whole_in_a_slot(look: &Look, slots: &[(f64, f64)], sides: Leans) -> (f64, f64) {
+    let (width, low) = slots[0];
+    let lean = sides.count() * SLOPE * low / 2.0;
+    let tallest = slots.iter().map(|slot| slot.1).fold(0.0, f64::max);
+    (width, low.max(((width - lean) / look.ratio).min(tallest)))
 }
 
 /// As much of the picture as the slot can hold: it touches the slot on two sides, and lies in the middle, left or right in it.
@@ -424,6 +520,7 @@ fn full(look: &Look, width: f64, height: f64, sides: Leans) -> impl Iterator<Ite
         Crop {
             place,
             faults: faults(look, width, height, sides, place),
+            small: false,
         }
     })
 }
@@ -452,10 +549,37 @@ fn inside(look: &Look, width: f64, height: f64, sides: Leans) -> Crop {
     Crop {
         place,
         faults: faults(look, width, height, sides, place),
+        small: false,
     }
 }
 
 pub(crate) fn faults(look: &Look, width: f64, height: f64, sides: Leans, place: Place) -> Faults {
+    let mut faults = word_faults(look, width, height, sides, place);
+    let high = place.width / look.ratio;
+    let edge = |leans: bool, y: f64| if leans { CUT * (y - height / 2.0) } else { 0.0 };
+    let ring = ring();
+    for (k, face) in look.faces.iter().enumerate() {
+        let outside = |n: &usize| {
+            let x = place.left + (face.left + face.width() * ring.x[*n]) * place.width;
+            let y = place.top + (face.top + face.height() * ring.y[*n]) * high;
+            let (left, right) = (edge(sides.left, y), width + edge(sides.right, y));
+            y.min(height - y).min(x - left).min(right - x) < -1.5
+        };
+        let out = (0..RING_POINTS).filter(outside).count();
+        faults.people += u32::from(out < 4);
+        faults.faces += u32::from(out > 0 && !(k > 0 && out == RING_POINTS));
+    }
+    faults
+}
+
+/// The same for words alone.
+pub(crate) fn word_faults(
+    look: &Look,
+    width: f64,
+    height: f64,
+    sides: Leans,
+    place: Place,
+) -> Faults {
     let high = place.width / look.ratio;
     let left = |y: f64| {
         if sides.left {
@@ -478,6 +602,13 @@ pub(crate) fn faults(look: &Look, width: f64, height: f64, sides: Leans, place: 
         right: place.left + area.right * place.width,
         bottom: place.top + area.bottom * high,
     };
+    // Where the picture itself ends, its words may touch the edge.
+    let ends = (
+        place.top > -0.5,
+        place.top + high < height + 0.5,
+        !sides.left && place.left > -0.5,
+        !sides.right && place.left + place.width < width + 0.5,
+    );
     let mut faults = Faults {
         faces: 0,
         words: 0,
@@ -486,17 +617,6 @@ pub(crate) fn faults(look: &Look, width: f64, height: f64, sides: Leans, place: 
         people: 0,
         told: 0.0,
     };
-    for (k, face) in look.faces.iter().map(at).enumerate() {
-        let outside = |n: &u32| {
-            let turn = f64::from(*n) * std::f64::consts::PI / 6.0;
-            let x = face.left + face.width() * (0.5 + turn.cos() / 2.0);
-            let y = face.top + face.height() * (0.5 + turn.sin() / 2.0);
-            y.min(height - y).min(x - left(y)).min(right(y) - x) < -1.5
-        };
-        let out = (0..12).filter(outside).count();
-        faults.people += u32::from(out < 4);
-        faults.faces += u32::from(out > 0 && !(k > 0 && out == 12));
-    }
     for (part, word) in look.words.iter().map(|word| (word, at(word))) {
         if word.height() < 6.0 {
             continue;
@@ -510,11 +630,11 @@ pub(crate) fn faults(look: &Look, width: f64, height: f64, sides: Leans, place: 
         if gone {
             continue;
         }
-        let gap = word
-            .top
-            .min(height - word.bottom)
-            .min(word.left - lefts.0.max(lefts.1))
-            .min(rights.0.min(rights.1) - word.right);
+        let unless = |ends: bool, room: f64| if ends { height } else { room };
+        let gap = unless(ends.0, word.top)
+            .min(unless(ends.1, height - word.bottom))
+            .min(unless(ends.2, word.left - lefts.0.max(lefts.1)))
+            .min(unless(ends.3, rights.0.min(rights.1) - word.right));
         if gap >= -1.0 {
             faults.told += part.width() * part.height() / look.mass;
             if gap < 9.5 {

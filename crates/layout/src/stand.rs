@@ -62,7 +62,7 @@ pub struct Pictured {
     pub width: f64,
     pub left: f64,
     pub top: f64,
-    /// All of it is in sight, with dark beside it.
+    /// The whole picture is in sight and smaller than its panel. What it does not fill is black.
     pub inside: bool,
 }
 

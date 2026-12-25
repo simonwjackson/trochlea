@@ -80,11 +80,7 @@ impl List {
     fn lay_out(&self, window: &Window, goes_on: bool, last: Option<Shelf>, care: Care) -> Shelf {
         let scale = Scale::of(window);
         let rule = Rule::of(&scale, goes_on);
-        let step = if rule.tall {
-            rule.across
-        } else {
-            rule.deep * rule.across
-        };
+        let step = if rule.tall { rule.across } else { rule.sheet() };
         let shown = if goes_on {
             self.len() / step * step
         } else {
@@ -93,8 +89,8 @@ impl List {
         let last = last.filter(|last| last.scale == scale && last.care == care);
         let mut old = last.map_or_else(Vec::new, |last| last.sheets).into_iter();
         let mut sheets = Vec::new();
-        for from in (0..shown).step_by(rule.deep * rule.across) {
-            let videos = &self.videos[from..shown.min(from + rule.deep * rule.across)];
+        for from in (0..shown).step_by(rule.sheet()) {
+            let videos = &self.videos[from..shown.min(from + rule.sheet())];
             let numbers: Vec<u64> = videos.iter().map(|video| video.0).collect();
             let same =
                 |old: &Sheet| old.numbers == numbers && old.goes_on == rule.goes_on(numbers.len());
@@ -345,7 +341,7 @@ impl Sheet {
 
 /// How a window divides a list.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Rule {
+pub(crate) struct Rule {
     tall: bool,
     /// How many pictures stand in a row, and how many of them left of the cut.
     across: usize,
@@ -361,7 +357,7 @@ struct Rule {
 }
 
 impl Rule {
-    fn of(scale: &Scale, more: bool) -> Self {
+    pub fn of(scale: &Scale, more: bool) -> Self {
         let each = (225.0 + 95.0 * scale.step) * scale.large.min(1.35);
         let across = ((scale.width / each + 0.5) as usize).clamp(2, 2 * MOST_WALLS);
         let height = scale.width / across as f64 / FLAT;
@@ -385,6 +381,11 @@ impl Rule {
         }
     }
 
+    /// How many videos a full sheet holds.
+    pub const fn sheet(&self) -> usize {
+        self.deep * self.across
+    }
+
     /// Whether more rows will follow in a sheet with so many videos.
     fn goes_on(&self, videos: usize) -> bool {
         self.more && videos.div_ceil(self.across) < self.deep
@@ -404,7 +405,7 @@ impl Rule {
 
     /// Rows of the same height, parted by one cut. A last row that is not full keeps its pictures at their size and leaves the
     /// rest dark.
-    fn draft<'a>(
+    pub fn draft<'a>(
         &self,
         scale: &'a Scale,
         videos: &'a [Video<'a>],

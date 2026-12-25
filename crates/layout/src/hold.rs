@@ -1,7 +1,7 @@
 //! What a waiting picture keeps while the light goes from video to video: its crop, and how its title breaks.
 
 use crate::{
-    crop::{Care, Leans, Wish, crop},
+    crop::{Care, Crop, Leans, Wish, crop},
     draft::{Draft, Panel},
     light::Aim,
     look::{Look, Picture},
@@ -20,6 +20,8 @@ pub(crate) struct Held {
     pub place: Place,
     pub people: u32,
     pub x: f64,
+    /// The whole picture, smaller than its panel, with black around it. It never slides.
+    pub small: bool,
 }
 
 impl Held {
@@ -32,6 +34,7 @@ impl Held {
         },
         people: 0,
         x: 0.0,
+        small: false,
     };
 }
 
@@ -90,6 +93,7 @@ impl Draft<'_> {
                     place,
                     people,
                     x: place.left,
+                    small: false,
                 }
             } else {
                 self.waits(&panel, way)
@@ -126,11 +130,12 @@ impl Draft<'_> {
             moves.push(still(1.0));
         }
         let look = self.videos[panel.video].look;
-        let (place, people) = waiting(look, panel, moves, (low, high), self.tall, self.care);
+        let crop = waiting(look, panel, moves, (low, high), self.tall, self.care);
         Held {
-            place,
-            people,
-            x: panel.x + place.left,
+            place: crop.place,
+            people: crop.faults.people,
+            x: panel.x + crop.place.left,
+            small: crop.small,
         }
     }
 }
@@ -144,7 +149,7 @@ fn waiting(
     (low, high): (f64, f64),
     slides: bool,
     care: Care,
-) -> (Place, u32) {
+) -> Crop {
     let sides = panel.sides;
     if panel.is_cut() {
         moves.extend([low, high].map(|by| Shift {
@@ -170,12 +175,13 @@ fn waiting(
         moves: Some(&moves),
     };
     let crop = crop(look, (panel.width, panel.height), sides, wish, care);
-    let place = if slides {
-        slid(look, panel, crop.place, Some(reach))
-    } else {
-        crop.place
-    };
-    (place, crop.faults.people)
+    if !slides || crop.small {
+        return crop;
+    }
+    Crop {
+        place: slid(look, panel, crop.place, Some(reach)),
+        ..crop
+    }
 }
 
 const fn still(weight: f64) -> Shift {
@@ -197,23 +203,24 @@ const fn still(weight: f64) -> Shift {
 #[must_use]
 pub fn crop_of(picture: &Picture, size: (f64, f64), leans: Leans, lit: bool) -> Pictured {
     let (look, (width, height)) = (Look::of(picture), size);
-    let place = if !lit {
+    if !lit {
         let panel = Panel {
             width,
             height,
             sides: leans,
             ..Panel::NONE
         };
-        waiting(
+        let crop = waiting(
             &look,
             &panel,
             vec![still(1.0)],
             (0.0, 0.0),
             true,
             Care::Full,
-        )
-        .0
-    } else if leans == Leans::NONE {
+        );
+        return Pictured::of(crop.place, crop.small);
+    }
+    let place = if leans == Leans::NONE {
         published(&look, width, height, Care::Full).0
     } else {
         let wish = Wish {
@@ -244,7 +251,7 @@ impl Waiting<'_> {
             left: held.x - panel.x,
             ..held.place
         };
-        let place = if slides {
+        let place = if slides && !held.small {
             slid(look, panel, place, None)
         } else {
             place
@@ -271,7 +278,7 @@ impl Waiting<'_> {
             cut_left: panel.sides.left,
             cut_right: panel.sides.right,
             lit: false,
-            picture: Pictured::of(place, false),
+            picture: Pictured::of(place, held.small),
             title: Caption {
                 x: start,
                 y: panel.y + panel.height,

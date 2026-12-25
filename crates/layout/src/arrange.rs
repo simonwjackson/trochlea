@@ -107,7 +107,7 @@ impl Said {
         let end = end.filter(|_| !stack);
         let plate_x = match (block.kind, end) {
             (Kind::Stack(_), _) => x,
-            (Kind::Row, Some(end)) => end - (act.width + APART + act.refuse_width()),
+            (Kind::Row, Some(end)) => end - act.row(APART),
             (_, Some(end)) => end - act.width,
             (Kind::Row, None) => x + block.width - act.row(APART),
             (_, None) => x + block.width - act.column(),

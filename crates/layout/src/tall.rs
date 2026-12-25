@@ -389,27 +389,33 @@ impl Draft<'_> {
         best.or_else(|| self.beneath(i, y, row, left))
     }
 
-    /// No word fits in the place: they stand under the whole side.
+    /// No word fits in the place: they stand under the whole side. Right of the cut their height says where they may begin,
+    /// because the cut comes nearer the farther down they reach. So it is tried until both agree.
     fn beneath(&self, i: usize, y: f64, row: f64, left: bool) -> Option<Wording> {
         let (scale, clear) = (self.scale, clear_of_the_cut(self));
-        let (x, end) = if left {
-            (scale.pad, self.cut_at(y + row, 0.0) - clear)
-        } else {
-            (
-                self.cut_at(y + row + 150.0, 0.0) + clear,
-                scale.width - scale.pad,
-            )
-        };
-        let mut way = self.videos[i]
-            .said
-            .in_place(scale, end - x, None)
-            .into_iter()
-            .next()?;
+        let mut found: Option<(f64, Way)> = None;
+        let mut tall = 150.0;
+        for _ in 0..8 {
+            let (x, end) = if left {
+                (scale.pad, self.cut_at(y + row, 0.0) - clear)
+            } else {
+                (
+                    self.cut_at(y + row + tall, 0.0) + clear,
+                    scale.width - scale.pad,
+                )
+            };
+            let ways = self.videos[i].said.in_place(scale, end - x, None);
+            let way = ways.into_iter().next().or(found.map(|found| found.1))?;
+            let height = way.height;
+            found = Some((x, way));
+            if height <= tall + 0.5 {
+                break;
+            }
+            tall = height;
+        }
+        let (x, way) = found?;
         let under = row - 1.5 * room(scale.title.size) + 14.0;
         let height = under + way.height;
-        // The guide counts this from the top of the row too, so words beside Play stand half of `under` lower than they
-        // should, over the next row. The port does the same until the guide changes it.
-        way.height = height;
         Some(Wording {
             x,
             under,

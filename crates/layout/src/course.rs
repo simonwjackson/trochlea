@@ -253,3 +253,7 @@ impl Course {
         self.work = lights.work.clone();
     }
 }
+
+#[cfg(test)]
+#[path = "course_tests.rs"]
+mod tests;

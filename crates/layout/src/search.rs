@@ -21,6 +21,12 @@ const EDGE: f64 = 0.03;
 /// The largest picture that is tried, against the smallest one that fills the panel.
 const MOST: f64 = 2.2;
 
+/// So near to an edge of the panel, in panel heights, the picture ends there. Its words stand as its maker put them: only an
+/// edge that we cut asks for room.
+const ENDS: f64 = 0.002;
+/// Room beside an edge that asks for none.
+const PLENTY: f64 = 9.0;
+
 /// For sums that round.
 const HAIR: f64 = 1e-6;
 
@@ -34,15 +40,18 @@ pub(crate) mod price {
     pub const HALF: f64 = 8.0;
     pub const AWAY: f64 = 50.0;
     pub const WORDS: f64 = 44.0;
-    /// Words nearer to an edge than they need.
-    pub const ROOM: f64 = 40.0;
+    /// Words nearer to an edge than they need, when that edge cuts the picture.
+    pub const ROOM: f64 = 10.0;
     /// Words that have less room than they are high.
     pub const TIGHT: f64 = 12.0;
     /// The part of the panel that shows the continued margin of a picture, for each tenth of its width or height.
     pub const MARGIN: f64 = 5.0;
     /// How much of what matters is left out, with a face and without one.
-    pub const LOST: f64 = 4.0;
-    pub const LOST_BLIND: f64 = 9.0;
+    pub const LOST: f64 = 12.0;
+    pub const LOST_BLIND: f64 = 40.0;
+    /// Where the search is strict: a word that is cut in the middle, and the main person cut or gone.
+    pub const HALF_WORD: f64 = 1e5;
+    pub const NO_PERSON: f64 = 1e4;
     /// An edge that cuts through something that stands out, for each side of the panel.
     pub const THROUGH: f64 = 26.0;
     /// What is cut off at the top of a picture without a face, because heads that nobody knows as faces are up there.
@@ -114,6 +123,9 @@ pub(crate) struct Panel<'a> {
     /// How far the picture must reach, when the cut will move over it.
     pub cover: Option<(f64, f64)>,
     pub shifts: &'a [Shift],
+    /// In the first of `shifts` no word is cut in the middle, and the main person stays. What breaks that wins only when
+    /// nothing keeps it.
+    pub strict: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -125,14 +137,14 @@ pub(crate) struct Best {
 }
 
 /// Points around a face.
-const RING_POINTS: usize = 12;
+pub(crate) const RING_POINTS: usize = 12;
 
-struct Ring {
-    x: [f64; RING_POINTS],
-    y: [f64; RING_POINTS],
+pub(crate) struct Ring {
+    pub x: [f64; RING_POINTS],
+    pub y: [f64; RING_POINTS],
 }
 
-fn ring() -> &'static Ring {
+pub(crate) fn ring() -> &'static Ring {
     static RING: std::sync::LazyLock<Ring> = std::sync::LazyLock::new(|| {
         let turn = |k: usize| k as f64 * std::f64::consts::PI / 6.0;
         Ring {
@@ -256,20 +268,31 @@ struct Cramped {
     cut: f64,
     weight: f64,
     high: f64,
+    /// Where it may not be cut in the middle at all.
+    strict: bool,
 }
 
 impl Cramped {
+    /// What it costs when words need so much room.
     fn price(&self, need: f64) -> f64 {
-        self.weight
-            * if self.cut > 0.0 {
-                self.cut
-            } else {
-                price::ROOM * (0.25 + 0.75 * (need - self.inside) / need)
-            }
+        self.at_least(need, need)
     }
 
-    fn tiny(&self, need: f64) -> f64 {
-        tiny(self.high, need)
+    /// What it costs at least for all needs between these two.
+    fn at_least(&self, least: f64, most: f64) -> f64 {
+        let is_cut = self.cut > 0.0;
+        let price = if is_cut {
+            self.cut
+        } else {
+            price::ROOM * (0.25 + 0.75 * (least - self.inside) / least)
+        };
+        let tiny = tiny(self.high, most);
+        let half = if self.strict && is_cut && tiny == 1.0 {
+            price::HALF_WORD
+        } else {
+            0.0
+        };
+        self.weight * price * tiny + half
     }
 }
 
@@ -488,6 +511,26 @@ impl<'a> Search<'a> {
         }
     }
 
+    /// How far a word is from the upper or the lower edge, of those that cut the picture.
+    fn level(&self, start: f64, end: f64, top: f64, height: f64) -> f64 {
+        let above = if top > -ENDS { PLENTY } else { start };
+        let below = if top + height < 1.0 + ENDS {
+            PLENTY
+        } else {
+            1.0 - end
+        };
+        above.min(below)
+    }
+
+    /// Whether the picture ends at the left and at the right side of the panel, for one shift. A side that leans always cuts.
+    fn ends(&self, shift: &Shift, left: f64, width: f64) -> (bool, bool) {
+        let panel = self.panel;
+        (
+            !panel.cut_left && left > shift.left - ENDS,
+            !panel.cut_right && left + width < panel.aspect + shift.right + ENDS,
+        )
+    }
+
     /// Nothing when the word lies above or below the panel.
     fn word_row(&self, word: &Area, shift: &Shift, width: f64, top: f64) -> Option<WordRow> {
         let height = width / self.look.ratio;
@@ -506,7 +549,7 @@ impl<'a> Search<'a> {
             gone_right: right.0.max(right.1) + shift.right,
             low: left.0.max(left.1) + shift.left,
             high: right.0.min(right.1) + shift.right,
-            level: start.min(1.0 - end),
+            level: self.level(start, end, top, height),
             plate,
             tall: (end - start).min(0.2),
         })
@@ -534,7 +577,7 @@ impl<'a> Search<'a> {
         {
             let at = left + face.left * width;
             let mut worst = 0;
-            for (row, shift) in rows.iter().zip(shifts) {
+            for (z, (row, shift)) in rows.iter().zip(shifts).enumerate() {
                 let gap = row.closest.min(at - row.lowest).min(row.highest - at);
                 let out = if gap < -0.006 {
                     let outside = |point: &usize| {
@@ -547,6 +590,9 @@ impl<'a> Search<'a> {
                 } else {
                     0
                 };
+                if self.panel.strict && k == 0 && z == 0 && out > 1 {
+                    cost += price::NO_PERSON;
+                }
                 if out > 0 {
                     cost += shift.weight
                         * if out == RING_POINTS && k > 0 {
@@ -602,6 +648,7 @@ impl<'a> Search<'a> {
             .zip(self.panel.shifts)
             .enumerate()
         {
+            let (ends_left, ends_right) = self.ends(shift, left, width);
             for ((word, part), row) in look.words.iter().zip(&look.parts).zip(rows) {
                 let (start, end) = (left + word.left * width, left + word.right * width);
                 let there = row.filter(|row| {
@@ -612,7 +659,9 @@ impl<'a> Search<'a> {
                     continue;
                 };
                 // The guide's search keeps this as a smaller number, so the edges are the same here.
-                let inside = f64::from(row.level.min(start - row.low).min(row.high - end) as f32);
+                let before = if ends_left { PLENTY } else { start - row.low };
+                let behind = if ends_right { PLENTY } else { row.high - end };
+                let inside = f64::from(row.level.min(before).min(behind) as f32);
                 let cut = if inside < -0.004 {
                     cut_price(word)
                 } else {
@@ -628,9 +677,10 @@ impl<'a> Search<'a> {
                         cut,
                         weight: shift.weight * self.panel.dearer,
                         high: word.height() * width / look.ratio,
+                        strict: self.panel.strict && z == 0,
                     };
                     if inside < least {
-                        sure += word.price(least) * word.tiny(most);
+                        sure += word.at_least(least, most);
                         if cost + sure > limit + HAIR {
                             return f64::INFINITY;
                         }
@@ -852,14 +902,16 @@ impl Search<'_> {
                     column.left + word.right * width,
                 );
                 let shows = end + plate > from + left + HAIR && start - plate < to - right - HAIR;
-                let cut = start < from - left - 0.004 - HAIR || end > to + right + 0.004 + HAIR;
+                let (ends_left, ends_right) = self.ends(shift, column.left, width);
+                let cut = !ends_left && start < from - left - 0.004 - HAIR
+                    || !ends_right && end > to + right + 0.004 + HAIR;
                 column.shows |= u64::from(shows) << n;
                 column.cuts |= u64::from(cut) << n;
             }
             for row in &mut scratch.rows {
                 let (start, end) = (row.top + word.top * high, row.top + word.bottom * high);
                 let shows = end + plate > HAIR && start - plate < 1.0 - HAIR;
-                let cut = start < -0.004 - HAIR || end > 1.004 + HAIR;
+                let cut = self.level(start, end, row.top, high) < -0.004 - HAIR;
                 row.shows |= u64::from(shows) << n;
                 row.cuts |= u64::from(cut) << n;
             }
@@ -994,7 +1046,7 @@ impl Search<'_> {
         for (best, need) in best.iter_mut().zip(self.needs) {
             let mut cost = cost;
             for word in cramped.iter().filter(|word| word.inside < *need) {
-                cost += word.price(*need) * word.tiny(*need);
+                cost += word.price(*need);
                 if cost > best.cost {
                     break;
                 }
