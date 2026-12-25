@@ -4,7 +4,7 @@
 //! column of pairs, and needs no boxes and no rules. A port of `docs/design/layout/say.mjs`.
 
 use crate::{
-    layout::{CAP, CUT, DOWN, Font, Scale, Window, lines, measure, plate as plate_height, room},
+    layout::{CAP, CUT, DOWN, Font, Scale, Window, lines, measure, room},
     pieces::{
         HIT, Lean, Line, Mark, Plate, Press, Rect, SMALL_MARK, Tone, Words, chosen, plate_size,
     },
@@ -494,7 +494,7 @@ fn pair_at<Act: Clone>(said: &mut Said<Act>, sizes: &Sizes, pair: &Pair<Act>, fr
 fn plate<Act: Clone>(way: &Way<Act>, sizes: &Sizes, middle: f64) -> Plate<Act> {
     let scale = &sizes.scale;
     let size = plate_size(scale);
-    let height = plate_height(scale).max(HIT);
+    let height = scale.plate().max(HIT);
     let y = (middle - height / 2.0).round();
     let begins = |y: f64| sizes.cut.at(y) + sizes.half;
     let outer = scale.width.min(begins(middle) + plate_width(way, scale));

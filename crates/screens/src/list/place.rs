@@ -6,7 +6,7 @@ use super::{
     row::{self, Runs},
 };
 use crate::{
-    layout::{CAP, CUT, DOWN, Font, Leans, Scale, crop, measure, plate, room},
+    layout::{CAP, CUT, DOWN, Font, Leans, Scale, crop, measure, room},
     pieces::{Lean, Line, Mark, Plate, Press, Rect, Tone, Words, plate_size},
 };
 
@@ -118,7 +118,7 @@ fn picture_beside<Act: Clone>(
         crop: item
             .picture
             .as_ref()
-            .map(|picture| crop(picture, panel.width, height, leans)),
+            .map(|picture| crop(picture, (panel.width, height), leans, true)),
         panel,
         cut_left: true,
         cut_right: false,
@@ -228,7 +228,7 @@ fn picture_inline<Act: Clone>(
         crop: item
             .picture
             .as_ref()
-            .map(|picture| crop(picture, width, height, leans)),
+            .map(|picture| crop(picture, (width, height), leans, true)),
         part: part_of(item),
         dark: item.state.is_dark(),
         blade: Some(Line {
@@ -347,7 +347,7 @@ fn plate_of<Act>(item: &Item<Act>, scale: &Scale) -> Rect {
         x: 0.0,
         y: 0.0,
         width: (measure(&item.play.text, size, Font::Strong) + mark + 40.0).ceil(),
-        height: plate(scale),
+        height: scale.plate(),
     }
 }
 
